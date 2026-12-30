@@ -210,17 +210,40 @@ if missing:
 try:
     proc = subprocess.run(
         ["bash", verifier, artifact_path, talos_root, spec_path],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         timeout=timeout_seconds,
     )
     rc = proc.returncode
-except subprocess.TimeoutExpired:
-    print("error: verifier timed out or killed (rc=124)", file=sys.stderr)
+    stdout_text = proc.stdout.decode("utf-8", errors="replace") if proc.stdout is not None else ""
+    stderr_text = proc.stderr.decode("utf-8", errors="replace") if proc.stderr is not None else ""
+except subprocess.TimeoutExpired as e:
+    print("error: verifier timed out (rc=124)", file=sys.stderr)
+    if e.stdout:
+        sys.stderr.write(e.stdout.decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else str(e.stdout))
+    if e.stderr:
+        sys.stderr.write(e.stderr.decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else str(e.stderr))
     emit_result("error", artifact_sha, spec_sha, property_id, assumptions)
     sys.exit(0)
 except Exception as e:
     print("error: verifier launch failure: " + str(e), file=sys.stderr)
+    emit_result("error", artifact_sha, spec_sha, property_id, assumptions)
+    sys.exit(0)
+
+# Forward captured streams to stderr with the exit code.
+if stdout_text:
+    sys.stderr.write(stdout_text)
+    if not stdout_text.endswith("\n"):
+        sys.stderr.write("\n")
+if stderr_text:
+    sys.stderr.write(stderr_text)
+    if not stderr_text.endswith("\n"):
+        sys.stderr.write("\n")
+print("info: verifier exit code: " + str(rc), file=sys.stderr)
+
+# Negative returncode means terminated by signal.
+if rc is not None and rc < 0:
+    print("error: verifier terminated by signal (rc=" + str(rc) + ")", file=sys.stderr)
     emit_result("error", artifact_sha, spec_sha, property_id, assumptions)
     sys.exit(0)
 
@@ -238,7 +261,22 @@ if rc == 126 or rc == 127:
     emit_result("error", artifact_sha, spec_sha, property_id, assumptions)
     sys.exit(0)
 
+# Pinned external verifier: exit 1 may be operational error or actual proof type mismatch.
+# Classify rejected only with exact ProofContract.lean/Lean type mismatch diagnostic evidence.
+combined = stdout_text + stderr_text
+mismatch_re = re.compile(r"^(?:[^:\n]+/)*ProofContract\.lean:\d+:\d+:\s*error:\s*Type mismatch\s*$", re.IGNORECASE | re.MULTILINE)
+if rc == 1 and mismatch_re.search(combined):
+    print("info: verifier reported proof type mismatch (rc=1)", file=sys.stderr)
+    emit_result("rejected", artifact_sha, spec_sha, property_id, assumptions)
+    sys.exit(0)
+
+# Explicit exit code 10 for another caller-supplied verifier with documented convention.
+if rc == 10:
+    print("info: verifier reported rejection (rc=10)", file=sys.stderr)
+    emit_result("rejected", artifact_sha, spec_sha, property_id, assumptions)
+    sys.exit(0)
+
 print("info: verifier returned nonzero (rc=" + str(rc) + ")", file=sys.stderr)
-emit_result("rejected", artifact_sha, spec_sha, property_id, assumptions)
+emit_result("error", artifact_sha, spec_sha, property_id, assumptions)
 sys.exit(0)
 PY

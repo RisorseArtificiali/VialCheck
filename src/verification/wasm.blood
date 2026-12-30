@@ -25,7 +25,7 @@ pub struct PropertyRef {
 @derive(std.Json)
 pub struct Request {
     kind: str,
-    version: i64,
+    version: std.json.Value,
     artifact: ArtifactRef,
     specification: SpecRef,
     assumptions: Vec<Assumption>,
@@ -51,7 +51,7 @@ pub struct SpecDigest {
 @derive(std.Json)
 pub struct Result {
     kind: str,
-    version: i64,
+    version: std.json.Value,
     backend: BackendId,
     status: str,
     artifact: ArtifactDigest,
@@ -79,9 +79,169 @@ fn valid_status(s: str) -> bool {
     return s == "checked" || s == "missing_tool" || s == "unsupported_input" || s == "rejected" || s == "error";
 }
 
+fn valid_version(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Number { value } => vialcheck_frontend.is_one(value.text),
+        _ => false,
+    };
+}
+
+fn contains(keys: buf<str>, wanted: str) -> bool {
+    for i in 0..keys.len() {
+        if keys[i] == wanted { return true; }
+    }
+    return false;
+}
+
+fn exact_keys_1(keys: buf<str>, a: str) -> bool {
+    if keys.len() != 1 { return false; }
+    return contains(keys, a);
+}
+
+fn exact_keys_2(keys: buf<str>, a: str, b: str) -> bool {
+    if keys.len() != 2 { return false; }
+    return contains(keys, a) && contains(keys, b);
+}
+
+fn exact_keys_6(keys: buf<str>, a: str, b: str, c: str, d: str, e: str, f: str) -> bool {
+    if keys.len() != 6 { return false; }
+    return contains(keys, a) && contains(keys, b) && contains(keys, c) && contains(keys, d) && contains(keys, e) && contains(keys, f);
+}
+
+fn exact_keys_8(keys: buf<str>, a: str, b: str, c: str, d: str, e: str, f: str, g: str, h: str) -> bool {
+    if keys.len() != 8 { return false; }
+    return contains(keys, a) && contains(keys, b) && contains(keys, c) && contains(keys, d) && contains(keys, e) && contains(keys, f) && contains(keys, g) && contains(keys, h);
+}
+
+fn valid_artifact_ref(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_2(keys, "path", "sha256") { return false; }
+            let path = value.get("path") ?? return false;
+            let sha256 = value.get("sha256") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_spec_ref(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_2(keys, "path", "sha256") { return false; }
+            let path = value.get("path") ?? return false;
+            let sha256 = value.get("sha256") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_artifact_digest(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_1(keys, "sha256") { return false; }
+            let sha256 = value.get("sha256") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_spec_digest(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_1(keys, "sha256") { return false; }
+            let sha256 = value.get("sha256") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_property(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_1(keys, "id") { return false; }
+            let id = value.get("id") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_assumptions(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.List { items } => {
+            for i in 0..items.len() {
+                let item = items[i];
+                match item {
+                    std.json.Value.Object { keys, values } => {
+                        if !exact_keys_1(keys, "name") { return false; }
+                        let name = item.get("name") ?? return false;
+                    },
+                    _ => return false,
+                }
+            }
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_backend(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_2(keys, "id", "version") { return false; }
+            let id = value.get("id") ?? return false;
+            let version = value.get("version") ?? return false;
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_request_shape(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_6(keys, "kind", "version", "artifact", "specification", "assumptions", "property") { return false; }
+            let artifact = value.get("artifact") ?? return false;
+            let specification = value.get("specification") ?? return false;
+            let assumptions = value.get("assumptions") ?? return false;
+            let property = value.get("property") ?? return false;
+            if !valid_artifact_ref(artifact) { return false; }
+            if !valid_spec_ref(specification) { return false; }
+            if !valid_assumptions(assumptions) { return false; }
+            if !valid_property(property) { return false; }
+            return true;
+        },
+        _ => false,
+    };
+}
+
+fn valid_result_shape(value: std.json.Value) -> bool {
+    return match value {
+        std.json.Value.Object { keys, values } => {
+            if !exact_keys_8(keys, "kind", "version", "backend", "status", "artifact", "specification", "assumptions", "property") { return false; }
+            let backend = value.get("backend") ?? return false;
+            let artifact = value.get("artifact") ?? return false;
+            let specification = value.get("specification") ?? return false;
+            let assumptions = value.get("assumptions") ?? return false;
+            let property = value.get("property") ?? return false;
+            if !valid_backend(backend) { return false; }
+            if !valid_artifact_digest(artifact) { return false; }
+            if !valid_spec_digest(specification) { return false; }
+            if !valid_assumptions(assumptions) { return false; }
+            if !valid_property(property) { return false; }
+            return true;
+        },
+        _ => false,
+    };
+}
+
 fn valid_request(r: Request) -> bool {
     if r.kind != "request" { return false; }
-    if r.version != 1 { return false; }
+    if !valid_version(r.version) { return false; }
     if r.artifact.path.len() == 0 { return false; }
     if !is_sha256(r.artifact.sha256) { return false; }
     if r.specification.path.len() == 0 { return false; }
@@ -95,7 +255,7 @@ fn valid_request(r: Request) -> bool {
 
 fn valid_result(r: Result) -> bool {
     if r.kind != "result" { return false; }
-    if r.version != 1 { return false; }
+    if !valid_version(r.version) { return false; }
     if r.backend.id.len() == 0 { return false; }
     if r.backend.version.len() == 0 { return false; }
     if !valid_status(r.status) { return false; }
@@ -121,6 +281,12 @@ pub fn run(backend: str, request_path: str) -> Outcome needs { std.sys.Fs, std.s
     let text = std.sys.Fs.read_text_os(path) ?? {
         return Outcome { status: "error", diagnostic: "request unavailable", response: "" };
     };
+    let shape = std.json.decode<std.json.Value>(text) ?? {
+        return Outcome { status: "error", diagnostic: "invalid request shape", response: "" };
+    };
+    if !valid_request_shape(shape) {
+        return Outcome { status: "error", diagnostic: "invalid request shape", response: "" };
+    }
     let req = std.json.decode<Request>(text) ?? {
         return Outcome { status: "error", diagnostic: "invalid request shape", response: "" };
     };
@@ -138,10 +304,19 @@ pub fn run(backend: str, request_path: str) -> Outcome needs { std.sys.Fs, std.s
             return Outcome { status: "error", diagnostic: "backend did not exit normally", response: "" };
         }
     };
+    if code == 127 {
+        return Outcome { status: "missing_tool", diagnostic: "backend unavailable", response: "" };
+    }
     if code != 0 {
         return Outcome { status: "error", diagnostic: result.stderr.trim(), response: "" };
     }
     let out = result.stdout;
+    let result_shape = std.json.decode<std.json.Value>(out) ?? {
+        return Outcome { status: "error", diagnostic: "invalid result shape", response: "" };
+    };
+    if !valid_result_shape(result_shape) {
+        return Outcome { status: "error", diagnostic: "invalid result shape", response: "" };
+    }
     let res = std.json.decode<Result>(out) ?? {
         return Outcome { status: "error", diagnostic: "invalid result shape", response: "" };
     };

@@ -115,7 +115,7 @@ fn check_capability(v: std.json.Value) -> str {
     }
 }
 
-fn is_one(text: str) -> bool {
+pub fn is_one(text: str) -> bool {
     let n = text.len();
     if n == 0 { return false; }
     let before = 0u64;

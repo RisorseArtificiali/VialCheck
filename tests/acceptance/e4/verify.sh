@@ -65,6 +65,15 @@ NESTED_EXIT=$?
 set -e
 [ "$NESTED_EXIT" -eq 1 ] || { echo "FAIL: nested Interpreter/Unexpected.olean audit exit=$NESTED_EXIT (expected 1): $NESTED_OUT" >&2; exit 1; }
 
+# Archive audit: symlink root to seeded dir must REJECT (exit 1)
+LINKROOT="$OUT/link-staging"
+ln -s "$SEEDED" "$LINKROOT"
+set +e
+LINK_OUT=$(bash "$ROOT/experiments/e4/audit.sh" "$LINKROOT" 2>&1)
+LINK_EXIT=$?
+set -e
+[ "$LINK_EXIT" -eq 1 ] || { echo "FAIL: symlink-root audit exit=$LINK_EXIT (expected 1): $LINK_OUT" >&2; exit 1; }
+
 # Archive audit: unreadable child must FAIL (exit 2), not silently ACCEPT
 UNREADABLE="$OUT/unreadable-staging"
 mkdir -p "$UNREADABLE/locked"

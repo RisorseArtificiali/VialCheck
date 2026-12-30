@@ -9,6 +9,10 @@ if [ ! -d "$STAGING" ]; then
   echo "FAIL: staging dir not found: $STAGING" >&2
   exit 2
 fi
+STAGING="$(cd "$STAGING" 2>/dev/null && pwd -P)" || {
+  echo "FAIL: staging dir not accessible: $1" >&2
+  exit 2
+}
 
 set +e
 FOUND=$(find "$STAGING" -name '*.olean' -print 2>/dev/null | sort)

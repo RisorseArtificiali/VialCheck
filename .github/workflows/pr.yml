@@ -84,3 +84,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/vialcheck-frontend-python"
           "$RUNNER_TEMP/vialcheck-frontend-python/bin/python" -m pip install jsonschema==4.19.2
           export PATH="$RUNNER_TEMP/vialcheck-frontend-python/bin:$PATH" && bash tests/acceptance/frontend/verify.sh
+
+      - name: WASM proof backend exchange
+        run: bash tests/acceptance/backend/verify.sh --fixture-only

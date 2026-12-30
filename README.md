@@ -79,6 +79,8 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 [Frontend contract and levels](docs/reference/frontend.md)
 
+[Check a reference WASM proof with external Talos](docs/reference/backend.md)
+
 ## Governance
 
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

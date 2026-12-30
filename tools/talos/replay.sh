@@ -75,9 +75,30 @@ if not os.path.isfile(request_path):
     fallback_result("error")
     sys.exit(0)
 
+from decimal import Decimal
+
+
+def _reject_duplicate_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate object key: " + key)
+        obj[key] = value
+    return obj
+
+
+def _reject_non_json_constant(value):
+    raise ValueError("invalid JSON constant: " + value)
+
+
 try:
     with open(request_path, "r", encoding="utf-8") as f:
-        req = json.load(f)
+        req = json.load(
+            f,
+            parse_float=Decimal,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_non_json_constant,
+        )
 except Exception as e:
     print("error: invalid request JSON: " + str(e), file=sys.stderr)
     fallback_result("error")

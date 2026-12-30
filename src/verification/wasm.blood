@@ -1,0 +1,164 @@
+namespace vialcheck_wasm_backend;
+
+@derive(std.Json)
+pub struct Assumption {
+    name: str,
+}
+
+@derive(std.Json)
+pub struct ArtifactRef {
+    path: str,
+    sha256: str,
+}
+
+@derive(std.Json)
+pub struct SpecRef {
+    path: str,
+    sha256: str,
+}
+
+@derive(std.Json)
+pub struct PropertyRef {
+    id: str,
+}
+
+@derive(std.Json)
+pub struct Request {
+    kind: str,
+    version: i64,
+    artifact: ArtifactRef,
+    specification: SpecRef,
+    assumptions: Vec<Assumption>,
+    property: PropertyRef,
+}
+
+@derive(std.Json)
+pub struct BackendId {
+    id: str,
+    version: str,
+}
+
+@derive(std.Json)
+pub struct ArtifactDigest {
+    sha256: str,
+}
+
+@derive(std.Json)
+pub struct SpecDigest {
+    sha256: str,
+}
+
+@derive(std.Json)
+pub struct Result {
+    kind: str,
+    version: i64,
+    backend: BackendId,
+    status: str,
+    artifact: ArtifactDigest,
+    specification: SpecDigest,
+    assumptions: Vec<Assumption>,
+    property: PropertyRef,
+}
+
+pub struct Outcome {
+    status: str,
+    diagnostic: str,
+    response: str,
+}
+
+fn is_sha256(s: str) -> bool {
+    if s.len() != 64 { return false; }
+    for ch in s.chars() {
+        let ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+        if !ok { return false; }
+    }
+    return true;
+}
+
+fn valid_status(s: str) -> bool {
+    return s == "checked" || s == "missing_tool" || s == "unsupported_input" || s == "rejected" || s == "error";
+}
+
+fn valid_request(r: Request) -> bool {
+    if r.kind != "request" { return false; }
+    if r.version != 1 { return false; }
+    if r.artifact.path.len() == 0 { return false; }
+    if !is_sha256(r.artifact.sha256) { return false; }
+    if r.specification.path.len() == 0 { return false; }
+    if !is_sha256(r.specification.sha256) { return false; }
+    if r.property.id.len() == 0 { return false; }
+    for a in r.assumptions {
+        if a.name.len() == 0 { return false; }
+    }
+    return true;
+}
+
+fn valid_result(r: Result) -> bool {
+    if r.kind != "result" { return false; }
+    if r.version != 1 { return false; }
+    if r.backend.id.len() == 0 { return false; }
+    if r.backend.version.len() == 0 { return false; }
+    if !valid_status(r.status) { return false; }
+    if !is_sha256(r.artifact.sha256) { return false; }
+    if !is_sha256(r.specification.sha256) { return false; }
+    if r.property.id.len() == 0 { return false; }
+    for a in r.assumptions {
+        if a.name.len() == 0 { return false; }
+    }
+    return true;
+}
+
+fn assumptions_equal(a: Vec<Assumption>, b: Vec<Assumption>) -> bool {
+    if a.len() != b.len() { return false; }
+    for i in 0..a.len() {
+        if a[i].name != b[i].name { return false; }
+    }
+    return true;
+}
+
+pub fn run(backend: str, request_path: str) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+    let path = std.path.OsPath.from_str(request_path);
+    let text = std.sys.Fs.read_text_os(path) ?? {
+        return Outcome { status: "error", diagnostic: "request unavailable", response: "" };
+    };
+    let req = std.json.decode<Request>(text) ?? {
+        return Outcome { status: "error", diagnostic: "invalid request shape", response: "" };
+    };
+    if !valid_request(req) {
+        return Outcome { status: "error", diagnostic: "invalid request", response: "" };
+    }
+    let cmd = std.sys.command(backend);
+    std.sys.arg(mut cmd, request_path);
+    let result = std.sys.Process.run_status(cmd) ?? {
+        return Outcome { status: "missing_tool", diagnostic: "backend unavailable", response: "" };
+    };
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => {
+            return Outcome { status: "error", diagnostic: "backend did not exit normally", response: "" };
+        }
+    };
+    if code != 0 {
+        return Outcome { status: "error", diagnostic: result.stderr.trim(), response: "" };
+    }
+    let out = result.stdout;
+    let res = std.json.decode<Result>(out) ?? {
+        return Outcome { status: "error", diagnostic: "invalid result shape", response: "" };
+    };
+    if !valid_result(res) {
+        return Outcome { status: "error", diagnostic: "invalid result", response: "" };
+    }
+    if res.artifact.sha256 != req.artifact.sha256 {
+        return Outcome { status: "error", diagnostic: "artifact digest mismatch", response: "" };
+    }
+    if res.specification.sha256 != req.specification.sha256 {
+        return Outcome { status: "error", diagnostic: "specification digest mismatch", response: "" };
+    }
+    if res.property.id != req.property.id {
+        return Outcome { status: "error", diagnostic: "property mismatch", response: "" };
+    }
+    if !assumptions_equal(res.assumptions, req.assumptions) {
+        return Outcome { status: "error", diagnostic: "assumptions mismatch", response: "" };
+    }
+    return Outcome { status: res.status, diagnostic: result.stderr.trim(), response: out };
+}

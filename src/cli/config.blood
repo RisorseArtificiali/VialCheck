@@ -1,0 +1,72 @@
+namespace vialcheck_config;
+
+pub struct ProfileResult {
+    pub ok: bool,
+    pub profile: str,
+    pub origin: str,
+    pub diagnostic: str,
+}
+
+fn is_builtin(name: str) -> bool {
+    if name == "quick" { return true; }
+    if name == "development" { return true; }
+    if name == "ci" { return true; }
+    if name == "release" { return true; }
+    return false;
+}
+
+pub fn resolve_profile(text: str, explicit: str, release: bool) -> ProfileResult {
+    if release && explicit != "" {
+        return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "conflicting release flag and explicit profile" };
+    }
+
+    if release {
+        return ProfileResult { ok: true, profile: "release", origin: "cli", diagnostic: "" };
+    }
+
+    let doc = try { toml.parse(text)? } catch { toml.Error { msg, .. } => {
+        return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "invalid TOML: ${msg}" };
+    } };
+
+    let configured = doc.get("profile");
+    let configured_str = doc.get_str("profile");
+
+    if explicit != "" {
+        if is_builtin(explicit) {
+            return ProfileResult { ok: true, profile: explicit.clone(), origin: "cli", diagnostic: "" };
+        }
+        let profiles = doc.get_table("profiles");
+        let custom = profiles.and_then({ move p => p.get(explicit) });
+        if custom.is_some() {
+            let node = custom ?? return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "undeclared custom profile: ${explicit}" };
+            if node is .Table {
+                return ProfileResult { ok: true, profile: explicit.clone(), origin: "cli", diagnostic: "" };
+            }
+            return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "custom profile must be a table: ${explicit}" };
+        }
+        return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "undeclared custom profile: ${explicit}" };
+    }
+
+    if configured.is_some() && configured_str.is_none() {
+        return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "profile must be a string" };
+    }
+
+    if configured_str.is_some() {
+        let name = configured_str ?? return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "profile must be a string" };
+        if is_builtin(name) {
+            return ProfileResult { ok: true, profile: name.clone(), origin: "config", diagnostic: "" };
+        }
+        let profiles = doc.get_table("profiles");
+        let custom = profiles.and_then({ move p => p.get(name) });
+        if custom.is_some() {
+            let node = custom ?? return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "undeclared custom profile: ${name}" };
+            if node is .Table {
+                return ProfileResult { ok: true, profile: name.clone(), origin: "config", diagnostic: "" };
+            }
+            return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "custom profile must be a table: ${name}" };
+        }
+        return ProfileResult { ok: false, profile: "", origin: "", diagnostic: "undeclared custom profile: ${name}" };
+    }
+
+    return ProfileResult { ok: true, profile: "development", origin: "default", diagnostic: "" };
+}

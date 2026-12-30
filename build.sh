@@ -6,11 +6,15 @@ mkdir -p "$OUT_DIR"
 OUT_ABS="$(cd "$OUT_DIR" && pwd)/vialcheck"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-cp "$SCRIPT_DIR/src/cli/validate.blood" "$STAGE/validate.blood"
-cp "$SCRIPT_DIR/src/core/frontend.blood" "$STAGE/frontend.blood"
-cat > "$STAGE/package.blood" <<'PKG'
-Package { name: "vialcheck", entry: "vialcheck.main", ffi: Ffi {} }
-PKG
+for f in "$SCRIPT_DIR"/src/cli/*.blood; do
+  cp "$f" "$STAGE/"
+done
+for f in "$SCRIPT_DIR"/src/core/*.blood; do
+  cp "$f" "$STAGE/"
+done
+cp "$SCRIPT_DIR/package.blood" "$STAGE/package.blood"
+cp "$SCRIPT_DIR/package.lock" "$STAGE/package.lock"
 cd "$STAGE"
+blood pkg fetch
 blood --all-errors build --dev vialcheck.main -o "$OUT_ABS"
 echo "built $OUT_ABS"

@@ -1,0 +1,11 @@
+[package]
+name = "vialcheck-equivalence"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "vialcheck-equivalence"
+path = "compare.rs"
+
+[dependencies]
+serde_json = { version = "=1.0.149", features = ["arbitrary_precision"] }

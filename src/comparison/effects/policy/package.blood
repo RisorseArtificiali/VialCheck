@@ -1,0 +1,1 @@
+Package { name: "policy", entry: "policy.main", ffi: Ffi {} }

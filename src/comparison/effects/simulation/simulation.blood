@@ -1,0 +1,183 @@
+namespace simulation;
+
+struct Request {
+    id: str,
+    seq: u64,
+    service: str,
+    op: str,
+    args: Vec<u64>,
+}
+
+struct Entry {
+    request: Request,
+    delivered: bool,
+    replied: bool,
+}
+
+@derive(std.Eq)
+struct Observation {
+    kind: str,
+    id: str,
+    seq: u64,
+    service: str,
+    op: str,
+    args: Vec<u64>,
+    clock: u64,
+    random: u64,
+    reply: u64,
+}
+
+struct State {
+    entries: Vec<Entry>,
+    trace: Vec<Observation>,
+    clock_tape: Vec<u64>,
+    clock_cursor: u64,
+    random_tape: Vec<u64>,
+    random_cursor: u64,
+    reply_tape: Vec<u64>,
+    reply_cursor: u64,
+}
+
+enum Event {
+    Emit { id: str, seq: u64, service: str, op: str, args: Vec<u64> },
+    Deliver { id: str, seq: u64, service: str, op: str, args: Vec<u64> },
+    Reply { id: str, seq: u64 },
+}
+
+struct Diagnostic {
+    code: str,
+    message: str,
+}
+
+fn clone_state(state: State) -> State {
+    let entries: Vec<Entry> = [];
+    for i in 0..state.entries.len() {
+        let e = state.entries[i];
+        entries.push(Entry { request: Request { id: e.request.id.clone(), seq: e.request.seq, service: e.request.service.clone(), op: e.request.op.clone(), args: e.request.args.clone() }, delivered: e.delivered, replied: e.replied });
+    }
+    let trace: Vec<Observation> = [];
+    for i in 0..state.trace.len() {
+        let o = state.trace[i];
+        trace.push(Observation { kind: o.kind.clone(), id: o.id.clone(), seq: o.seq, service: o.service.clone(), op: o.op.clone(), args: o.args.clone(), clock: o.clock, random: o.random, reply: o.reply });
+    }
+    State { entries: entries, trace: trace, clock_tape: state.clock_tape.clone(), clock_cursor: state.clock_cursor, random_tape: state.random_tape.clone(), random_cursor: state.random_cursor, reply_tape: state.reply_tape.clone(), reply_cursor: state.reply_cursor }
+}
+
+fn find_entry(state: State, id: str) -> u64 {
+    for i in 0..state.entries.len() {
+        if state.entries[i].request.id == id {
+            return i;
+        }
+    }
+    return 4294967295;
+}
+
+fn same_request(a: Request, b: Request) -> bool {
+    if a.id != b.id { return false; }
+    if a.seq != b.seq { return false; }
+    if a.service != b.service { return false; }
+    if a.op != b.op { return false; }
+    if a.args.len() != b.args.len() { return false; }
+    for i in 0..a.args.len() {
+        if a.args[i] != b.args[i] { return false; }
+    }
+    return true;
+}
+
+fn take_clock(state: State) -> (u64, bool) {
+    if state.clock_cursor >= state.clock_tape.len() { return (0, false); }
+    return (state.clock_tape[state.clock_cursor], true);
+}
+
+fn take_random(state: State) -> (u64, bool) {
+    if state.random_cursor >= state.random_tape.len() { return (0, false); }
+    return (state.random_tape[state.random_cursor], true);
+}
+
+fn take_reply(state: State) -> (u64, bool) {
+    if state.reply_cursor >= state.reply_tape.len() { return (0, false); }
+    return (state.reply_tape[state.reply_cursor], true);
+}
+
+pub fn new_state(clock_tape: Vec<u64>, random_tape: Vec<u64>, reply_tape: Vec<u64>) -> State {
+    State { entries: [], trace: [], clock_tape: clock_tape.clone(), clock_cursor: 0, random_tape: random_tape.clone(), random_cursor: 0, reply_tape: reply_tape.clone(), reply_cursor: 0 }
+}
+
+pub fn step(state: State, event: Event) -> (State, Option<Diagnostic>) {
+    match event {
+        Event.Emit { id, seq, service, op, args } => {
+            let idx = find_entry(state, id);
+            if idx != 4294967295 {
+                let existing = state.entries[idx].request;
+                if same_request(existing, Request { id: id.clone(), seq: seq, service: service.clone(), op: op.clone(), args: args.clone() }) {
+                    return (state.clone(), Option.Some(Diagnostic { code: "duplicate_request", message: "request id already emitted" }));
+                }
+                return (state.clone(), Option.Some(Diagnostic { code: "conflicting_request", message: "request id reused with different request" }));
+            }
+            let clock = take_clock(state);
+            if !clock.1 {
+                return (state.clone(), Option.Some(Diagnostic { code: "clock_underflow", message: "clock tape exhausted" }));
+            }
+            let random = take_random(state);
+            if !random.1 {
+                return (state.clone(), Option.Some(Diagnostic { code: "random_underflow", message: "random tape exhausted" }));
+            }
+            let new_state = clone_state(state);
+            new_state.entries.push(Entry { request: Request { id: id.clone(), seq: seq, service: service.clone(), op: op.clone(), args: args.clone() }, delivered: false, replied: false });
+            new_state.trace.push(Observation { kind: "request", id: id.clone(), seq: seq, service: service.clone(), op: op.clone(), args: args.clone(), clock: clock.0, random: random.0, reply: 0 });
+            new_state.clock_cursor = state.clock_cursor + 1;
+            new_state.random_cursor = state.random_cursor + 1;
+            return (new_state, Option.None);
+        }
+        Event.Deliver { id, seq, service, op, args } => {
+            let idx = find_entry(state, id);
+            if idx == 4294967295 {
+                return (state.clone(), Option.Some(Diagnostic { code: "unmatched_delivery", message: "no request with id" }));
+            }
+            let existing = state.entries[idx].request;
+            if !same_request(existing, Request { id: id.clone(), seq: seq, service: service.clone(), op: op.clone(), args: args.clone() }) {
+                return (state.clone(), Option.Some(Diagnostic { code: "delivery_mismatch", message: "delivery does not match emitted request" }));
+            }
+            if state.entries[idx].replied {
+                return (state.clone(), Option.Some(Diagnostic { code: "delivery_after_completion", message: "request already completed" }));
+            }
+            if state.entries[idx].delivered {
+                return (state.clone(), Option.Some(Diagnostic { code: "duplicate_delivery", message: "request already delivered" }));
+            }
+            let new_state = clone_state(state);
+            new_state.entries[idx].delivered = true;
+            return (new_state, Option.None);
+        }
+        Event.Reply { id, seq } => {
+            let idx = find_entry(state, id);
+            if idx == 4294967295 {
+                return (state.clone(), Option.Some(Diagnostic { code: "unmatched_reply", message: "no request with id" }));
+            }
+            if state.entries[idx].request.seq != seq {
+                return (state.clone(), Option.Some(Diagnostic { code: "reply_seq_mismatch", message: "reply seq does not match emitted request" }));
+            }
+            if state.entries[idx].replied {
+                return (state.clone(), Option.Some(Diagnostic { code: "duplicate_reply", message: "request already replied" }));
+            }
+            let clock = take_clock(state);
+            if !clock.1 {
+                return (state.clone(), Option.Some(Diagnostic { code: "clock_underflow", message: "clock tape exhausted" }));
+            }
+            let random = take_random(state);
+            if !random.1 {
+                return (state.clone(), Option.Some(Diagnostic { code: "random_underflow", message: "random tape exhausted" }));
+            }
+            let reply = take_reply(state);
+            if !reply.1 {
+                return (state.clone(), Option.Some(Diagnostic { code: "reply_underflow", message: "reply tape exhausted" }));
+            }
+            let new_state = clone_state(state);
+            new_state.entries[idx].replied = true;
+            new_state.trace.push(Observation { kind: "reply", id: id.clone(), seq: seq, service: state.entries[idx].request.service.clone(), op: state.entries[idx].request.op.clone(), args: state.entries[idx].request.args.clone(), clock: clock.0, random: random.0, reply: reply.0 });
+            new_state.clock_cursor = state.clock_cursor + 1;
+            new_state.random_cursor = state.random_cursor + 1;
+            new_state.reply_cursor = state.reply_cursor + 1;
+            return (new_state, Option.None);
+        }
+    }
+}

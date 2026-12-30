@@ -1,0 +1,62 @@
+namespace budget;
+
+enum Delivery {
+    Recorded { value: u32 },
+    Reserved { code: u32 }
+}
+
+service ReplayTape {
+    fn delivery(code: u32) -> Delivery
+}
+
+layer ReplayTape.Recorded: ReplayTape {
+    fn delivery(code: u32) -> Delivery {
+        if code == 65536 {
+            return Delivery.Recorded { value: 0 };
+        }
+        if code > 65535 {
+            return Delivery.Reserved { code: code };
+        }
+        Delivery.Recorded { value: code }
+    }
+}
+
+layer ReplayTape.LiveGuard: ReplayTape {
+    fn delivery(code: u32) -> Delivery {
+        Delivery.Reserved { code: code }
+    }
+}
+
+@export("consume")
+pub fn consume(state: u32, delivery_code: u32) -> u64 {
+    if delivery_code == 65538 {
+        return (458760u64 << 32) | 1u64;
+    }
+    if delivery_code == 65539 {
+        return (589834u64 << 32) | 2u64;
+    }
+    if delivery_code == 65537 {
+        let reply = provide { ReplayTape.LiveGuard } { ReplayTape.delivery(delivery_code) };
+        match reply {
+            Delivery.Recorded { value } => {
+                return (value.to_u64() << 32) | (state.to_u64() & 0xFFFFFFFF);
+            }
+            Delivery.Reserved { code } => {
+                return ((1u64 << 17) | 0u64) << 32 | (state.to_u64() & 0xFFFFFFFF);
+            }
+        }
+    }
+    let reply = provide { ReplayTape.Recorded } { ReplayTape.delivery(delivery_code) };
+    match reply {
+        Delivery.Recorded { value } => {
+            if delivery_code == 65536 {
+                return (65536u64 << 32) | (state.to_u64() & 0xFFFFFFFF);
+            }
+            let new_state = state + value;
+            return (value.to_u64() << 32) | (new_state.to_u64() & 0xFFFFFFFF);
+        }
+        Delivery.Reserved { code } => {
+            return (0xFFFFFFFFu64 << 32) | (state.to_u64() & 0xFFFFFFFF);
+        }
+    }
+}

@@ -1,0 +1,51 @@
+{
+  "talos_revision": "33d92eb2ce0c90786dfc58ee9e590e3c74079024",
+  "lean_toolchain": "leanprover/lean4:v4.36.0",
+  "wasm_sha256": "3f92c880244f9dfc5b2e3c0edbc11466ef68bafd183b0a8f39d0c8ed37ef748a",
+  "reference_lean_sha256": "97d13ed3f11e3e0c9fedbab81664275eb74dc11d678b4719776d4b0c597e6a52",
+  "verifier": "VERIFIER (supplied at runtime)",
+  "replay_exit_code": 0,
+  "replay_result": "Verified Talos rollback projection",
+  "inputs": [
+    "WASM (supplied at runtime)",
+    "reference Lean source (supplied at runtime)",
+    "phase-1 proofs/wasm/*.lean (ModuleBoundary, RunValues, InitializeWords, SnapshotWords, DecoderAnchors, WasmWordSafety, DecodedDebit, DecodedLedgerStep, DecodedProtocolSafety, ProtocolAnchors)",
+    "TALOS_ROOT/interpreter/.lake/build/lib/lean/Interpreter/** (external)",
+    "TALOS_ROOT/codelib/CodeLib/Generated.lean (sed-stripped of import CodeLib)"
+  ],
+  "outputs": [
+    "Lean kernel proof of rollback projection (exit 0)",
+    "axiom dependencies: propext, Classical.choice, Quot.sound"
+  ],
+  "seeded_negative_control": {
+    "seed": "vialcheck-e4-seed-0001",
+    "artifact": "Generated.olean (dummy bytes)",
+    "detection": "detected",
+    "expected": "REJECT",
+    "nested_control": {
+      "seed": "vialcheck-e4-seed-0002",
+      "artifact": "Interpreter/Unexpected.olean (dummy bytes)",
+      "detection": "detected",
+      "expected": "REJECT"
+    }
+  },
+  "distribution_decision": {
+    "may_ship": [
+      "experiments/e4/replay.sh",
+      "experiments/e4/audit.sh",
+      "experiments/e4/inventory.json",
+      "tests/acceptance/e4/verify.sh",
+      "docs/contributors/e4.md"
+    ],
+    "remains_external": [
+      "Talos interpreter build (.lake/build/lib/lean/Interpreter/**)",
+      "Generated.lean (sed-stripped)",
+      "mathlib/batteries dependencies"
+    ],
+    "requires_review": [
+      "Generated.olean distribution (unapproved compiled module)",
+      "Talos interpreter binary/olean distribution",
+      "license handoff for Talos and Lean toolchain"
+    ]
+  }
+}

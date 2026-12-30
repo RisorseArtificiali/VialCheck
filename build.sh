@@ -7,6 +7,10 @@ OUT_ABS="$(cd "$OUT_DIR" && pwd)/vialcheck"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp "$SCRIPT_DIR/src/cli/validate.blood" "$STAGE/validate.blood"
+cp "$SCRIPT_DIR/src/toolchains/resolve.blood" "$STAGE/resolve.blood"
+cp "$SCRIPT_DIR/src/toolchains/pin.blood" "$STAGE/pin.blood"
+cp "$SCRIPT_DIR/src/toolchains/stage.blood" "$STAGE/stage.blood"
+cp "$SCRIPT_DIR/src/toolchains/commands.blood" "$STAGE/commands.blood"
 cat > "$STAGE/package.blood" <<'PKG'
 Package { name: "vialcheck", entry: "vialcheck.main", ffi: Ffi {} }
 PKG

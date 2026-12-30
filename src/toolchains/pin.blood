@@ -1,0 +1,37 @@
+namespace vialcheck_toolchain_pin;
+
+@derive(std.Json)
+pub struct Pin {
+    pub schema_version: u32,
+    pub tool: str,
+    pub version: str,
+    pub target: str,
+    pub capabilities: Vec<str>,
+    pub strategy: str,
+    pub digest: str,
+}
+
+pub fn read_pin(path: str) -> Option<Pin> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? return Option.None;
+    let pin = std.json.decode<Pin>(text) ?? return Option.None;
+    if pin.schema_version != 1u32 || pin.tool != "blood" || pin.version == "" || pin.capabilities.len() == 0 { return Option.None; }
+    if pin.strategy != "stock" && pin.strategy != "instrumented" { return Option.None; }
+    return Option.Some { value: pin };
+}
+
+pub fn validate_binary(pin: Pin, path: str, host: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+    let bytes = std.sys.Fs.read(path) ?? return 5u8;
+    let observed = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+    let rc = vialcheck_toolchain.validate_identity(pin.digest, observed, pin.target, host);
+    if rc != 0u8 { return rc; }
+    let cmd = std.sys.command(path);
+    std.sys.arg(mut cmd, "--version");
+    let result = std.sys.Process.run_status(cmd) ?? return 6u8;
+    match result.status {
+        std.sys.Exit.Code { code } => {
+            if code == 0 && result.stdout.trim() == pin.version { return 0u8; }
+            return 7u8;
+        }
+        _ => return 7u8,
+    }
+}

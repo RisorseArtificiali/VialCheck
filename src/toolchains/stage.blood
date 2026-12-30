@@ -1,0 +1,56 @@
+namespace vialcheck_toolchain_stage;
+
+pub fn activate(pin_path: str, candidate: str, host: str, project: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+  let pin = vialcheck_toolchain_pin.read_pin(pin_path) ?? return 2u8;
+  let status = vialcheck_toolchain_pin.validate_binary(pin, candidate, host);
+  if status != 0u8 { return status; }
+  let control = "${project}/.vialcheck";
+  let store = "${control}/toolchains/${pin.digest}";
+  let exe = "${store}/blood";
+  std.sys.Fs.make_dir_all(store) ?? return 8u8;
+  let existing = std.sys.Fs.exists(exe) ?? return 8u8;
+  if existing {
+    let reuse_status = vialcheck_toolchain_pin.validate_binary(pin, exe, host);
+    if reuse_status == 0u8 {
+      let active_text = std.json.encode(pin);
+      let active_bytes = std.bytes.of_str(active_text);
+      std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
+      return 0u8;
+    }
+  }
+  let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
+  std.sys.arg(mut mktemp_cmd, "${store}/.stage.XXXXXX");
+  let mktemp_result = std.sys.Process.run_status(mktemp_cmd) ?? return 8u8;
+  match mktemp_result.status {
+    std.sys.Exit.Code { code } => {
+      if code != 0u8 { return 8u8; }
+      let staged_value = mktemp_result.stdout.trim();
+      if staged_value == "" { return 8u8; }
+      let install_cmd = std.sys.command("/usr/bin/install");
+      std.sys.arg(mut install_cmd, "-m");
+      std.sys.arg(mut install_cmd, "755");
+      std.sys.arg(mut install_cmd, candidate);
+      std.sys.arg(mut install_cmd, staged_value);
+      let install_result = std.sys.Process.run_status(install_cmd) ?? return 8u8;
+      let install_ok = match install_result.status {
+        std.sys.Exit.Code { code } => code == 0u8,
+        _ => false
+      };
+      if !install_ok {
+        std.sys.Fs.remove(staged_value) ?? ();
+        return 8u8;
+      }
+      let staged_status = vialcheck_toolchain_pin.validate_binary(pin, staged_value, host);
+      if staged_status != 0u8 {
+        std.sys.Fs.remove(staged_value) ?? ();
+        return staged_status;
+      }
+      std.sys.Fs.rename(staged_value, exe) ?? return 8u8;
+      let active_text = std.json.encode(pin);
+      let active_bytes = std.bytes.of_str(active_text);
+      std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
+      return 0u8;
+    },
+    _ => return 8u8
+  }
+}

@@ -1,0 +1,26 @@
+namespace vialcheck_project_init;
+
+pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let path = "${project}/vialcheck.toml";
+    let text = "profile = \"development\"\n";
+    if preview {
+        let _ = try { std.os.print("${text}")? } catch { std.os.Errno { .. } => () };
+        return 0u8;
+    }
+    if !unattended {
+        let _ = try { std.os.print("usage: vialcheck init --project <path> [--preview] [--yes]\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    }
+    let fd = try { std.sys.Fs.open(path, std.sys.OpenHow.CreateNew)? } catch { std.sys.IoError { kind, .. } => {
+        if kind.eq(std.sys.IoKind.Exists) {
+            return 0u8;
+        }
+        return 2u8;
+    } };
+    try { std.sys.Fs.write_all(fd, text)? } catch { std.sys.IoError { .. } => {
+        try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. } => () };
+        return 2u8;
+    } };
+    try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. } => return 2u8 };
+    return 0u8;
+}

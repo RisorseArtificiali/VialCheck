@@ -1,0 +1,131 @@
+namespace vialcheck_config_args;
+
+pub struct Command {
+    pub ok: bool,
+    pub kind: str,
+    pub project: str,
+    pub config: str,
+    pub profile: str,
+    pub preview: bool,
+    pub unattended: bool,
+    pub diagnostic: str,
+    pub artifact: str,
+}
+
+fn default_command() -> Command {
+    return Command { ok: true, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: "", artifact: "" };
+}
+
+fn invalid_command(diagnostic: str) -> Command {
+    return Command { ok: false, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: diagnostic.clone(), artifact: "" };
+}
+
+pub fn parse(args: Vec<str>) -> Command {
+    let cmd = default_command();
+    let i = 0;
+    let explicit_release = false;
+    let explicit_profile_seen = false;
+    let command_seen = false;
+    let artifact_seen = false;
+
+    while i < args.len() {
+        let arg = args[i].clone();
+
+        if !command_seen && (arg == "verify" || arg == "config" || arg == "init") {
+            cmd.kind = arg.clone();
+            command_seen = true;
+            i = i + 1;
+            if cmd.kind == "config" {
+                if i >= args.len() || args[i] != "show" {
+                    return invalid_command("config requires exact two-word command: config show");
+                }
+                i = i + 1;
+            }
+            continue;
+        }
+
+        if arg == "--project" {
+            if i + 1 >= args.len() {
+                return invalid_command("missing value for --project");
+            }
+            let value = args[i + 1].clone();
+            if value == "" || value.starts_with("--") {
+                return invalid_command("empty or option-like value for --project");
+            }
+            cmd.project = value;
+            i = i + 2;
+            continue;
+        }
+        if arg == "--config" {
+            if i + 1 >= args.len() {
+                return invalid_command("missing value for --config");
+            }
+            let value = args[i + 1].clone();
+            if value == "" || value.starts_with("--") {
+                return invalid_command("empty or option-like value for --config");
+            }
+            cmd.config = value;
+            i = i + 2;
+            continue;
+        }
+        if arg == "--profile" {
+            if i + 1 >= args.len() {
+                return invalid_command("missing value for --profile");
+            }
+            let value = args[i + 1].clone();
+            if value == "" || value.starts_with("--") {
+                return invalid_command("empty or option-like value for --profile");
+            }
+            if explicit_profile_seen && cmd.profile != value {
+                return invalid_command("conflicting explicit profiles");
+            }
+            cmd.profile = value;
+            explicit_profile_seen = true;
+            i = i + 2;
+            continue;
+        }
+        if arg == "--release" {
+            explicit_release = true;
+            i = i + 1;
+            continue;
+        }
+        if arg == "--yes" || arg == "--unattended" {
+            if cmd.kind != "init" {
+                return invalid_command("--yes/--unattended only valid for init");
+            }
+            cmd.unattended = true;
+            i = i + 1;
+            continue;
+        }
+        if arg == "--preview" {
+            if cmd.kind != "init" {
+                return invalid_command("--preview only valid for init");
+            }
+            cmd.preview = true;
+            i = i + 1;
+            continue;
+        }
+
+        if cmd.kind == "verify" && !artifact_seen && !arg.starts_with("--") {
+            cmd.artifact = arg.clone();
+            artifact_seen = true;
+            i = i + 1;
+            continue;
+        }
+
+        return invalid_command("unknown argument: ${arg}");
+    }
+
+    if explicit_release && cmd.profile != "" && cmd.profile != "release" {
+        return invalid_command("conflicting release flag and explicit profile");
+    }
+    if explicit_release {
+        cmd.profile = "release";
+    }
+
+    if cmd.preview && cmd.unattended {
+        return invalid_command("conflicting preview and unattended");
+    }
+
+    return cmd;
+}

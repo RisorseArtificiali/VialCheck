@@ -1,0 +1,163 @@
+namespace vialcheck_project_config;
+
+pub struct ProjectConfig {
+    pub ok: bool,
+    pub source: str,
+    pub frontend: str,
+    pub text: str,
+    pub diagnostic: str,
+}
+
+fn has_file(path: str) -> bool needs { std.sys.Fs } {
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return false;
+    return status.kind is std.sys.FileKind.File;
+}
+
+pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs } {
+    let default_path = "${root}/vialcheck.toml";
+    let path = if explicit_file.len > 0 { explicit_file.clone() } else { default_path };
+
+    let has_package_blood = has_file("${root}/package.blood");
+    let has_cargo = has_file("${root}/Cargo.toml");
+
+    if explicit_file.len > 0 {
+        if !has_file(path) {
+            return ProjectConfig {
+                ok: false,
+                source: path,
+                frontend: "",
+                text: "",
+                diagnostic: "explicit config file not found: ${path}",
+            };
+        }
+    } else {
+        let has_default = has_file(default_path);
+        if !has_default {
+            if has_package_blood && has_cargo {
+                return ProjectConfig {
+                    ok: false,
+                    source: "default",
+                    frontend: "",
+                    text: "",
+                    diagnostic: "ambiguous project: both package.blood and Cargo.toml present; provide vialcheck.toml or explicit config",
+                };
+            }
+            if !has_package_blood && !has_cargo {
+                return ProjectConfig {
+                    ok: true,
+                    source: "default",
+                    frontend: "",
+                    text: "",
+                    diagnostic: "",
+                };
+            }
+            if has_package_blood && !has_cargo {
+                return ProjectConfig {
+                    ok: true,
+                    source: "default",
+                    frontend: "blood",
+                    text: "",
+                    diagnostic: "",
+                };
+            }
+            if has_cargo && !has_package_blood {
+                return ProjectConfig {
+                    ok: true,
+                    source: "default",
+                    frontend: "rust",
+                    text: "",
+                    diagnostic: "",
+                };
+            }
+        }
+    }
+
+    let text = try { std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))? } catch {
+        std.sys.IoError { .. } => {
+            return ProjectConfig {
+                ok: false,
+                source: path,
+                frontend: "",
+                text: "",
+                diagnostic: "failed to read config: ${path}",
+            };
+        }
+        std.Malformed { .. } => {
+            return ProjectConfig {
+                ok: false,
+                source: path,
+                frontend: "",
+                text: "",
+                diagnostic: "failed to read config: ${path}",
+            };
+        }
+    };
+
+    let doc = try { toml.parse(text)? } catch { toml.Error { msg, .. } => {
+        return ProjectConfig {
+            ok: false,
+            source: path,
+            frontend: "",
+            text: text.clone(),
+            diagnostic: "invalid TOML: ${msg}",
+        };
+    } };
+
+    let frontend_raw = doc.get("frontend");
+    let frontend_explicit = if frontend_raw.is_none() {
+        "".clone()
+    } else {
+        match frontend_raw {
+            Some(v) => {
+                match doc.get_str("frontend") {
+                    Some(s) => s.clone(),
+                    None => {
+                        return ProjectConfig {
+                            ok: false,
+                            source: path,
+                            frontend: "",
+                            text: text.clone(),
+                            diagnostic: "frontend must be a string",
+                        };
+                    }
+                }
+            }
+            None => "".clone(),
+        }
+    };
+
+    let frontend = if frontend_explicit.len > 0 {
+        if frontend_explicit == "blood" || frontend_explicit == "rust" {
+            frontend_explicit.clone()
+        } else {
+            return ProjectConfig {
+                ok: false,
+                source: path,
+                frontend: frontend_explicit.clone(),
+                text: text.clone(),
+                diagnostic: "unsupported frontend: ${frontend_explicit}",
+            };
+        }
+    } else {
+        if has_package_blood && has_cargo {
+            return ProjectConfig {
+                ok: false,
+                source: path,
+                frontend: "",
+                text: text.clone(),
+                diagnostic: "ambiguous project: both package.blood and Cargo.toml present; provide vialcheck.toml or explicit config",
+            };
+        }
+        if has_package_blood && !has_cargo { "blood".clone() }
+        else if has_cargo && !has_package_blood { "rust".clone() }
+        else { "".clone() }
+    };
+
+    return ProjectConfig {
+        ok: true,
+        source: path,
+        frontend: frontend,
+        text: text.clone(),
+        diagnostic: "",
+    };
+}

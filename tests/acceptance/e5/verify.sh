@@ -106,18 +106,25 @@ assert {m["runner"] for m in measurements} == {"reference-workstation", "ubuntu-
 assert len(measurements) == 2
 for measure in measurements:
     rows = {r["name"]: r for r in measure["results"]}
+    assert len({r["name"] for r in measure["results"]}) == len(measure["results"]), "duplicate or missing calibration result"
+    assert len(measure["results"]) == 2, "duplicate or missing calibration result"
     assert set(rows) == {"reference_kernel", "end_to_end"}
     require_measured(rows["reference_kernel"])
     require_unavailable(rows["end_to_end"])
 for key in ["reference_workstation", "reference_workstation_single_cpu_affinity"]:
     rows = {r["name"]: r for r in baseline["prior_proof_substeps"][key]}
+    assert len({r["name"] for r in baseline["prior_proof_substeps"][key]}) == len(baseline["prior_proof_substeps"][key]), "duplicate or missing calibration result"
+    assert len(baseline["prior_proof_substeps"][key]) == 2, "duplicate or missing calibration result"
     assert set(rows) == {"proof_bir", "proof_wasm"}
     require_measured(rows["proof_bir"])
     require_measured(rows["proof_wasm"])
 require_measured(ref)
 require_unavailable(e2e)
+assert candidate_end_to_end_seconds == {"assess":2,"unchanged":1,"quick":3,"development":10,"cold_bir":60,"ci":300,"release":900}
+assert baseline["candidate_status"] is not None and str(baseline["candidate_status"]).strip() != ""
+assert baseline["prior_proof_substeps"]["memory_limit_trials"]["status"] == "failed"
+assert baseline["prior_proof_substeps"]["memory_limit_trials"]["usable_samples"] == 0
 assert len(candidate_end_to_end_seconds) == 7
-
 
 print("evidence: live reference_kernel ok, 5 samples, p95=%.6f; end_to_end p95 null; controls invalid with no samples/percentile; fixture_sha256=%s; baseline rows recomputed" % (ref["p95_seconds"], fixture_sha))
 PY_CONTROL

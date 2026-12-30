@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "date": "2026-12-30",
+  "native_observations": [
+    {
+      "system": "Darwin",
+      "architecture": "arm64",
+      "runner": "xcode-27",
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52775759108",
+      "blood": {
+        "version": "0.0.26",
+        "version_check": "pass",
+        "build": "failed",
+        "diagnostic": "no Blood workspace or package found"
+      },
+      "lean": {
+        "version": "4.36.0",
+        "proof": "pass"
+      },
+      "wasm_tools": {
+        "status": "not_provisioned"
+      },
+      "wasmtime": {
+        "status": "not_provisioned"
+      },
+      "endive": {
+        "status": "not_provisioned"
+      },
+      "talos": {
+        "status": "not_provisioned"
+      },
+      "wrong_architecture": {
+        "format": "ELF x86-64",
+        "status": "rejected_without_execution"
+      }
+    },
+    {
+      "system": "Linux",
+      "architecture": "x86_64",
+      "runner": "ubuntu-24.04",
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52783538611",
+      "blood": {
+        "version": "0.0.26",
+        "build": "pass",
+        "exit_code": 0
+      },
+      "wasm_tools": {
+        "version": "1.251.0",
+        "validation": "pass"
+      },
+      "wasmtime": {
+        "version": "52.0.1",
+        "smoke": 7
+      },
+      "endive": {
+        "version": "1.3.1",
+        "smoke": 7
+      },
+      "wasm_sha256": "91a8377f8696e94567c911530964481e01dbc32ff7e2da0cf2ec31d817deb17c",
+      "java": {
+        "version": "Temurin 17.0.21.1"
+      },
+      "llvm": {
+        "llvm-config": "not_on_path"
+      },
+      "lean": {
+        "version": "4.36.0",
+        "version_check": "pass"
+      },
+      "wrong_architecture": {
+        "format": "Mach-O arm64",
+        "status": "rejected_without_execution"
+      },
+      "talos": {
+        "status": "not_exercised"
+      }
+    },
+    {
+      "system": "Darwin",
+      "architecture": "arm64",
+      "runner": "xcode-27",
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52783538611/job/163404416366",
+      "run_attempt": 2,
+      "blood": {
+        "version": "0.0.26",
+        "build": "failed",
+        "stage": "native link",
+        "exit_code": 1,
+        "diagnostic": "ld64.lld rejects arm64e.x1-macos in Xcode 27.1 libSystem.tbd"
+      },
+      "lean": {
+        "version": "4.36.0",
+        "version_check": "pass"
+      },
+      "llvm": {
+        "llvm-config": "not_on_path"
+      },
+      "wasm_tools": {
+        "version": "1.251.0",
+        "status": "provisioned"
+      },
+      "wasmtime": {
+        "version": "52.0.1",
+        "status": "provisioned",
+        "smoke": "skipped_after_bootstrap_failure"
+      },
+      "endive": {
+        "version": "1.3.1",
+        "status": "provisioned",
+        "smoke": "skipped_after_bootstrap_failure"
+      },
+      "wrong_architecture": {
+        "format": "ELF x86-64",
+        "status": "rejected_without_execution"
+      },
+      "java": {
+        "version": "Temurin 21.0.13.1"
+      },
+      "talos": {
+        "status": "not_exercised"
+      }
+    }
+  ],
+  "runner_acquisition_failures": [
+    {
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52782238489",
+      "runner": "xcode-27",
+      "steps_executed": 0,
+      "run_attempt": 1
+    },
+    {
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52783538611",
+      "runner": "xcode-27",
+      "steps_executed": 0,
+      "run_attempt": 1
+    },
+    {
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52793458385",
+      "runner": "xcode-27",
+      "run_attempt": 1,
+      "steps_executed": 0
+    }
+  ],
+  "macos_runtime_qualification": "pending"
+}

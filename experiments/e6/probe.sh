@@ -69,8 +69,8 @@ classify_file() {
       [ "$arch_field" = "x86-64" ] && arch_ok=1
     elif [ "$HOST_OS" = "Darwin" ]; then
       case "$out" in
-        "Mach-O 64-bit executable x86_64"*|"Mach-O 64-bit bundle x86_64"*|"Mach-O 64-bit dynamically linked shared library x86_64"*|"Mach-O 64-bit object x86_64"*|"Mach-O universal binary with 2 architectures:"*)
-          if printf '%s' "$out" | grep -qE '^Mach-O 64-bit .* x86_64'; then arch_ok=1; fi
+        "Mach-O 64-bit x86_64 "*|"Mach-O 64-bit executable x86_64"*|"Mach-O 64-bit bundle x86_64"*|"Mach-O 64-bit dynamically linked shared library x86_64"*|"Mach-O 64-bit object x86_64"*|"Mach-O universal binary with 2 architectures:"*)
+          if printf '%s' "$out" | grep -qE '^Mach-O 64-bit (x86_64 executable|executable x86_64)'; then arch_ok=1; fi
           ;;
       esac
       case "$out" in
@@ -81,10 +81,10 @@ classify_file() {
     fi
   elif [ "$HOST_ARCH" = "arm64" ] || [ "$HOST_ARCH" = "aarch64" ]; then
     if [ "$HOST_OS" = "Linux" ]; then
-      [ "$arch_field" = "ARM aarch64" ] && arch_ok=1
+      [ "$arch_field" = "ARMaarch64" ] && arch_ok=1
     elif [ "$HOST_OS" = "Darwin" ]; then
       case "$out" in
-        "Mach-O 64-bit executable arm64"*|"Mach-O 64-bit bundle arm64"*|"Mach-O 64-bit dynamically linked shared library arm64"*|"Mach-O 64-bit object arm64"*)
+        "Mach-O 64-bit arm64 "*|"Mach-O 64-bit executable arm64"*|"Mach-O 64-bit bundle arm64"*|"Mach-O 64-bit dynamically linked shared library arm64"*|"Mach-O 64-bit object arm64"*)
           arch_ok=1 ;;
         "Mach-O universal binary"*)
           if printf '%s' "$out" | grep -qE 'arm64'; then arch_ok=1; fi ;;
@@ -95,7 +95,7 @@ classify_file() {
     echo "match"
   elif [ "$os_ok" -eq 1 ] || [ "$arch_ok" -eq 1 ]; then
     echo "mismatch"
-  elif printf '%s' "$out" | grep -qiE '^(ELF|Mach-O|PE32|PE|ELF64|ELF32)'; then
+  elif printf '%s' "$out" | grep -qiE '^(ELF|Mach-O|PE32(\+)?)'; then
     echo "mismatch"
   else
     echo "unrecognized"

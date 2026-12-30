@@ -70,6 +70,9 @@
       "wrong_architecture": {
         "format": "Mach-O arm64",
         "status": "rejected_without_execution"
+      },
+      "talos": {
+        "status": "not_exercised"
       }
     },
     {
@@ -109,6 +112,12 @@
       "wrong_architecture": {
         "format": "ELF x86-64",
         "status": "rejected_without_execution"
+      },
+      "java": {
+        "version": "Temurin 21.0.13.1"
+      },
+      "talos": {
+        "status": "not_exercised"
       }
     }
   ],

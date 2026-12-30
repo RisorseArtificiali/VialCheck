@@ -1,10 +1,16 @@
 # VialCheck
 
-VialCheck validates WebAssembly modules and reports a structured verdict. It is a small CLI built with Blood.
+VialCheck is a verification CLI built with Blood. The product goal is to check a program's intermediate representation and its final WebAssembly against the same approved specification.
 
-## Why VialCheck
+## Why check both layers
 
-VialCheck links behavioral and formal checks: the current intake path validates a WASM module with `wasm-tools` and emits a machine-readable JSON envelope. The broader design pairs this behavioral intake with Blood/BIR compilation, Lean 4 proofs, and Anneal research precedent, targeting WASM distribution. Wasmtime and Endive are downstream consumers; external Talos is a separate reference. Today only the intake-only WASM validation path is implemented — no formal proofs are wired in yet, and no macOS qualification is claimed.
+Blood's intermediate representation (BIR) retains typed operations and effects. A check at this layer can test invariants before lowering and help locate the first divergence. A separate check on the final WASM exercises the artifact that users receive, including the behavior introduced by lowering and the runtime. Lean 4 expresses the approved properties for formal verification.
+
+## What you can run today
+
+The quickstart validates WASM structure. The Blood capture procedure emits BIR and WASM from one compilation per profile. It compares their results on the public budget fixture using the BIR evaluator and Wasmtime. This is behavioral evidence for that fixture. Cross-engine replay with Wasmtime and Endive and proof work are in progress. Native Apple Silicon capture qualification is pending.
+
+The Rust feasibility study examined MIR capture and Lean proof obligations through Anneal. The Anneal replay stopped before Lean elaboration. The full Rust/MIR frontend is planned for Phase 4.
 
 ## Requirements
 
@@ -69,7 +75,7 @@ bash tests/acceptance/foundation/verify.sh
 
 See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedure, limits and examples, and [docs/contributors/runtime-verification.md](docs/contributors/runtime-verification.md) for runtime verification.
 
-docs/reference/capture.md
+[Capture and compare Blood BIR and WASM](docs/reference/capture.md)
 
 ## Governance
 

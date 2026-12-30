@@ -1,0 +1,79 @@
+name: PR
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            expected_arch: x86_64
+            blood_asset: blood-0.0.26-linux-x86_64.tar.gz
+          - os: xcode-27
+            expected_arch: arm64
+            blood_asset: blood-0.0.26-macos-arm64.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Assert architecture
+        run: |
+          arch="$(uname -m)"
+          echo "uname -m: $arch"
+          if [ "$arch" != "${{ matrix.expected_arch }}" ]; then
+            echo "::error::expected ${{ matrix.expected_arch }}, got $arch"
+            exit 1
+          fi
+
+      - name: Setup Blood v0.0.26
+        run: |
+          set -euo pipefail
+          BLOOD_DIR="${{ runner.temp }}/vialcheck-pr/blood"
+          mkdir -p "$BLOOD_DIR"
+          cd "$BLOOD_DIR"
+          curl -fsSL -o "${{ matrix.blood_asset }}" "https://github.com/anomalyco/blood/releases/download/v0.0.26/${{ matrix.blood_asset }}"
+          curl -fsSL -o SHA256SUMS.txt "https://github.com/anomalyco/blood/releases/download/v0.0.26/SHA256SUMS.txt"
+          grep "${{ matrix.blood_asset }}" SHA256SUMS.txt | shasum -a 256 -c -
+          tar -xzf "${{ matrix.blood_asset }}"
+          BIN="$(find "$BLOOD_DIR" -type f -name blood | head -n 1)"
+          if [ -z "$BIN" ]; then echo "::error::blood binary not found"; exit 1; fi
+          chmod +x "$BIN"
+          echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
+          echo "blood binary: $BIN"
+          STD="$(dirname "$BIN")/std-store"
+                    if [ ! -d "$STD" ]; then
+                      echo "::error::std store not found at $STD"
+                      exit 1
+                    fi
+                    echo "BLOOD_STD_STORE=$STD" >> "$GITHUB_ENV"
+
+      - name: Setup wasm-tools v1.251.0
+        run: |
+          set -euo pipefail
+          WT_DIR="${{ runner.temp }}/vialcheck-pr/wasm-tools"
+          mkdir -p "$WT_DIR"
+          cd "$WT_DIR"
+          case "$(uname -m)" in x86_64) name=wasm-tools-1.251.0-x86_64-linux.tar.gz ;; arm64) name=wasm-tools-1.251.0-aarch64-macos.tar.gz ;; *) echo "unsupported arch" >&2; exit 1 ;; esac; curl -fsSL -o wasm-tools.tar.gz "https://github.com/bytecodealliance/wasm-tools/releases/download/v1.251.0/${name}"
+          tar -xzf wasm-tools.tar.gz
+          BIN="$(find "$WT_DIR" -type f -name wasm-tools -perm -u+x | head -n 1)"
+          if [ -z "$BIN" ]; then echo "::error::wasm-tools binary not found"; exit 1; fi
+          echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
+          echo "wasm-tools binary: $BIN"
+
+      - name: Print versions
+        run: |
+          blood --version
+          wasm-tools --version
+
+      - name: Run checks
+        run: bash tests/acceptance/ci/verify.sh

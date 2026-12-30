@@ -10,16 +10,21 @@ WASM_SHA=$(sha256sum "$WASM" | cut -d' ' -f1)
 MIR_SHA=$(sha256sum "$MIR" | cut -d' ' -f1)
 RUSTC_VER=$(rustc --version)
 TARGET=$(rustc --print target-list 2>/dev/null | grep -x wasm32-unknown-unknown || echo wasm32-unknown-unknown)
-cat > "$MANIFEST" <<JSON
-{
+python3 - "$MANIFEST" "$RUSTC_VER" "$TARGET" "$WASM" "$MIR" "$WASM_SHA" "$MIR_SHA" <<'PY'
+import json, os, sys
+manifest_path, rustc_ver, target, wasm, mir, wasm_sha, mir_sha = sys.argv[1:]
+manifest = {
   "schema": "vialcheck-e3-manifest/v1",
-  "toolchain": "$RUSTC_VER",
-  "target": "wasm32-unknown-unknown",
+  "toolchain": rustc_ver,
+  "target": target,
   "crate": "vialcheck-e3",
   "crate_type": "cdylib",
   "emit": "mir,link",
-  "wasm": {"path": "$WASM", "sha256": "$WASM_SHA", "bytes": $(stat -c%s "$WASM")},
-  "mir": {"path": "$MIR", "sha256": "$MIR_SHA", "bytes": $(stat -c%s "$MIR")}
+  "wasm": {"path": wasm, "sha256": wasm_sha, "bytes": os.path.getsize(wasm)},
+  "mir": {"path": mir, "sha256": mir_sha, "bytes": os.path.getsize(mir)}
 }
-JSON
+with open(manifest_path, "w") as f:
+    json.dump(manifest, f, indent=2)
+    f.write("\n")
+PY
 cat "$MANIFEST"

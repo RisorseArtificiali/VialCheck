@@ -4,8 +4,8 @@ set -euo pipefail
 OUT="${1:-/tmp/e3-out}"
 MANIFEST="${2:-$OUT/manifest.json}"
 [ -f "$MANIFEST" ] || { echo "missing manifest $MANIFEST" >&2; exit 2; }
-WASM_SHA=$(python3 -c "import json,sys; print(json.load(open('$MANIFEST'))['wasm']['sha256'])")
-MIR_SHA=$(python3 -c "import json,sys; print(json.load(open('$MANIFEST'))['mir']['sha256'])")
+WASM_SHA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm"]["sha256"])' "$MANIFEST")
+MIR_SHA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["mir"]["sha256"])' "$MANIFEST")
 WASM="$OUT/vialcheck_e3.wasm"
 MIR="$OUT/vialcheck_e3.mir"
 fail=0

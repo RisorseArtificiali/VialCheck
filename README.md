@@ -77,6 +77,8 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 [Capture and compare Blood BIR and WASM](docs/reference/capture.md)
 
+[Frontend contract and levels](docs/reference/frontend.md)
+
 ## Governance
 
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

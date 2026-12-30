@@ -9,6 +9,9 @@ trap 'rm -rf "$STAGE"' EXIT
 for f in "$SCRIPT_DIR"/src/cli/*.blood; do
   cp "$f" "$STAGE/"
 done
+for f in "$SCRIPT_DIR"/src/core/*.blood; do
+  cp "$f" "$STAGE/"
+done
 cp "$SCRIPT_DIR/package.blood" "$STAGE/package.blood"
 cp "$SCRIPT_DIR/package.lock" "$STAGE/package.lock"
 cd "$STAGE"

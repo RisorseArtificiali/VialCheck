@@ -37,6 +37,9 @@ pub fn main() -> u8 {
             if args[1] == "wasm" {
                 return run_wasm(args[2]);
             }
+            if args[1] == "frontend" {
+                return run_frontend(args[2]);
+            }
             return emit_usage("unknown");
         }
         let cmd = vialcheck_config_args.parse(args);
@@ -72,6 +75,40 @@ pub fn main() -> u8 {
         let _ = try { std.os.print("${std.json.encode(settings)}\n")? } catch { std.os.Errno { .. } => () };
         return 0u8;
     }
+}
+
+fn run_frontend(path: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if !regular_file(path) {
+        return emit_unusable("frontend");
+    }
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? return emit_unusable("frontend");
+    let check = vialcheck_frontend.validate(text, path);
+    let details = std.json.decode<std.json.Value>(
+        std.json.encode(FrontendDiagnostic {
+            field: check.field,
+            reason: check.reason,
+        })
+    ) ?? std.json.Value.Null;
+    let envelope = Envelope {
+        schema_version: 1,
+        input_kind: "frontend",
+        ok: check.ok,
+        verdict: if check.ok { "valid" } else { "invalid_descriptor" },
+        available_checks: ["frontend-contract"],
+        bir_available: false,
+        details: details,
+    };
+    emit_report(envelope);
+    if check.ok {
+        return 0u8;
+    }
+    return 1u8;
+}
+
+@derive(std.Json)
+struct FrontendDiagnostic {
+    field: str,
+    reason: str,
 }
 
 fn emit_usage(kind: str) -> u8 needs { std.os.Libc } {

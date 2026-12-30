@@ -38,7 +38,7 @@ if grep -qE "phase0|phase1|/input|research" "$WORK/strings.txt"; then
 fi
 
 # 5. Validator-unavailable path (PATH without wasmtime/wasm-tools)
-OUT="$(PATH=/usr/bin:/bin "$BIN" validate wasm "$CAND/tests/acceptance/foundation/empty.wasm")" && RC=0 || RC=$?
+OUT="$(PATH="$WORK" "$BIN" validate wasm "$CAND/tests/acceptance/foundation/empty.wasm")" && RC=0 || RC=$?
 [ "$RC" -eq 2 ] || fail "validator-unavailable exit=$RC: $OUT"
 echo "$OUT" | grep -q '"verdict":"validator_unavailable"' || fail "validator-unavailable verdict wrong: $OUT"
 

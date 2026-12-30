@@ -167,5 +167,41 @@ r = run('init', '--project', str(d / 'new'), '--yes')
 check(r.returncode == 0, f'init --yes existing exit {r.returncode}: {r.stderr}')
 check((d / 'new' / 'vialcheck.toml').read_bytes() == expected, 'init --yes overwrote existing file')
 
-print('PASS CONFIG ACCEPTANCE')
+
 PY_TEST
+
+cd "$d"
+mkdir -- ' project' '-project' damaged unreadable
+for path in ' project' '-project'; do
+    "$d/vialcheck" init --project "$path" --yes
+    test "$(cat -- "$path/vialcheck.toml")" = 'profile = "development"'
+    if find "./$path" -name '.vialcheck-init.*' | grep -q .; then exit 31; fi
+done
+printf '\377\376' > damaged/vialcheck.toml
+cp damaged/vialcheck.toml damaged/expected
+"$d/vialcheck" init --project damaged --yes
+cmp damaged/expected damaged/vialcheck.toml
+printf 'profile = "release"\n' > unreadable/vialcheck.toml
+chmod 200 unreadable/vialcheck.toml
+"$d/vialcheck" init --project unreadable --yes
+chmod 600 unreadable/vialcheck.toml
+grep -Fx 'profile = "release"' unreadable/vialcheck.toml
+
+mkdir "$d/inaccessible" "$d/dangling" "$d/loop" "$d/unconfigured"
+printf 'profile = "release"\n' > "$d/inaccessible/vialcheck.toml"
+chmod 600 "$d/inaccessible"
+ln -s missing "$d/dangling/vialcheck.toml"
+ln -s vialcheck.toml "$d/loop/vialcheck.toml"
+for dir in dangling loop inaccessible; do
+    if "$d/vialcheck" config show --project "$d/$dir" > "$d/$dir.out"; then
+        cat "$d/$dir.out"
+        exit 31
+    else
+        test "$?" -eq 2
+    fi
+    grep -i config "$d/$dir.out"
+done
+"$d/vialcheck" config show --project "$d/unconfigured" | grep -F '"config_origin":"default"'
+
+chmod 700 "$d/inaccessible"
+echo 'PASS CONFIG ACCEPTANCE'

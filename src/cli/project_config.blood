@@ -67,7 +67,23 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
         }
     } else {
         let default_status = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(default_path))? } catch {
-            std.sys.IoError { .. } => {
+            std.sys.IoError { kind, .. } => {
+                let present = try {
+                    std.sys.Fs.stat(default_path)?;
+                    true
+                } catch {
+                    std.sys.IoError { kind: link_kind, .. } => !link_kind.eq(std.sys.IoKind.NotFound),
+                };
+                if !kind.eq(std.sys.IoKind.NotFound) || present {
+                    return ProjectConfig {
+                        ok: false,
+                        source: default_path,
+                        frontend: "",
+                        frontend_origin: "",
+                        text: "",
+                        diagnostic: "config path exists but cannot be read",
+                    };
+                }
                 if has_package_blood && has_cargo {
                     return ProjectConfig {
                         ok: false,

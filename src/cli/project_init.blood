@@ -10,6 +10,7 @@ pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.
             let _ = try { std.os.print("vialcheck init: ${path} is not a regular file\n")? } catch { std.os.Errno { .. } => () };
             return 2u8;
         }
+        if unattended && !preview { return 0u8; }
         let content = try { std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. } => return 2u8, std.Malformed => return 2u8 };
         if preview {
             let _ = try { std.os.print("${content}")? } catch { std.os.Errno { .. } => () };
@@ -29,7 +30,8 @@ pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.
         let _ = try { std.os.print("usage: vialcheck init --project <path> [--preview] [--yes]\n")? } catch { std.os.Errno { .. } => () };
         return 2u8;
     }
-    let template = "${project}/.vialcheck-init.XXXXXX";
+    let root = std.sys.Fs.resolve(project) ?? return 2u8;
+    let template = "${root}/.vialcheck-init.XXXXXX";
     let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
     std.sys.arg(mut mktemp_cmd, "-d");
     std.sys.arg(mut mktemp_cmd, template);

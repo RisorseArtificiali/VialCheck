@@ -4,12 +4,19 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$root"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+out="$(lean --version 2>&1)" || { echo "check: Lean version"; echo "actual: $out"; exit 1; }
+if [[ "$out" != *"Lean (version 4.36.0"* || "$out" != *"commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"* ]]; then
+  echo "check: Lean version"
+  echo "actual: $out"
+  exit 1
+fi
+echo "$out"
 python3 benchmarks/calibration/measure.py --output "$tmp/live.json"
 cat > "$tmp/controls.json" <<'JSON'
-{"version":1,"workloads":[{"name":"failed","command":"exit 42","repetitions":2},{"name":"zero","command":"true","repetitions":0},{"name":"boolean","command":"true","repetitions":true}]}
+{"version":1,"workloads":[{"name":"failed","command":"exit 42","repetitions":2},{"name":"zero","command":"true","repetitions":0},{"name":"boolean","command":"true","repetitions":true},{"name":"missing","command":"true"}]}
 JSON
 python3 benchmarks/calibration/measure.py --workloads "$tmp/controls.json" --output "$tmp/controls-output.json"
-python3 - "$tmp/live.json" "$tmp/controls-output.json" benchmarks/calibration/baseline.json <<'PY_CONTROL'
+python3 -I - "$tmp/live.json" "$tmp/controls-output.json" benchmarks/calibration/baseline.json <<'PY_CONTROL'
 import json
 import math
 import sys
@@ -67,7 +74,7 @@ e2e = find_result(live["results"], "end_to_end")
 assert e2e is not None, "live missing end_to_end"
 assert e2e.get("p95_seconds") is None, f"end_to_end p95 should be null, got {e2e.get('p95_seconds')}"
 
-for ctrl_name, expected_status in (("failed","failed"),("zero","invalid"),("boolean","invalid")):
+for ctrl_name, expected_status in (("failed","failed"),("zero","invalid"),("boolean","invalid"),("missing","invalid")):
     c = find_result(control["results"], ctrl_name)
     assert c is not None, f"control missing {ctrl_name}"
     assert c.get("status") == expected_status, f"{ctrl_name} status should be {expected_status}, got {c.get('status')}"
@@ -77,21 +84,40 @@ for ctrl_name, expected_status in (("failed","failed"),("zero","invalid"),("bool
     if ctrl_name == "failed":
         assert any("exit 42" in str(e) for e in c.get("errors", [])), f"failed control should contain exit 42 in errors, got {c.get('errors')}"
 
-for m in baseline["measurements"]:
-    assert isinstance(m, dict)
-    results = m.get("results")
-    assert isinstance(results, list)
-    for r in results:
-        if not isinstance(r, dict):
-            continue
-        if r.get("status") != "ok":
-            continue
-        s = r.get("samples_seconds")
-        if not isinstance(s, list) or len(s) == 0:
-            continue
-        expected = nearest_rank_p95(s)
-        assert r.get("p95_seconds") is not None
-        assert abs(r["p95_seconds"] - expected) < 1e-9, f"baseline row {r.get('name')} p95 mismatch: {r.get('p95_seconds')} vs {expected}"
+import runpy
+check_p95 = runpy.run_path("benchmarks/calibration/measure.py")["nearest_rank_p95"]
+ordered = list(range(1, 20)) + [1000]
+assert check_p95(ordered) == 19 and check_p95(list(reversed(ordered))) == 19
+
+def require_measured(row):
+    assert row["status"] == "ok" and row["n"] == row["repetitions"] == 5, row
+    samples = row["samples_seconds"]
+    assert len(samples) == 5 and all(type(value) in (float, int) and math.isfinite(value) and value > 0 for value in samples), row
+    assert row["errors"] == [], row
+    assert row["p95_seconds"] == nearest_rank_p95(samples), f'{row["name"]} p95 mismatch'
+
+def require_unavailable(row):
+    assert row["status"] == "unavailable" and row["n"] == 0, row
+    assert row["p95_seconds"] is None and row["samples_seconds"] == [], row
+
+measurements = baseline["measurements"]
+candidate_end_to_end_seconds = baseline["candidate_end_to_end_seconds"]
+assert {m["runner"] for m in measurements} == {"reference-workstation", "ubuntu-24.04"}
+assert len(measurements) == 2
+for measure in measurements:
+    rows = {r["name"]: r for r in measure["results"]}
+    assert set(rows) == {"reference_kernel", "end_to_end"}
+    require_measured(rows["reference_kernel"])
+    require_unavailable(rows["end_to_end"])
+for key in ["reference_workstation", "reference_workstation_single_cpu_affinity"]:
+    rows = {r["name"]: r for r in baseline["prior_proof_substeps"][key]}
+    assert set(rows) == {"proof_bir", "proof_wasm"}
+    require_measured(rows["proof_bir"])
+    require_measured(rows["proof_wasm"])
+require_measured(ref)
+require_unavailable(e2e)
+assert len(candidate_end_to_end_seconds) == 7
+
 
 print("evidence: live reference_kernel ok, 5 samples, p95=%.6f; end_to_end p95 null; controls invalid with no samples/percentile; fixture_sha256=%s; baseline rows recomputed" % (ref["p95_seconds"], fixture_sha))
 PY_CONTROL

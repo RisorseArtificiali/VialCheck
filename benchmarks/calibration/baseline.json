@@ -43,7 +43,8 @@
           "samples_seconds": [],
           "errors": []
         }
-      ]
+      ],
+      "logical_cpus": 32
     },
     {
       "runner": "ubuntu-24.04",

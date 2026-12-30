@@ -46,7 +46,7 @@ def main():
                             'p95_seconds': None, 'samples_seconds': [], 'errors': []})
             print(f'{name}: status=unavailable reason={reason}')
             continue
-        reps_raw = w.get('repetitions', spec.get('repetitions', 5))
+        reps_raw = w.get('repetitions', spec.get('repetitions'))
         reps = valid_repetitions(reps_raw)
         if reps is None:
             results.append({'name': name, 'kind': kind, 'status': 'invalid',

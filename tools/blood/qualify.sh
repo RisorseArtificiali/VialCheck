@@ -2,19 +2,29 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-cd "$ROOT"
 
-STOCK_CC="${1:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}"
-INST_CC="${2:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}"
-INST_STORE="${3:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}"
+resolve_path() {
+  local p="$1"
+  if [[ "$p" = /* ]]; then
+    printf '%s\n' "$p"
+  else
+    printf '%s\n' "$PWD/$p"
+  fi
+}
+
+STOCK_CC="$(resolve_path "${1:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}")"
+INST_CC="$(resolve_path "${2:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}")"
+INST_STORE="$(resolve_path "${3:?usage: $0 <stock-cc> <instrumented-cc> <instrumented-std-store>}")"
+
+STOCK_STORE="$(resolve_path "${BLOOD_STD_STORE:?BLOOD_STD_STORE not set}")"
+BOOTSTRAP_CC="$(resolve_path "${BLOOD_CC:?BLOOD_CC not set}")"
+
+cd "$ROOT"
 
 FIXTURE="experiments/e2/fixture"
 FIXTURE_PKG="$FIXTURE/package.blood"
 
 [ -f "$FIXTURE_PKG" ] || { echo "fixture package missing: $FIXTURE_PKG" >&2; exit 2; }
-
-STOCK_STORE="${BLOOD_STD_STORE:?BLOOD_STD_STORE not set}"
-BOOTSTRAP_CC="${BLOOD_CC:?BLOOD_CC not set}"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/blood-qual.XXXXXX")"
 cleanup() { rm -rf "$WORK"; }
@@ -57,12 +67,14 @@ for profile in minimal production; do
     OUT="$WORK/$profile.$compiler"
     HOME_DIR="$WORK/home.$profile.$compiler"
     BUILD_SOURCE="$WORK/src.$profile.$compiler"
-    mkdir -p "$OUT" "$HOME_DIR" "$BUILD_SOURCE"
+    CACHE_DIR="$WORK/cache.$profile.$compiler"
+    mkdir -p "$OUT" "$HOME_DIR" "$BUILD_SOURCE" "$CACHE_DIR"
+    chmod 700 "$CACHE_DIR"
 
     cp "$FIXTURE/package.blood" "$FIXTURE/budget.blood" "$BUILD_SOURCE/"
 
     rc=0
-    (cd "$BUILD_SOURCE" && env HOME="$HOME_DIR" BLOOD_STD_STORE="$STORE" BLOOD_CC="$BOOTSTRAP_CC" BLOOD_CAPTURE_BIR="$OUT/bir.out" "$CC" build budget --target wasm32-unknown-unknown --emit cdylib "${profile_flags[@]}" -o "$OUT/out.wasm") 2>"$OUT/stderr.log" || rc=$?
+    (cd "$BUILD_SOURCE" && env HOME="$HOME_DIR" BLOOD_STD_STORE="$STORE" BLOOD_CC="$BOOTSTRAP_CC" BLOOD_CAPTURE_BIR="$OUT/bir.out" BLOOD_CACHE_DIR="$CACHE_DIR" "$CC" build budget --target wasm32-unknown-unknown --emit cdylib "${profile_flags[@]}" -o "$OUT/out.wasm") 2>"$OUT/stderr.log" || rc=$?
 
     bir_ok=0
     if [ -s "$OUT/bir.out" ]; then bir_ok=1; fi

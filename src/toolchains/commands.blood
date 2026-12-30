@@ -12,9 +12,12 @@ fn native_host() -> str needs { std.sys.Process } {
 
 fn show(project: str, host: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
     let pin = vialcheck_toolchain_pin.read_pin("${project}/.vialcheck/active.json") ?? return 5u8;
-    let path = "${project}/.vialcheck/toolchains/${pin.digest}/blood";
+    let path = "${project}/.vialcheck/toolchains/${pin.digest}/${pin.store_digest}/blood";
     let rc = vialcheck_toolchain_pin.validate_binary(pin, path, host);
     if rc != 0u8 { return rc; }
+    let std_store_path = "${project}/.vialcheck/toolchains/${pin.digest}/${pin.store_digest}/std-store";
+    let store_rc = vialcheck_toolchain_pin.validate_store(pin, std_store_path);
+    if store_rc != 0u8 { return store_rc; }
     let text = std.json.encode(pin);
     let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
     return 0u8;
@@ -38,12 +41,21 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
             let project = if args.len() == 3 { args[2] } else { "." };
             return show(project, host);
         }
+        if sub == "fingerprint" {
+            if args.len() != 3 { return 2u8; }
+            let group = args[2];
+            let digest = vialcheck_toolchain_store.fingerprint(group) ?? return 9u8;
+            if digest == "" { return 9u8; }
+            let _ = try { std.os.print("${digest}\n")? } catch { std.os.Errno { .. } => () };
+            return 0u8;
+        }
         if sub == "install" || sub == "update" {
-            if args.len() < 4 { return 2u8; }
+            if args.len() < 5 || args.len() > 6 { return 2u8; }
             let pin_path = args[2];
             let candidate = args[3];
-            let project = if args.len() >= 5 { args[4] } else { "." };
-            return vialcheck_toolchain_stage.activate(pin_path, candidate, host, project);
+            let store_path = args[4];
+            let project = if args.len() == 6 { args[5] } else { "." };
+            return vialcheck_toolchain_stage.activate(pin_path, candidate, store_path, host, project);
         }
         return 2u8;
     }

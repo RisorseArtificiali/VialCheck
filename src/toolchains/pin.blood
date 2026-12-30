@@ -9,22 +9,78 @@ pub struct Pin {
     pub capabilities: Vec<str>,
     pub strategy: str,
     pub digest: str,
+    pub store_digest: str,
+}
+
+fn is_hex_64(s: str) -> bool {
+    if s.len() != 64 { return false; }
+    let i: u64 = 0;
+    while i < 64 {
+        let c = s.byte(i);
+        let ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        if !ok { return false; }
+        i += 1;
+    }
+    return true;
 }
 
 pub fn read_pin(path: str) -> Option<Pin> needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? return Option.None;
+    let value = std.json.decode<std.json.Value>(text) ?? return Option.None;
+    let obj = match value {
+        std.json.Value.Object { keys, values } => {
+            if keys.len() != 8 { return Option.None; }
+            let known = ["schema_version", "tool", "version", "target", "capabilities", "strategy", "digest", "store_digest"];
+            let seen = [false, false, false, false, false, false, false, false];
+            let i: u64 = 0;
+            while i < keys.len() {
+                let k = keys[i];
+                let matched = false;
+                let j: u64 = 0;
+                while j < known.len() {
+                    if k == known[j] {
+                        if seen[j] { return Option.None; }
+                        seen[j] = true;
+                        matched = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                if !matched { return Option.None; }
+                i += 1;
+            }
+            let all = true;
+            let m: u64 = 0;
+            while m < known.len() {
+                if !seen[m] { all = false; break; }
+                m += 1;
+            }
+            if !all { return Option.None; }
+            std.json.Value.Object { keys: keys, values: values }
+        }
+        _ => return Option.None,
+    };
+    let _ = obj;
     let pin = std.json.decode<Pin>(text) ?? return Option.None;
     if pin.schema_version != 1u32 || pin.tool != "blood" || pin.version == "" || pin.capabilities.len() == 0 { return Option.None; }
     if pin.strategy != "stock" && pin.strategy != "instrumented" { return Option.None; }
+    if !is_hex_64(pin.digest) { return Option.None; }
+    if !is_hex_64(pin.store_digest) { return Option.None; }
+    let ci: u64 = 0;
+    while ci < pin.capabilities.len() {
+        if pin.capabilities[ci] == "" { return Option.None; }
+        ci += 1;
+    }
     return Option.Some { value: pin };
 }
 
 pub fn validate_binary(pin: Pin, path: str, host: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
-    let bytes = std.sys.Fs.read(path) ?? return 5u8;
+    let resolved = std.sys.Fs.resolve(path) ?? return 5u8;
+    let bytes = std.sys.Fs.read(resolved) ?? return 5u8;
     let observed = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
     let rc = vialcheck_toolchain.validate_identity(pin.digest, observed, pin.target, host);
     if rc != 0u8 { return rc; }
-    let cmd = std.sys.command(path);
+    let cmd = std.sys.command(resolved);
     std.sys.arg(mut cmd, "--version");
     let result = std.sys.Process.run_status(cmd) ?? return 6u8;
     match result.status {
@@ -34,4 +90,10 @@ pub fn validate_binary(pin: Pin, path: str, host: str) -> u8 needs { std.sys.Fs,
         }
         _ => return 7u8,
     }
+}
+
+pub fn validate_store(pin: Pin, path: str) -> u8 needs { std.sys.Fs } {
+    let observed = vialcheck_toolchain_store.fingerprint(path) ?? return 9u8;
+    if observed == pin.store_digest { return 0u8; }
+    return 9u8;
 }

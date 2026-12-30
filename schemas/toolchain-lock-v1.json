@@ -11,7 +11,8 @@
     "target",
     "capabilities",
     "strategy",
-    "digest"
+    "digest",
+    "store_digest"
   ],
   "properties": {
     "schema_version": {
@@ -45,6 +46,10 @@
       ]
     },
     "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "store_digest": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     }

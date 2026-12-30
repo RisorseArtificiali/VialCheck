@@ -1,0 +1,49 @@
+namespace vialcheck_toolchain_store;
+
+fn collect(path: str, rel: str, mut rows: Vec<str>) -> Option<()> needs { std.sys.Fs } {
+    let listing = std.sys.Fs.list_lossless(path) ?? return Option.None;
+    if listing.invalid.len() != 0 {
+        return Option.None;
+    }
+    for entry in listing.entries {
+        let name = entry.name;
+        if name.contains("\n") {
+            return Option.None;
+        }
+        let child_rel = if rel == "" { name } else { "${rel}/${name}" };
+        let child_path = "${path}/${name}";
+        let st = std.sys.Fs.stat(child_path) ?? return Option.None;
+        if st.kind is std.sys.FileKind.Dir {
+            rows.push("D ${child_rel}");
+            collect(child_path, child_rel, mut rows) ?? return Option.None;
+        } else if st.kind is std.sys.FileKind.File {
+            let bytes = std.sys.Fs.read(child_path) ?? return Option.None;
+            let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+            rows.push("F ${digest} ${child_rel}");
+        } else {
+            return Option.None;
+        }
+    }
+    return Option.Some { value: () };
+}
+
+pub fn fingerprint(root: str) -> Option<str> needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(root) ?? return Option.None;
+    if !(st.kind is std.sys.FileKind.Dir) {
+        return Option.None;
+    }
+    let sysroot = "${root}/sysroot.k2";
+    let ss = std.sys.Fs.stat(sysroot) ?? return Option.None;
+    if !(ss.kind is std.sys.FileKind.File) {
+        return Option.None;
+    }
+    let rows: Vec<str> = [];
+    collect(root, "", mut rows) ?? return Option.None;
+    let text = "";
+    for row in rows {
+        text = "${text}${row}\n";
+    }
+    let bytes = std.bytes.of_str(text);
+    let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+    return Option.Some { value: digest };
+}

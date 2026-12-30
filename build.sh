@@ -11,6 +11,8 @@ cp "$SCRIPT_DIR/src/toolchains/resolve.blood" "$STAGE/resolve.blood"
 cp "$SCRIPT_DIR/src/toolchains/pin.blood" "$STAGE/pin.blood"
 cp "$SCRIPT_DIR/src/toolchains/stage.blood" "$STAGE/stage.blood"
 cp "$SCRIPT_DIR/src/toolchains/commands.blood" "$STAGE/commands.blood"
+cp "$SCRIPT_DIR/src/toolchains/store.blood" "$STAGE/store.blood"
+cp "$SCRIPT_DIR/src/toolchains/probe.blood" "$STAGE/probe.blood"
 cat > "$STAGE/package.blood" <<'PKG'
 Package { name: "vialcheck", entry: "vialcheck.main", ffi: Ffi {} }
 PKG

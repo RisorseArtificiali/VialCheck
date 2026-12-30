@@ -46,19 +46,30 @@ run_capture() {
 run_capture minimal "$MIN_DIR" || die "minimal capture failed ($?)"
 run_capture production "$PROD_DIR" || die "production capture failed ($?)"
 
-python3 frontends/blood/validate_capture.py "$MIN_DIR" || die "minimal capture validation failed"
-python3 frontends/blood/validate_capture.py "$PROD_DIR" || die "production capture validation failed"
+python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" || die "minimal capture validation failed"
+python3 frontends/blood/validate_capture.py "$PROD_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" || die "production capture validation failed"
 
 for d in "$MIN_DIR" "$PROD_DIR"; do
-  out="$("$BIR_EVALUATOR" --vialcheck-bir "$d/consume.bir" consume 10 3)" || die "BIR evaluator failed for $d"
-  [ "$out" = "4294967303" ] || die "expected output 4294967303 for $d, got: $out"
+  bir_value=""
+  wasm_value=""
+  if [ -z "$BIR_EVALUATOR" ] || [ ! -x "$BIR_EVALUATOR" ]; then
+    die "BIR evaluator missing or not executable: ${BIR_EVALUATOR:-<unset>}"
+  fi
+  if ! command -v wasmtime >/dev/null 2>&1; then
+    die "wasmtime missing from PATH"
+  fi
+  bir_value="$("$BIR_EVALUATOR" --vialcheck-bir "$d/consume.bir" consume 10 3)" || die "BIR evaluator failed for $d"
+  wasm_value="$(wasmtime run --invoke consume "$d/consume.wasm" 10 3)" || die "wasmtime failed for $d"
+  printf 'profile=%s bir=%s wasm=%s\n' "$d" "$bir_value" "$wasm_value"
+  [ "$bir_value" = "4294967303" ] || die "expected BIR output 4294967303 for $d, got: $bir_value"
+  [ "$wasm_value" = "4294967303" ] || die "expected wasmtime output 4294967303 for $d, got: $wasm_value"
 done
 
 if run_capture minimal "$MIN_DIR"; then die "stale output unexpectedly accepted"; fi
 
 [ -d "$MIN_DIR" ] || die "minimal capture directory was removed after failed recapture"
 [ -f "$MIN_DIR/capture.json" ] || die "minimal capture.json missing after failed recapture"
-python3 frontends/blood/validate_capture.py "$MIN_DIR" || die "minimal capture record not preserved after failed recapture"
+python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" || die "minimal capture record not preserved after failed recapture"
 
 PROD_WASM="$(find "$PROD_DIR" -name '*.wasm' | head -1)"
 MIN_WASM="$(find "$MIN_DIR" -name '*.wasm' | head -1)"
@@ -66,10 +77,11 @@ MIN_WASM="$(find "$MIN_DIR" -name '*.wasm' | head -1)"
 cp "$MIN_WASM" "$WORK/min-wasm.bak"
 cp "$PROD_WASM" "$MIN_WASM"
 set +e
-WASM_OUT="$(python3 frontends/blood/validate_capture.py "$MIN_DIR" 2>&1)"
+WASM_OUT="$(python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" 2>&1)"
 WASM_RC=$?
 set -e
 [ "$WASM_RC" -ne 0 ] || die "wasm digest mismatch not detected"
+printf '%s\n' "$WASM_OUT" | grep -F "wasm digest mismatch" || die "wrong mixed WASM diagnostic"
 cp "$WORK/min-wasm.bak" "$MIN_WASM"
 
 MIN_RECORD="$MIN_DIR/capture.json"
@@ -78,10 +90,11 @@ PROD_RECORD="$PROD_DIR/capture.json"
 cp "$MIN_RECORD" "$WORK/min-record.bak"
 cp "$PROD_RECORD" "$MIN_RECORD"
 set +e
-RECORD_OUT="$(python3 frontends/blood/validate_capture.py "$MIN_DIR" 2>&1)"
+RECORD_OUT="$(python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" 2>&1)"
 RECORD_RC=$?
 set -e
 [ "$RECORD_RC" -ne 0 ] || die "profile/invocation mismatch not detected"
+printf '%s\n' "$RECORD_OUT" | grep -E "profile mismatch|invocation mismatch" || die "wrong mixed record diagnostic"
 cp "$WORK/min-record.bak" "$MIN_RECORD"
 
 NEG_WORK="$WORK/negative"
@@ -105,7 +118,7 @@ BIR_RC=$?
 set -e
 [ "$BIR_RC" -eq 8 ] || die "BIR engine should reject CCall with exit 8, got $BIR_RC: $BIR_OUT"
 case "$BIR_OUT" in
-  *"unsupported op=CCall function="*) ;;
+  *"unsupported op=CCall function=imported:budget.consume"*) printf '%s\n' "$BIR_OUT" ;;
   *) die "BIR engine diagnostic missing exact substring: $BIR_OUT" ;;
 esac
 

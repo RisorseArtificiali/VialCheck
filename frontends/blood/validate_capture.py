@@ -36,9 +36,9 @@ def is_hex64(s):
     return isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
 def main():
-    if len(sys.argv) != 2:
-        fail("usage: validate_capture.py CAPTURE_DIR")
-    cdir = sys.argv[1]
+    if len(sys.argv) != 4:
+        fail("usage: validate_capture.py CAPTURE_DIR COMPILER SOURCE_DIR")
+    cdir, compiler_path, source_dir = sys.argv[1:]
     if not os.path.isdir(cdir):
         fail("capture directory does not exist or is not a directory")
     manifest_path = os.path.join(cdir, "manifest.json")
@@ -213,49 +213,38 @@ def main():
     if bir_assign_real != bir_expected:
         fail("BLOOD_CAPTURE_BIR path does not resolve to consume.bir")
 
-    # target
+    import re
+    command = inv[1+len(env):]
+    if len(command) < 3:
+        fail("invocation command missing")
+    package = command[2]
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", package):
+        fail("invalid package name")
+    if os.path.realpath(capture["source"]) != os.path.realpath(source_dir):
+        fail("source directory mismatch")
+    if sha256_file(compiler_path) != capture["compiler_sha256"]:
+        fail("compiler digest mismatch")
+    if sha256_file(os.path.join(source_dir, "package.blood")) != capture["package_sha256"]:
+        fail("package digest mismatch")
+    if sha256_file(os.path.join(source_dir, package + ".blood")) != capture["source_sha256"]:
+        fail("source digest mismatch")
+    if not bir_art.get("type_metadata"):
+        fail("missing bir type metadata")
+    if not wasm_art.get("type_metadata"):
+        fail("missing wasm type metadata")
+    opts = ["--dev", "--opt", "0"] if manifest["profile"] == "minimal" else ["--release"]
+    if manifest["options"] != opts:
+        fail("options mismatch")
     if manifest["target"] != "wasm32-unknown-unknown":
-        fail("target must be wasm32-unknown-unknown")
-    if "--target" not in inv:
-        fail("invocation missing --target")
-    ti = inv.index("--target")
-    if ti + 1 >= len(inv) or inv[ti+1] != "wasm32-unknown-unknown":
-        fail("invocation --target must be wasm32-unknown-unknown")
-
-    # exactly one -o to consume.wasm
-    out_paths = []
-    for i, tok in enumerate(inv):
-        if tok == "-o" and i + 1 < len(inv):
-            out_paths.append(inv[i+1])
-    if len(out_paths) != 1:
-        fail("invocation must contain exactly one -o output path")
-    try:
-        out_real = os.path.realpath(out_paths[0])
-    except Exception as e:
-        fail(f"cannot resolve invocation output path: {e}")
-    if out_real != wasm_expected:
-        fail("invocation output path does not match consume.wasm")
-
-    # canonical minimal flags or production flags, in order
-    profile = manifest["profile"]
-    if profile == "minimal":
-        expected_opts = ["--dev","--opt","0"]
-    else:
-        expected_opts = ["--release"]
-    if manifest["options"] != expected_opts:
-        fail(f"manifest options must be {expected_opts} for profile {profile}")
-    # options must appear in invocation in order
-    pos = -1
-    for opt in expected_opts:
-        try:
-            idx = inv.index(opt, pos + 1)
-        except ValueError:
-            fail(f"manifest option {opt!r} missing from invocation")
-        pos = idx
-
-    # build code exact int zero (build_exit already checked; also ensure no other exit-like field)
-    if type(capture["build_exit"]) is not int or capture["build_exit"] != 0:
-        fail("capture build_exit must be exact integer 0")
+        fail("target mismatch")
+    if manifest["compiler_revision"] != "73ee570cb60ec9e75c1a8ac42b35076f7a96a8bd":
+        fail("compiler revision mismatch")
+    if os.path.realpath(command[0]) != os.path.realpath(compiler_path):
+        fail("compiler path mismatch")
+    if os.path.realpath(command[-1]) != wasm_expected:
+        fail("wasm output path mismatch")
+    if command[1:-1] != ["build", package, "--target", "wasm32-unknown-unknown", "--emit", "cdylib"] + opts + ["-o"]:
+        fail("command mismatch")
 
     print("OK")
 

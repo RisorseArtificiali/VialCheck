@@ -61,15 +61,15 @@ pub fn main() -> u8 {
     if find_code != 0 || find_out.stdout.trim() != "" {
         return 19;
     }
-    let package_sha256 = provide { std.sys.SystemProcess } { sha256_file(package_path) };
+    let package_sha256 = provide { std.sys.SystemFs } { sha256_file(package_path) };
     if package_sha256 == "" {
         return 11;
     }
-    let source_sha256 = provide { std.sys.SystemProcess } { sha256_file(source_path) };
+    let source_sha256 = provide { std.sys.SystemFs } { sha256_file(source_path) };
     if source_sha256 == "" {
         return 11;
     }
-    let compiler_sha = provide { std.sys.SystemProcess } { sha256_file(compiler) };
+    let compiler_sha = provide { std.sys.SystemFs } { sha256_file(compiler) };
     if compiler_sha == "" {
         return 11;
     }
@@ -121,8 +121,8 @@ pub fn main() -> u8 {
     }
     let bir_path = "${dest}/consume.bir";
     let wasm_path = "${dest}/consume.wasm";
-    let bir_digest = provide { std.sys.SystemProcess } { sha256_file(bir_path) };
-    let wasm_digest = provide { std.sys.SystemProcess } { sha256_file(wasm_path) };
+    let bir_digest = provide { std.sys.SystemFs } { sha256_file(bir_path) };
+    let wasm_digest = provide { std.sys.SystemFs } { sha256_file(wasm_path) };
     if bir_digest == "" || wasm_digest == "" {
         return 11;
     }
@@ -142,9 +142,9 @@ pub fn main() -> u8 {
     if vcode != 0 {
         return 14;
     }
-    let package_sha256_after = provide { std.sys.SystemProcess } { sha256_file(package_path) };
-    let source_sha256_after = provide { std.sys.SystemProcess } { sha256_file(source_path) };
-    let compiler_sha_after = provide { std.sys.SystemProcess } { sha256_file(compiler) };
+    let package_sha256_after = provide { std.sys.SystemFs } { sha256_file(package_path) };
+    let source_sha256_after = provide { std.sys.SystemFs } { sha256_file(source_path) };
+    let compiler_sha_after = provide { std.sys.SystemFs } { sha256_file(compiler) };
     if package_sha256_after != package_sha256 || source_sha256_after != source_sha256 || compiler_sha_after != compiler_sha {
         return 11;
     }
@@ -198,17 +198,9 @@ pub fn main() -> u8 {
     return 0;
 }
 
-fn sha256_file(path: str) -> str needs { std.sys.Process } {
-    let cmd = std.sys.command("/usr/bin/sha256sum");
-    std.sys.arg(mut cmd, "--zero");
-    std.sys.arg(mut cmd, path);
-    let out = std.sys.Process.run_status(cmd) ?? return "";
-    let text = out.stdout;
-    let parts = text.split(" ");
-    if parts.len() == 0 {
-        return "";
-    }
-    return parts[0].clone();
+fn sha256_file(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
 }
 
 fn file_len(path: str) -> u64 needs { std.sys.Fs } {

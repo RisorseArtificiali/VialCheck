@@ -49,3 +49,20 @@ Observed receipt (do not repeat private /tmp paths):
 Warnings observed: --invoke with arguments/returns is experimental and may break in the future.
 
 Native macOS remains pending.
+
+## Replay a retained pair
+
+Assume `CAPTURE_COMPILER`, `CAPTURE_CLANG`, `CAPTURE_STD_STORE`, `CAPTURE_COMPILER_SHA256` and `BIR_EVALUATOR` are already set, and run from the repo root.
+
+```bash
+fixture="$PWD/frontends/blood/examples/budget"
+out="$(mktemp -d)"
+(cd frontends/blood && blood --all-errors build --dev capture_cli.main -o "$out/capture")
+dest="$out/minimal"
+"$CAPTURE_COMPILER" "$CAPTURE_CLANG" "$CAPTURE_STD_STORE" "$fixture" budget minimal "$dest" "$CAPTURE_COMPILER_SHA256" "(u32,u32) to u64"
+python3 frontends/blood/validate_capture.py "$dest" "$CAPTURE_COMPILER" "$fixture"
+"$BIR_EVALUATOR" --vialcheck-bir "$dest/consume.bir" consume 10 3
+wasmtime run --invoke consume "$dest/consume.wasm" 10 3
+```
+
+Both the evaluator and wasmtime return `4294967303` when qualified. The retained pair under `dest` is the minimal capture produced for the fixture; public acceptance uses a scratch directory rather than the retained pair.

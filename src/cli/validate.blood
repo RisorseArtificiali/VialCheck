@@ -1,0 +1,121 @@
+namespace vialcheck;
+
+@derive(std.Json)
+struct Envelope {
+    schema_version: u32,
+    input_kind: str,
+    ok: bool,
+    verdict: str,
+    available_checks: Vec<str>,
+    bir_available: bool,
+    details: std.json.Value,
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } {
+        let args = std.os.args_bytes();
+        if args.len() != 3 {
+            return emit_usage("unknown");
+        }
+        let sub = std.bytes.to_str(args[0].view_of()) ?? return emit_usage("unknown");
+        let kind = std.bytes.to_str(args[1].view_of()) ?? return emit_usage("unknown");
+        let path = std.bytes.to_str(args[2].view_of()) ?? return emit_usage("unknown");
+        if sub != "validate" {
+            return emit_usage("unknown");
+        }
+        if kind == "wasm" {
+            return run_wasm(path);
+        }
+        return emit_usage("unknown");
+    }
+}
+
+fn emit_usage(kind: str) -> u8 needs { std.os.Libc } {
+    let report = Envelope {
+        schema_version: 1,
+        input_kind: kind.clone(),
+        ok: false,
+        verdict: "usage_error",
+        available_checks: [],
+        bir_available: false,
+        details: std.json.Value.Null,
+    };
+    emit_report(report);
+    return 2;
+}
+
+fn run_wasm(path: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    let arg_path = if path == "-" { "./-" } else { path.clone() };
+    if !regular_file(arg_path) { return emit_unusable("wasm"); }
+    let cmd = std.sys.command("wasm-tools");
+    cmd.timeout_ns = 30000000000u64;
+    std.sys.arg(mut cmd, "validate");
+    std.sys.arg(mut cmd, "--");
+    std.sys.arg(mut cmd, arg_path);
+    let status = std.sys.Process.run_status(cmd) ?? return emit_unavailable("wasm");
+    match status.status {
+        std.sys.Exit.Code { code } => {
+            if code == 0 {
+                let report = Envelope {
+                    schema_version: 1,
+                    input_kind: "wasm",
+                    ok: true,
+                    verdict: "valid",
+                    available_checks: ["wasm-validation"],
+                    bir_available: false,
+                    details: std.json.Value.Null,
+                };
+                emit_report(report);
+                return 0;
+            }
+            if code == 126 || code == 127 {
+                return emit_unavailable("wasm");
+            }
+            let report = Envelope {
+                schema_version: 1,
+                input_kind: "wasm",
+                ok: false,
+                verdict: "invalid",
+                available_checks: ["wasm-validation"],
+                bir_available: false,
+                details: std.json.Value.Null,
+            };
+            emit_report(report);
+            return 1;
+        }
+        _ => {
+            return emit_unavailable("wasm");
+        }
+    }
+}
+
+fn regular_file(path: str) -> bool needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return false;
+    if !(st.kind is std.sys.FileKind.File) { return false; }
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.ReadNonBlock) ?? return false;
+    std.sys.Fs.close(move fd) ?? return false;
+    return true;
+}
+
+fn emit_unusable(kind: str) -> u8 needs { std.os.Libc } {
+    emit_report(Envelope { schema_version: 1, input_kind: kind.clone(), ok: false, verdict: "unusable_input", available_checks: [], bir_available: false, details: std.json.Value.Null });
+    return 2u8;
+}
+
+fn emit_unavailable(kind: str) -> u8 needs { std.os.Libc } {
+    let report = Envelope {
+        schema_version: 1,
+        input_kind: kind.clone(),
+        ok: false,
+        verdict: "validator_unavailable",
+        available_checks: [],
+        bir_available: false,
+        details: std.json.Value.Null,
+    };
+    emit_report(report);
+    return 2;
+}
+
+fn emit_report(report: Envelope) needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(report)}\n")? } catch { std.os.Errno { .. } => () };
+}

@@ -12,7 +12,8 @@ VialCheck links behavioral and formal checks: the current intake path validates 
 - `blood` 0.0.26 (store vintage #33f2e756) — pinned compiler; obtain from the official Blood release (https://github.com/anomalyco/blood/releases/tag/v0.0.26). The release archive includes the extracted std-store used by the VialCheck pipeline.
 - `wasm-tools` 1.251.0 — obtain from https://github.com/bytecodealliance/wasm-tools (releases)
 - `make`
-- Native Clang and linker tools
+- Native Clang/LLD and GCC development runtime (crtbeginS.o/crtendS.o, libgcc, libgcc_s) discoverable by Clang on Linux
+- Optional: `BLOOD_CC` pointing to a compatible Clang wrapper for non-system toolchains (e.g. `--gcc-install-dir`)
 
 Setup: add the Blood release directory to `PATH` and set `BLOOD_STD_STORE` to the adjacent `std-store` directory, e.g.:
 

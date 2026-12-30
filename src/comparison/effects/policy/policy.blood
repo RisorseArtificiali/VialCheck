@@ -1,0 +1,463 @@
+namespace policy;
+
+@derive(std.Json)
+pub struct Rule {
+    id: str,
+    version: u32,
+    reason: str,
+}
+
+@derive(std.Json)
+pub struct Observation {
+    artifact_id: str,
+    op: str,
+    symbol: str,
+    bir_sha256: str,
+    wasm_sha256: str,
+    bir_calls: u32,
+    imports: u32,
+    exercised_at_base: bool,
+    seen_at_control: bool,
+    bypass_witness: bool,
+    provenance_verified: bool,
+    exclusion: Option<Rule>,
+    evidence: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct CoverageRecord {
+    observation: Observation,
+    status: str,
+    reason: str,
+}
+
+@derive(std.Json)
+pub struct CoverageReport {
+    schema_version: u32,
+    records: Vec<CoverageRecord>,
+}
+
+@derive(std.Json)
+pub struct SelectedArtifact {
+    artifact_id: str,
+    wasm_sha256: str,
+}
+
+@derive(std.Json)
+pub struct EffectResult {
+    artifact_id: str,
+    op: str,
+    symbol: str,
+    expected: str,
+    observed: str,
+    result_kind: str,
+}
+
+@derive(std.Json)
+pub struct RequiredEffect {
+    artifact_id: str,
+    op: str,
+    symbol: str,
+}
+
+@derive(std.Json)
+pub struct PolicyInput {
+    schema_version: u32,
+    selected_artifact: SelectedArtifact,
+    coverage: CoverageReport,
+    results: Vec<EffectResult>,
+    required_effects: Vec<RequiredEffect>,
+}
+
+@derive(std.Json)
+pub struct CoverageGap {
+    artifact_id: str,
+    op: str,
+    symbol: str,
+    status: str,
+    reason: str,
+}
+
+@derive(std.Json)
+pub struct Mismatch {
+    artifact_id: str,
+    op: str,
+    symbol: str,
+    expected: str,
+    observed: str,
+}
+
+@derive(std.Json)
+pub struct Verdict {
+    profile: str,
+    status: str,
+    mismatch_count: u32,
+    coverage_gap_count: u32,
+    mismatches: Vec<Mismatch>,
+    coverage_gaps: Vec<CoverageGap>,
+    warnings: Vec<str>,
+    blocked_claims: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct PolicyReport {
+    schema_version: u32,
+    profile: str,
+    status: str,
+    selected_artifact: SelectedArtifact,
+    mismatch_count: u32,
+    coverage_gap_count: u32,
+    mismatches: Vec<Mismatch>,
+    coverage_gaps: Vec<CoverageGap>,
+    warnings: Vec<str>,
+    blocked_claims: Vec<str>,
+    coverage_records: Vec<CoverageRecord>,
+    results: Vec<EffectResult>,
+    required_effects: Vec<RequiredEffect>,
+}
+
+fn has_text(value: str) -> bool {
+    for c: u32 in value.chars() {
+        if !std.text.is_whitespace(std.text.Char(c)) { return true; }
+    }
+    return false;
+}
+
+fn valid_rule(rule: Rule) -> bool {
+    return has_text(rule.id) && rule.version != 0u32 && has_text(rule.reason);
+}
+
+fn valid_observation(obs: Observation) -> bool {
+    if !has_text(obs.artifact_id) || !has_text(obs.op) || !has_text(obs.symbol) { return false; }
+    if !has_text(obs.bir_sha256) || !has_text(obs.wasm_sha256) { return false; }
+    if obs.exclusion.is_some() {
+        let rule = try { obs.exclusion.clone().get()? } catch { std.NotFound { .. } => Rule { id: "", version: 0u32, reason: "" } };
+        if !valid_rule(rule) { return false; }
+    }
+    return true;
+}
+
+fn valid_coverage_report(report: CoverageReport) -> bool {
+    if report.schema_version != 1u32 { return false; }
+    for record in report.records {
+        if !valid_observation(record.observation) { return false; }
+        if !has_text(record.status) || !has_text(record.reason) { return false; }
+    }
+    return true;
+}
+
+fn valid_effect_result(result: EffectResult) -> bool {
+    if !has_text(result.artifact_id) || !has_text(result.op) || !has_text(result.symbol) { return false; }
+    if !has_text(result.expected) { return false; }
+    if result.result_kind != "match" && result.result_kind != "mismatch" && result.result_kind != "incomplete" { return false; }
+    if result.result_kind == "incomplete" {
+        if has_text(result.observed) { return false; }
+    } else {
+        if !has_text(result.observed) { return false; }
+    }
+    return true;
+}
+
+fn valid_required_effect(effect: RequiredEffect) -> bool {
+    return has_text(effect.artifact_id) && has_text(effect.op) && has_text(effect.symbol);
+}
+
+fn valid_input(input: PolicyInput) -> bool {
+    if input.schema_version != 1u32 { return false; }
+    if !has_text(input.selected_artifact.artifact_id) || !has_text(input.selected_artifact.wasm_sha256) { return false; }
+    if !valid_coverage_report(input.coverage) { return false; }
+    for result in input.results {
+        if !valid_effect_result(result) { return false; }
+    }
+    for effect in input.required_effects {
+        if !valid_required_effect(effect) { return false; }
+    }
+    return true;
+}
+
+fn duplicate_coverage_record(report: CoverageReport, selected: SelectedArtifact) -> bool {
+    for i: u64 in 0u64..report.records.len() {
+        for j: u64 in (i + 1u64)..report.records.len() {
+            if report.records[i].observation.artifact_id == selected.artifact_id
+                && report.records[j].observation.artifact_id == selected.artifact_id
+                && report.records[i].observation.wasm_sha256 == selected.wasm_sha256
+                && report.records[j].observation.wasm_sha256 == selected.wasm_sha256
+                && report.records[i].observation.op == report.records[j].observation.op
+                && report.records[i].observation.symbol == report.records[j].observation.symbol {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn coverage_gap_for(record: CoverageRecord) -> bool {
+    if record.status == "covered" { return false; }
+    if record.status == "excluded" { return false; }
+    return true;
+}
+
+fn selected_record_matches(record: CoverageRecord, selected: SelectedArtifact) -> bool {
+    return record.observation.artifact_id == selected.artifact_id
+        && record.observation.wasm_sha256 == selected.wasm_sha256;
+}
+
+fn selected_id_digest_conflict(report: CoverageReport, selected: SelectedArtifact) -> bool {
+    for record in report.records {
+        if record.observation.artifact_id == selected.artifact_id
+            && record.observation.wasm_sha256 != selected.wasm_sha256 {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn required_effect_covered(effect: RequiredEffect, records: Vec<CoverageRecord>, selected: SelectedArtifact) -> bool {
+    for record in records {
+        if record.observation.artifact_id == effect.artifact_id
+            && record.observation.op == effect.op
+            && record.observation.symbol == effect.symbol
+            && record.observation.artifact_id == selected.artifact_id
+            && record.observation.wasm_sha256 == selected.wasm_sha256
+            && record.status == "covered"
+            && record.observation.provenance_verified
+            && record.observation.imports == 1u32
+            && record.observation.bir_calls > 0u32
+            && !record.observation.bypass_witness {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn required_effect_unavailable(effect: RequiredEffect, records: Vec<CoverageRecord>, selected: SelectedArtifact) -> bool {
+    for record in records {
+        if record.observation.artifact_id == effect.artifact_id
+            && record.observation.op == effect.op
+            && record.observation.symbol == effect.symbol {
+            if record.observation.artifact_id != selected.artifact_id || record.observation.wasm_sha256 != selected.wasm_sha256 {
+                continue;
+            }
+            return record.status != "covered"
+                || !record.observation.provenance_verified
+                || record.observation.imports != 1u32
+                || record.observation.bir_calls == 0u32
+                || record.observation.bypass_witness;
+        }
+    }
+    return true;
+}
+
+fn decide(profile: str, input: PolicyInput) -> Verdict {
+    let mismatches: Vec<Mismatch> = [];
+    let coverage_gaps: Vec<CoverageGap> = [];
+    let warnings: Vec<str> = [];
+    let blocked_claims: Vec<str> = [];
+    let mismatch_count = 0u32;
+    let coverage_gap_count = 0u32;
+    let incomplete_count = 0u32;
+    let selected = input.selected_artifact.clone();
+    let selected_results: Vec<EffectResult> = [];
+    let selected_incomplete = false;
+    for result in input.results {
+        if result.artifact_id != selected.artifact_id { continue; }
+        if result.result_kind == "incomplete" {
+            selected_incomplete = true;
+            warnings.push("incomplete:${result.artifact_id}:${result.op}:${result.symbol}");
+            continue;
+        }
+        selected_results.push(result.clone());
+    }
+    let selected_result_count = selected_results.len();
+
+    for result in selected_results {
+        let observed_mismatch = result.expected != result.observed;
+        if result.result_kind == "mismatch" || observed_mismatch {
+            mismatches.push(Mismatch {
+                artifact_id: result.artifact_id.clone(),
+                op: result.op.clone(),
+                symbol: result.symbol.clone(),
+                expected: result.expected.clone(),
+                observed: result.observed.clone(),
+            });
+            mismatch_count = mismatch_count + 1u32;
+        }
+    }
+    if selected_result_count == 0u32 {
+        warnings.push("no-selected-observation");
+    }
+
+    for record in input.coverage.records {
+        if !selected_record_matches(record, selected) { continue; }
+        if coverage_gap_for(record) {
+            coverage_gaps.push(CoverageGap {
+                artifact_id: record.observation.artifact_id.clone(),
+                op: record.observation.op.clone(),
+                symbol: record.observation.symbol.clone(),
+                status: record.status.clone(),
+                reason: record.reason.clone(),
+            });
+            coverage_gap_count = coverage_gap_count + 1u32;
+        }
+    }
+
+    let required_unverified = false;
+    let required_unavailable = false;
+    let integrity_conflict = selected_id_digest_conflict(input.coverage, selected);
+    let duplicate_conflict = duplicate_coverage_record(input.coverage, selected);
+    for effect in input.required_effects {
+        if effect.artifact_id != selected.artifact_id { continue; }
+        if !required_effect_covered(effect, input.coverage.records, selected) {
+            required_unverified = true;
+            warnings.push("required-effect-unverified:${effect.artifact_id}:${effect.op}:${effect.symbol}");
+            if required_effect_unavailable(effect, input.coverage.records, selected) {
+                required_unavailable = true;
+            }
+            let has_gap = false;
+            for gap in coverage_gaps.clone() {
+                if gap.artifact_id == effect.artifact_id && gap.op == effect.op && gap.symbol == effect.symbol {
+                    has_gap = true;
+                }
+            }
+            if !has_gap {
+                coverage_gaps.push(CoverageGap {
+                    artifact_id: effect.artifact_id.clone(),
+                    op: effect.op.clone(),
+                    symbol: effect.symbol.clone(),
+                    status: "missing",
+                    reason: "required-effect-missing",
+                });
+                coverage_gap_count = coverage_gap_count + 1u32;
+            }
+        }
+    }
+
+    if integrity_conflict {
+        warnings.push("invalid-integrity");
+    }
+    if duplicate_conflict {
+        warnings.push("duplicate-coverage-record");
+    }
+
+    let status = if mismatch_count > 0u32 || integrity_conflict || duplicate_conflict {
+        "FAIL"
+    } else if selected_result_count == 0u32 || selected_incomplete {
+        if profile == "certification" && required_unavailable {
+            "BLOCKED"
+        } else {
+            "INCONCLUSIVE"
+        }
+    } else if required_unverified {
+        if profile == "development" {
+            "PASS"
+        } else if profile == "regression" {
+            "INCONCLUSIVE"
+        } else if profile == "certification" {
+            "BLOCKED"
+        } else {
+            "INCONCLUSIVE"
+        }
+    } else if coverage_gap_count > 0u32 {
+        "INCONCLUSIVE"
+    } else {
+        "PASS"
+    };
+    if profile == "certification" && required_unverified {
+        for effect in input.required_effects {
+            if effect.artifact_id != selected.artifact_id { continue; }
+            if !required_effect_covered(effect, input.coverage.records, selected) {
+                blocked_claims.push("${effect.artifact_id}:${effect.op}:${effect.symbol}");
+            }
+        }
+    }
+
+    if profile == "development" && required_unverified {
+        warnings.push("development-warning:required-effect-unverified");
+    }
+
+    Verdict {
+        profile: profile.clone(),
+        status: status.clone(),
+        mismatch_count: mismatch_count,
+        coverage_gap_count: coverage_gap_count,
+        mismatches: mismatches,
+        coverage_gaps: coverage_gaps,
+        warnings: warnings,
+        blocked_claims: blocked_claims,
+    }
+}
+
+fn emit_report(report: PolicyReport) needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(report)}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn read_text(path: str) -> Option<str> needs { std.sys.Fs } {
+    let t = std.sys.Fs.read_text(path) ?? return Option.None;
+    return Option.Some(t);
+}
+
+fn fail_report(profile: str, warning: str, selected: SelectedArtifact) -> PolicyReport {
+    let selected_owned = selected.clone();
+    return PolicyReport {
+        schema_version: 1u32,
+        profile: profile.clone(),
+        status: "FAIL",
+        selected_artifact: selected_owned,
+        mismatch_count: 0u32,
+        coverage_gap_count: 0u32,
+        mismatches: [],
+        coverage_gaps: [],
+        warnings: [warning.clone()],
+        blocked_claims: [],
+        coverage_records: [],
+        results: [],
+        required_effects: [],
+    };
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs } {
+        let args = provide { std.sys.SystemEnv } { std.os.args() };
+        if args.len() < 1u32 || args.len() > 2u32 {
+            let _ = try { std.os.print("usage: policy <input.json> [development|regression|certification]\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
+        }
+        let input_path = args[0].clone();
+        let profile = if args.len() == 2u32 { args[1].clone() } else { "regression".clone() };
+        if profile != "development" && profile != "regression" && profile != "certification" {
+            let _ = try { std.os.print("usage: policy <input.json> [development|regression|certification]\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
+        }
+        let text = read_text(input_path) ?? {
+            emit_report(fail_report(profile, "input-unreadable", SelectedArtifact { artifact_id: "", wasm_sha256: "" }));
+            return 2u8;
+        };
+        let input: PolicyInput = try { std.json.decode<PolicyInput>(text)? } catch { e => {
+            emit_report(fail_report(profile, "input-malformed", SelectedArtifact { artifact_id: "", wasm_sha256: "" }));
+            return 2u8;
+        } };
+        if !valid_input(input) {
+            emit_report(fail_report(profile, "input-invalid", input.selected_artifact.clone()));
+            return 2u8;
+        }
+        let verdict = decide(profile, input);
+        let report = PolicyReport {
+            schema_version: 1u32,
+            profile: verdict.profile.clone(),
+            status: verdict.status.clone(),
+            selected_artifact: input.selected_artifact.clone(),
+            mismatch_count: verdict.mismatch_count,
+            coverage_gap_count: verdict.coverage_gap_count,
+            mismatches: verdict.mismatches.clone(),
+            coverage_gaps: verdict.coverage_gaps.clone(),
+            warnings: verdict.warnings.clone(),
+            blocked_claims: verdict.blocked_claims.clone(),
+            coverage_records: input.coverage.records.clone(),
+            results: input.results.clone(),
+            required_effects: input.required_effects.clone(),
+        };
+        emit_report(report);
+        if verdict.status == "FAIL" { return 1u8; }
+        return 0u8;
+    }
+}

@@ -1,0 +1,384 @@
+namespace replay;
+
+@derive(std.Json)
+struct RequestRow {
+    service: str,
+    op: str,
+    args: Vec<u64>,
+    request_id: str,
+    branch: str,
+    correlation: str,
+    seq: u64,
+}
+
+@derive(std.Json)
+struct DeliveryRow {
+    branch: str,
+    correlation: str,
+    request_id: str,
+    result: Option<u64>,
+    error: Option<str>,
+    seq: u64,
+}
+
+@derive(std.Json)
+struct CaptureOut {
+    version: u32,
+    case_id: str,
+    requests: Vec<RequestRow>,
+    deliveries: Vec<DeliveryRow>,
+}
+
+@derive(std.Json)
+struct Event {
+    kind: str,
+    request: RequestRow,
+}
+
+@derive(std.Json)
+struct Events {
+    version: u32,
+    case_id: str,
+    events: Vec<Event>,
+}
+
+@derive(std.Json)
+struct DiagnosticOut {
+    code: str,
+    field: str,
+    index: u64,
+    event_index: u64,
+    message: str,
+}
+
+@derive(std.Json)
+struct Output {
+    version: u32,
+    case_id: str,
+    status: str,
+    released: Vec<DeliveryRow>,
+    diagnostic: Option<DiagnosticOut>,
+}
+
+fn read_text(path: str) -> Option<str> needs { std.sys.Fs } {
+    let t = std.sys.Fs.read_text(path) ?? return Option.None;
+    return Option.Some(t);
+}
+
+fn emit_output(out: Output) needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(out)}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn clone_request_row(r: RequestRow) -> RequestRow {
+    RequestRow { service: r.service.clone(), op: r.op.clone(), args: r.args.clone(), request_id: r.request_id.clone(), branch: r.branch.clone(), correlation: r.correlation.clone(), seq: r.seq }
+}
+
+fn clone_delivery_row(d: DeliveryRow) -> DeliveryRow {
+    let result: Option<u64> = match d.result {
+        Option.Some { value } => Option.Some { value: value },
+        Option.None => Option.None,
+    };
+    let error: Option<str> = match d.error {
+        Option.Some { value } => Option.Some { value: value.clone() },
+        Option.None => Option.None,
+    };
+    DeliveryRow { branch: d.branch.clone(), correlation: d.correlation.clone(), request_id: d.request_id.clone(), result: result, error: error, seq: d.seq }
+}
+
+fn clone_capture(c: CaptureOut) -> CaptureOut {
+    let requests: Vec<RequestRow> = [];
+    for i in 0..c.requests.len() {
+        requests.push(clone_request_row(c.requests[i]));
+    }
+    let deliveries: Vec<DeliveryRow> = [];
+    for i in 0..c.deliveries.len() {
+        deliveries.push(clone_delivery_row(c.deliveries[i]));
+    }
+    CaptureOut { version: c.version, case_id: c.case_id.clone(), requests: requests, deliveries: deliveries }
+}
+
+fn clone_events(e: Events) -> Events {
+    let events: Vec<Event> = [];
+    for i in 0..e.events.len() {
+        events.push(Event { kind: e.events[i].kind.clone(), request: clone_request_row(e.events[i].request) });
+    }
+    Events { version: e.version, case_id: e.case_id.clone(), events: events }
+}
+
+fn valid_delivery_row(d: DeliveryRow) -> bool {
+    let has_result = match d.result {
+        Option.Some { value } => true,
+        Option.None => false,
+    };
+    let has_error = match d.error {
+        Option.Some { value } => true,
+        Option.None => false,
+    };
+    if has_result == has_error { return false; }
+    if d.branch.len() == 0 { return false; }
+    if d.correlation.len() == 0 { return false; }
+    if d.request_id.len() == 0 { return false; }
+    return true;
+}
+
+fn valid_request_row(r: RequestRow) -> bool {
+    if r.service.len() == 0 { return false; }
+    if r.op.len() == 0 { return false; }
+    if r.request_id.len() == 0 { return false; }
+    if r.branch.len() == 0 { return false; }
+    if r.correlation.len() == 0 { return false; }
+    return true;
+}
+
+fn find_request_index(requests: Vec<RequestRow>, request_id: str) -> Option<u64> {
+    for i in 0..requests.len() {
+        if requests[i].request_id == request_id {
+            return Option.Some(i);
+        }
+    }
+    return Option.None;
+}
+
+fn find_delivery_index(deliveries: Vec<DeliveryRow>, request_id: str) -> Option<u64> {
+    for i in 0..deliveries.len() {
+        if deliveries[i].request_id == request_id {
+            return Option.Some(i);
+        }
+    }
+    return Option.None;
+}
+
+fn build_recording(capture: CaptureOut) -> Option<Recording> {
+    if capture.version != 1u32 { return Option.None; }
+    if capture.case_id.len() == 0 { return Option.None; }
+    for i in 0..capture.requests.len() {
+        if !valid_request_row(capture.requests[i]) { return Option.None; }
+    }
+    for i in 0..capture.deliveries.len() {
+        if !valid_delivery_row(capture.deliveries[i]) { return Option.None; }
+    }
+    for i in 0..capture.requests.len() {
+        let r = capture.requests[i];
+        let count = 0u64;
+        for j in 0..capture.requests.len() {
+            if capture.requests[j].request_id == r.request_id { count = count + 1u64; }
+        }
+        if count != 1u64 { return Option.None; }
+    }
+    for i in 0..capture.deliveries.len() {
+        let d = capture.deliveries[i];
+        let count = 0u64;
+        for j in 0..capture.deliveries.len() {
+            if capture.deliveries[j].request_id == d.request_id { count = count + 1u64; }
+        }
+        if count != 1u64 { return Option.None; }
+        let idx = find_request_index(capture.requests, d.request_id);
+        if idx.is_none() { return Option.None; }
+        let valid_index = match idx { Option.Some { value } => value, Option.None => return Option.None, };
+        let req = capture.requests[valid_index];
+        if req.branch != d.branch { return Option.None; }
+        if req.correlation != d.correlation { return Option.None; }
+        if req.seq != d.seq { return Option.None; }
+    }
+    if capture.requests.len() != capture.deliveries.len() { return Option.None; }
+    let entries: Vec<Entry> = [];
+    for i in 0..capture.requests.len() {
+        let r = capture.requests[i];
+        let d_idx = find_delivery_index(capture.deliveries, r.request_id);
+        let d_idx_val = match d_idx {
+            Option.Some { value } => value,
+            Option.None => return Option.None,
+        };
+        let d = capture.deliveries[d_idx_val];
+        let outcome = match d.result {
+            Option.Some { value } => Outcome { replied: value, error: 0u64 },
+            Option.None => Outcome { replied: 0u64, error: 1u64 },
+        };
+        let entry = Entry {
+            request: Request {
+                index: i,
+                seq: r.seq,
+                service: r.service.clone(),
+                op: r.op.clone(),
+                request_id: r.request_id.clone(),
+                args: r.args.clone(),
+                branch: r.branch.clone(),
+                correlation: r.correlation.clone(),
+            },
+            outcome: outcome,
+            delivery_order: d_idx_val,
+        };
+        entries.push(entry);
+    }
+    return Option.Some(new_recording(capture.case_id.clone(), entries));
+}
+
+fn diagnostic_out(d: Diagnostic, event_index: u64) -> DiagnosticOut {
+    DiagnosticOut { code: d.code.clone(), field: d.field.clone(), index: d.index, event_index: event_index, message: d.message.clone() }
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs } {
+        let args = provide { std.sys.SystemEnv } { std.os.args() };
+        if args.len() != 2 {
+            let out = Output { version: 1u32, case_id: "", status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "usage", field: "index", index: 0u64, event_index: 0u64, message: "usage: replay <recording.json> <events.json>" }) };
+            emit_output(out);
+            return 2u8;
+        }
+        let recording_path = args[0].clone();
+        let events_path = args[1].clone();
+        let recording_text = read_text(recording_path) ?? {
+            let out = Output { version: 1u32, case_id: "", status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "read_error", field: "index", index: 0u64, event_index: 0u64, message: "failed to read recording" }) };
+            emit_output(out);
+            return 2u8;
+        };
+        let events_text = read_text(events_path) ?? {
+            let out = Output { version: 1u32, case_id: "", status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "read_error", field: "index", index: 0u64, event_index: 0u64, message: "failed to read events" }) };
+            emit_output(out);
+            return 2u8;
+        };
+        let capture: CaptureOut = try { std.json.decode<CaptureOut>(recording_text)? } catch { e => {
+            let out = Output { version: 1u32, case_id: "", status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "parse_error", field: "index", index: 0u64, event_index: 0u64, message: "failed to parse recording" }) };
+            emit_output(out);
+            return 2u8;
+        } };
+        let events: Events = try { std.json.decode<Events>(events_text)? } catch { e => {
+            let out = Output { version: 1u32, case_id: "", status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "parse_error", field: "index", index: 0u64, event_index: 0u64, message: "failed to parse events" }) };
+            emit_output(out);
+            return 2u8;
+        } };
+        if events.version != 1u32 {
+            let out = Output { version: 1u32, case_id: events.case_id.clone(), status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "unsupported_version", field: "version", index: 0u64, event_index: 0u64, message: "unsupported events version" }) };
+            emit_output(out);
+            return 2u8;
+        }
+        if capture.version != 1u32 {
+            let out = Output { version: 1u32, case_id: capture.case_id.clone(), status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "unsupported_version", field: "version", index: 0u64, event_index: 0u64, message: "unsupported recording version" }) };
+            emit_output(out);
+            return 2u8;
+        }
+        if capture.case_id != events.case_id {
+            let out = Output { version: 1u32, case_id: events.case_id.clone(), status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "case_id_mismatch", field: "case_id", index: 0u64, event_index: 0u64, message: "case_id mismatch" }) };
+            emit_output(out);
+            return 2u8;
+        }
+        let recording = build_recording(capture.clone()) ?? {
+            let out = Output { version: 1u32, case_id: capture.case_id.clone(), status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "invalid_recording", field: "index", index: 0u64, event_index: 0u64, message: "invalid recording" }) };
+            emit_output(out);
+            return 2u8;
+        };
+        for i in 0..events.events.len() {
+            let ev = events.events[i];
+            if ev.kind != "request" && ev.kind != "delivery" {
+                let out = Output { version: 1u32, case_id: capture.case_id.clone(), status: "invalid", released: [], diagnostic: Option.Some(DiagnosticOut { code: "invalid_event", field: "kind", index: i, event_index: i, message: "unknown event kind" }) };
+                emit_output(out);
+                return 2u8;
+            }
+        }
+        let released: Vec<DeliveryRow> = [];
+        let request_cursor = new_cursor();
+        let delivery_cursor = new_delivery_cursor();
+        let diagnostic: Option<Diagnostic> = Option.None;
+        let stop = false;
+        let event_index = events.events.len();
+        for i in 0..events.events.len() {
+            if stop { break; }
+            let ev = events.events[i];
+            if ev.kind == "request" {
+                let idx = request_cursor.index;
+                let req = Request {
+                    index: idx,
+                    seq: ev.request.seq,
+                    service: ev.request.service.clone(),
+                    op: ev.request.op.clone(),
+                    request_id: ev.request.request_id.clone(),
+                    args: ev.request.args.clone(),
+                    branch: ev.request.branch.clone(),
+                    correlation: ev.request.correlation.clone(),
+                };
+                let result = replay_request(recording.clone(), request_cursor, req);
+                request_cursor = result.0;
+                if result.2.is_some() {
+                    event_index = i;
+                    diagnostic = result.2;
+                    stop = true;
+                    break;
+                }
+            } else if ev.kind == "delivery" {
+                let d_idx = delivery_cursor.index;
+                let req = Request {
+                    index: 0u64,
+                    seq: ev.request.seq,
+                    service: ev.request.service.clone(),
+                    op: ev.request.op.clone(),
+                    request_id: ev.request.request_id.clone(),
+                    args: ev.request.args.clone(),
+                    branch: ev.request.branch.clone(),
+                    correlation: ev.request.correlation.clone(),
+                };
+                let result = replay_delivery(recording.clone(), delivery_cursor, req, request_cursor);
+                delivery_cursor = result.0;
+                if result.2.is_some() {
+                    event_index = i;
+                    diagnostic = result.2;
+                    stop = true;
+                    break;
+                }
+                if result.1.is_some() {
+                    let d_idx_val = d_idx;
+                    if d_idx_val < capture.deliveries.len() {
+                        let d = capture.deliveries[d_idx_val];
+                        released.push(clone_delivery_row(d));
+                    }
+                }
+            } else {
+                event_index = i;
+                diagnostic = Option.Some(Diagnostic { code: "invalid_event", message: "unknown event kind", index: i, field: "kind" });
+                stop = true;
+                break;
+            }
+        }
+        if !stop {
+            let fin = finish(recording.clone(), request_cursor);
+            if fin.is_some() {
+                diagnostic = fin;
+                stop = true;
+            }
+        }
+        if !stop {
+            let fin = finish_delivery(recording.clone(), delivery_cursor);
+            if fin.is_some() {
+                diagnostic = fin;
+                stop = true;
+            }
+        }
+        if stop && diagnostic.is_some() && event_index == events.events.len() {
+            event_index = events.events.len();
+        }
+        let status = if diagnostic.is_some() {
+            let d = diagnostic.clone().unwrap_or(Diagnostic { code: "", message: "", index: 0u64, field: "" });
+            if d.code == "invalid_event" { "invalid" } else { "mismatch" }
+        } else {
+            "pass"
+        };
+        let out = Output {
+            version: 1u32,
+            case_id: capture.case_id.clone(),
+            status: status.clone(),
+            released: if status == "pass" { released } else { [] },
+            diagnostic: match diagnostic {
+                Option.Some { value } => Option.Some(diagnostic_out(value, event_index)),
+                Option.None => Option.None,
+            },
+        };
+        emit_output(out);
+        if diagnostic.is_some() {
+            let d = diagnostic.clone().unwrap_or(Diagnostic { code: "", message: "", index: 0u64, field: "" });
+            if d.code == "invalid_event" {
+                return 2u8;
+            }
+            return 1u8;
+        }
+        return 0u8;
+    }
+}

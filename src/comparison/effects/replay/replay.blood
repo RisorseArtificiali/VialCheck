@@ -1,0 +1,229 @@
+namespace replay;
+
+struct Request {
+    index: u64,
+    seq: u64,
+    service: str,
+    op: str,
+    request_id: str,
+    args: Vec<u64>,
+    branch: str,
+    correlation: str,
+}
+
+struct Outcome {
+    replied: u64,
+    error: u64,
+}
+
+struct Entry {
+    request: Request,
+    outcome: Outcome,
+    delivery_order: u64,
+}
+
+struct Recording {
+    case_id: str,
+    entries: Vec<Entry>,
+}
+
+struct Cursor {
+    index: u64,
+}
+
+struct DeliveryCursor {
+    index: u64,
+}
+
+struct Diagnostic {
+    code: str,
+    message: str,
+    index: u64,
+    field: str,
+}
+
+fn same_request(a: Request, b: Request) -> bool {
+    if a.index != b.index { return false; }
+    if a.seq != b.seq { return false; }
+    if a.service != b.service { return false; }
+    if a.op != b.op { return false; }
+    if a.request_id != b.request_id { return false; }
+    if a.branch != b.branch { return false; }
+    if a.correlation != b.correlation { return false; }
+    if a.args.len() != b.args.len() { return false; }
+    for i in 0..a.args.len() {
+        if a.args[i] != b.args[i] { return false; }
+    }
+    return true;
+}
+
+fn request_field(a: Request, b: Request) -> str {
+    if a.index != b.index { return "index"; }
+    if a.seq != b.seq { return "seq"; }
+    if a.service != b.service { return "service"; }
+    if a.op != b.op { return "op"; }
+    if a.request_id != b.request_id { return "request_id"; }
+    if a.branch != b.branch { return "branch"; }
+    if a.correlation != b.correlation { return "correlation"; }
+    if a.args.len() != b.args.len() { return "args"; }
+    for i in 0..a.args.len() {
+        if a.args[i] != b.args[i] { return "args"; }
+    }
+    return "request";
+}
+
+fn clone_request(r: Request) -> Request {
+    Request { index: r.index, seq: r.seq, service: r.service.clone(), op: r.op.clone(), request_id: r.request_id.clone(), args: r.args.clone(), branch: r.branch.clone(), correlation: r.correlation.clone() }
+}
+
+fn clone_entry(e: Entry) -> Entry {
+    Entry { request: clone_request(e.request), outcome: Outcome { replied: e.outcome.replied, error: e.outcome.error }, delivery_order: e.delivery_order }
+}
+
+fn clone_recording(r: Recording) -> Recording {
+    let entries: Vec<Entry> = [];
+    for i in 0..r.entries.len() {
+        entries.push(clone_entry(r.entries[i]));
+    }
+    Recording { case_id: r.case_id.clone(), entries: entries }
+}
+
+pub fn new_recording(case_id: str, entries: Vec<Entry>) -> Recording {
+    let cloned: Vec<Entry> = [];
+    for i in 0..entries.len() {
+        cloned.push(clone_entry(entries[i]));
+    }
+    Recording { case_id: case_id.clone(), entries: cloned }
+}
+
+pub fn new_cursor() -> Cursor {
+    Cursor { index: 0 }
+}
+
+pub fn new_delivery_cursor() -> DeliveryCursor {
+    DeliveryCursor { index: 0 }
+}
+
+pub fn request_at(recording: Recording, index: u64) -> Option<Request> {
+    if index >= recording.entries.len() { return Option.None; }
+    return Option.Some(clone_request(recording.entries[index].request));
+}
+
+pub fn outcome_at(recording: Recording, index: u64) -> Option<Outcome> {
+    if index >= recording.entries.len() { return Option.None; }
+    let o = recording.entries[index].outcome;
+    return Option.Some(Outcome { replied: o.replied, error: o.error });
+}
+
+pub fn delivery_order_at(recording: Recording, index: u64) -> Option<u64> {
+    if index >= recording.entries.len() { return Option.None; }
+    return Option.Some(recording.entries[index].delivery_order);
+}
+
+pub fn verify_request(recording: Recording, cursor: Cursor, request: Request) -> (bool, Diagnostic) {
+    if cursor.index >= recording.entries.len() {
+        return (false, Diagnostic { code: "request_beyond_length", message: "request beyond recorded length", index: cursor.index, field: "index" });
+    }
+    let expected = recording.entries[cursor.index].request;
+    if !same_request(expected, request) {
+        return (false, Diagnostic { code: "request_mismatch", message: "request does not match recorded request", index: cursor.index, field: request_field(expected, request) });
+    }
+    return (true, Diagnostic { code: "ok", message: "request matches", index: cursor.index, field: "request" });
+}
+
+fn find_entry_by_delivery_order(recording: Recording, delivery_order: u64) -> Option<Entry> {
+    for i in 0..recording.entries.len() {
+        if recording.entries[i].delivery_order == delivery_order {
+            return Option.Some(clone_entry(recording.entries[i]));
+        }
+    }
+    return Option.None;
+}
+
+pub fn verify_delivery(recording: Recording, delivery_cursor: DeliveryCursor, request: Request, request_cursor: Cursor) -> (bool, Diagnostic) {
+    if delivery_cursor.index >= recording.entries.len() {
+        return (false, Diagnostic { code: "delivery_beyond_length", message: "delivery beyond recorded length", index: delivery_cursor.index, field: "index" });
+    }
+    let selected = find_entry_by_delivery_order(recording, delivery_cursor.index);
+    let entry = match selected {
+        Option.Some { value } => value,
+        Option.None => {
+            return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "delivery_order" });
+        }
+    };
+    if entry.request.index >= request_cursor.index {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "request_id" });
+    }
+    if entry.request.request_id != request.request_id {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "request_id" });
+    }
+    if entry.request.seq != request.seq {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "seq" });
+    }
+    if entry.request.service != request.service {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "service" });
+    }
+    if entry.request.op != request.op {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "op" });
+    }
+    if entry.request.branch != request.branch {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "branch" });
+    }
+    if entry.request.correlation != request.correlation {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "correlation" });
+    }
+    if entry.request.args.len() != request.args.len() {
+        return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "args" });
+    }
+    for i in 0..entry.request.args.len() {
+        if entry.request.args[i] != request.args[i] {
+            return (false, Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "args" });
+        }
+    }
+    return (true, Diagnostic { code: "ok", message: "delivery matches", index: delivery_cursor.index, field: "delivery" });
+}
+
+pub fn replay_request(recording: Recording, cursor: Cursor, request: Request) -> (Cursor, Option<Outcome>, Option<Diagnostic>) {
+    let verified = verify_request(recording, cursor, request);
+    if !verified.0 {
+        return (Cursor { index: cursor.index }, Option.None, Option.Some(verified.1));
+    }
+    let new_cursor = Cursor { index: cursor.index + 1 };
+    return (new_cursor, Option.None, Option.None);
+}
+
+pub fn replay_delivery(recording: Recording, delivery_cursor: DeliveryCursor, request: Request, request_cursor: Cursor) -> (DeliveryCursor, Option<Outcome>, Option<Diagnostic>) {
+    let verified = verify_delivery(recording, delivery_cursor, request, request_cursor);
+    if !verified.0 {
+        return (DeliveryCursor { index: delivery_cursor.index }, Option.None, Option.Some(verified.1));
+    }
+    let selected = find_entry_by_delivery_order(recording, delivery_cursor.index);
+    let outcome = match selected {
+        Option.Some { value } => value.outcome,
+        Option.None => {
+            return (DeliveryCursor { index: delivery_cursor.index }, Option.None, Option.Some(Diagnostic { code: "delivery_mismatch", message: "delivery does not match recorded delivery", index: delivery_cursor.index, field: "delivery_order" }));
+        }
+    };
+    let new_cursor = DeliveryCursor { index: delivery_cursor.index + 1 };
+    return (new_cursor, Option.Some(Outcome { replied: outcome.replied, error: outcome.error }), Option.None);
+}
+
+pub fn finish(recording: Recording, cursor: Cursor) -> Option<Diagnostic> {
+    if cursor.index < recording.entries.len() {
+        return Option.Some(Diagnostic { code: "unused_suffix", message: "recorded requests remain unconsumed", index: cursor.index, field: "index" });
+    }
+    if cursor.index > recording.entries.len() {
+        return Option.Some(Diagnostic { code: "request_beyond_length", message: "cursor beyond recorded length", index: cursor.index, field: "index" });
+    }
+    return Option.None;
+}
+
+pub fn finish_delivery(recording: Recording, delivery_cursor: DeliveryCursor) -> Option<Diagnostic> {
+    if delivery_cursor.index < recording.entries.len() {
+        return Option.Some(Diagnostic { code: "unused_delivery_suffix", message: "recorded deliveries remain unconsumed", index: delivery_cursor.index, field: "index" });
+    }
+    if delivery_cursor.index > recording.entries.len() {
+        return Option.Some(Diagnostic { code: "delivery_beyond_length", message: "delivery cursor beyond recorded length", index: delivery_cursor.index, field: "index" });
+    }
+    return Option.None;
+}

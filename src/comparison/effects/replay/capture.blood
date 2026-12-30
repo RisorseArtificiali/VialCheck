@@ -1,0 +1,78 @@
+namespace replay;
+
+@derive(std.Json)
+struct RequestOut {
+    service: str,
+    op: str,
+    args: Vec<u64>,
+    request_id: str,
+    branch: str,
+    correlation: str,
+    seq: u64,
+}
+
+@derive(std.Json)
+struct DeliveryOut {
+    branch: str,
+    correlation: str,
+    request_id: str,
+    result: Option<u64>,
+    error: Option<str>,
+    seq: u64,
+}
+
+@derive(std.Json)
+struct CaptureOut {
+    version: u32,
+    case_id: str,
+    requests: Vec<RequestOut>,
+    deliveries: Vec<DeliveryOut>,
+}
+
+pub fn main() -> u8 needs { std.os.Libc } {
+    let state = simulation.new_state([10, 20, 30, 40], [100, 200, 300, 400], [1000]);
+
+    let req_a = simulation.Event.Emit { id: "req-a", seq: 1, service: "svc", op: "op", args: [7, 8] };
+    let req_b = simulation.Event.Emit { id: "req-b", seq: 2, service: "svc", op: "op", args: [9, 10] };
+
+    let s1 = simulation.step(state, req_a);
+    let s2 = simulation.step(s1.0, req_b);
+
+    let reply_b = simulation.Event.Reply { id: "req-b", seq: 2 };
+    let s3 = simulation.step(s2.0, reply_b);
+
+    let reply_a = simulation.Event.Reply { id: "req-a", seq: s2.0.trace[0].seq };
+    let s4 = simulation.step(s3.0, reply_a);
+
+    let requests: Vec<RequestOut> = [];
+    let deliveries: Vec<DeliveryOut> = [];
+
+    for i in 0..s4.0.trace.len() {
+        let entry = s4.0.trace[i];
+        if entry.kind == "request" {
+            let branch = if entry.id == "req-a" { "branch-a" } else { "branch-b" };
+            let correlation = if entry.id == "req-a" { "corr-a" } else { "corr-b" };
+            requests.push(RequestOut { service: entry.service.clone(), op: entry.op.clone(), args: entry.args.clone(), request_id: entry.id.clone(), branch: branch, correlation: correlation, seq: entry.seq });
+        }
+    }
+
+    let b_obs = if s3.0.trace[2].kind == "reply" { s3.0.trace[2].reply } else { 0u64 };
+    let b_seq = if s3.0.trace[2].kind == "reply" { s3.0.trace[2].seq } else { 2u64 };
+    deliveries.push(DeliveryOut { branch: "branch-b", correlation: "corr-b", request_id: "req-b", result: Option.Some(b_obs), error: Option.None, seq: b_seq });
+
+    let a_code = match s4.1 {
+        Option.Some { value } => value.code.clone(),
+        Option.None => {
+            let _ = try { std.os.print("missing A diagnostic\n")? } catch { std.os.Errno { .. } => () };
+            return 1u8;
+        }
+    };
+    let a_seq = s2.0.trace[0].seq;
+    deliveries.push(DeliveryOut { branch: "branch-a", correlation: "corr-a", request_id: "req-a", result: Option.None, error: Option.Some(a_code), seq: a_seq });
+
+    let out = CaptureOut { version: 1u32, case_id: "case-1", requests: requests, deliveries: deliveries };
+    provide { std.os.Libc } {
+        let _ = try { std.os.print("${std.json.encode(out)}\n")? } catch { std.os.Errno { .. } => () };
+    };
+    return 0u8;
+}

@@ -1,0 +1,105 @@
+namespace vialcheck_frontend;
+
+@derive(std.Json)
+pub struct ToolIdentity {
+    name: str,
+    version: str,
+    target: str,
+}
+
+@derive(std.Json)
+pub struct Capability {
+    name: str,
+    mandatory: bool,
+}
+
+@derive(std.Json)
+pub struct Descriptor {
+    schema_version: u32,
+    frontend: str,
+    tool: ToolIdentity,
+    capabilities: Vec<Capability>,
+    declared_level: str,
+    observed_level: str,
+    manifest: str,
+}
+
+pub struct Result {
+    ok: bool,
+    field: str,
+    reason: str,
+}
+
+fn rank(level: str) -> i32 {
+    if level == "L0" { return 0; }
+    if level == "L1" { return 1; }
+    if level == "L2" { return 2; }
+    if level == "L3" { return 3; }
+    if level == "L4" { return 4; }
+    return -1;
+}
+
+fn known_capability(name: str) -> bool {
+    if name == "wasm" { return true; }
+    if name == "behavior" { return true; }
+    if name == "capture" { return true; }
+    if name == "ir-proof" { return true; }
+    if name == "dual-proof" { return true; }
+    return false;
+}
+
+pub fn validate(text: str) -> Result {
+    let desc = try { std.json.decode<Descriptor>(text)? } catch {
+        std.json.Bad { field, .. } => {
+            let f = match field {
+                Some(v) => v,
+                None => "",
+            };
+            return Result { ok: false, field: f, reason: "invalid JSON" };
+        },
+    };
+
+    if desc.schema_version != 1 {
+        return Result { ok: false, field: "schema_version", reason: "unsupported schema version" };
+    }
+    if desc.frontend.len() == 0 {
+        return Result { ok: false, field: "frontend", reason: "frontend is required" };
+    }
+    if desc.tool.name.len() == 0 {
+        return Result { ok: false, field: "tool.name", reason: "tool name is required" };
+    }
+    if desc.tool.version.len() == 0 {
+        return Result { ok: false, field: "tool.version", reason: "tool version is required" };
+    }
+    if desc.tool.target.len() == 0 {
+        return Result { ok: false, field: "tool.target", reason: "tool target is required" };
+    }
+    if desc.manifest.len() == 0 {
+        return Result { ok: false, field: "manifest", reason: "manifest is required" };
+    }
+
+    let declared_rank = rank(desc.declared_level);
+    if declared_rank < 0 {
+        return Result { ok: false, field: "declared_level", reason: "invalid declared level" };
+    }
+    let observed_rank = rank(desc.observed_level);
+    if observed_rank < 0 {
+        return Result { ok: false, field: "observed_level", reason: "invalid observed level" };
+    }
+    if observed_rank > declared_rank {
+        return Result { ok: false, field: "observed_level", reason: "observed level exceeds declared level" };
+    }
+
+    if desc.capabilities.len() == 0 {
+        return Result { ok: false, field: "capabilities", reason: "capabilities are required" };
+    }
+
+    for i in 0..desc.capabilities.len() {
+        let cap = desc.capabilities[i];
+        if cap.mandatory && !known_capability(cap.name) {
+            return Result { ok: false, field: "capabilities.${i}.name", reason: "unknown mandatory capability" };
+        }
+    }
+
+    return Result { ok: true, field: "", reason: "" };
+}

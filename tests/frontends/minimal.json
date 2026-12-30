@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "frontend": "minimal",
+  "tool": {
+    "name": "mock",
+    "version": "1.0",
+    "target": "wasm32-unknown-unknown"
+  },
+  "capabilities": [
+    {
+      "name": "wasm",
+      "mandatory": true
+    }
+  ],
+  "declared_level": "L0",
+  "observed_level": "L0",
+  "manifest": "examples/minimal/manifest.json"
+}

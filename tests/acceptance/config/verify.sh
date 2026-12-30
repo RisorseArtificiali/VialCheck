@@ -204,4 +204,26 @@ done
 "$d/vialcheck" config show --project "$d/unconfigured" | grep -F '"config_origin":"default"'
 
 chmod 700 "$d/inaccessible"
+python3 - "$d/vialcheck" "$d" <<'PY_CASE'
+import os,pathlib,subprocess,sys
+binary,root=map(os.fsencode,sys.argv[1:])
+def check(name,cwd):
+    result=subprocess.run([binary,b'init',b'--project',name,b'--yes'],cwd=cwd,capture_output=True,timeout=10)
+    path=os.path.join(cwd,name,b'vialcheck.toml')
+    if result.returncode!=0 or not os.path.isfile(path):
+        raise SystemExit((name,result))
+    with open(path,'rb') as file:
+        if file.read()!=b'profile = "development"\n':
+            raise SystemExit(path)
+for name in [b' leading',b'-project']:
+    os.mkdir(os.path.join(root,name))
+    check(name,root)
+alias_target=os.path.join(root,b'target-\xff')
+os.mkdir(alias_target)
+os.symlink(b'target-\xff',os.path.join(root,b' link'))
+check(b' link',root)
+os.mkdir(os.path.join(alias_target,b'child'))
+check(b'child',alias_target)
+print('PASS lexical init path aliases')
+PY_CASE
 echo 'PASS CONFIG ACCEPTANCE'

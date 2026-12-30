@@ -30,7 +30,7 @@ pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.
         let _ = try { std.os.print("usage: vialcheck init --project <path> [--preview] [--yes]\n")? } catch { std.os.Errno { .. } => () };
         return 2u8;
     }
-    let root = std.sys.Fs.resolve(project) ?? return 2u8;
+    let root = if project.starts_with("/") { project.clone() } else { "./${project}" };
     let template = "${root}/.vialcheck-init.XXXXXX";
     let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
     std.sys.arg(mut mktemp_cmd, "-d");

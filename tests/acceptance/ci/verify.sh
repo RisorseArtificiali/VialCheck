@@ -78,7 +78,7 @@ if [ "$PY_RC" -ne 0 ]; then
 fi
 
 # README example check (read via actual tools/ci/check-readme.sh)
-sh tools/ci/check-readme.sh >"$OUT_DIR/readme.log" 2>&1 || fail "check-readme" "README.md" "$OUT_DIR/readme.log"
+VIALCHECK_README="$ROOT/README.md" sh tools/ci/check-readme.sh >"$OUT_DIR/readme.log" 2>&1 || fail "check-readme" "README.md" "$OUT_DIR/readme.log"
 
 # Schema check (pin VIALCHECK_BIN to the actual build so inherited override cannot validate a different build)
 VIALCHECK_BIN="$BIN" sh tools/ci/check-schema.sh >"$OUT_DIR/schema.log" 2>&1 || fail "check-schema" "schema" "$OUT_DIR/schema.log"
@@ -86,68 +86,10 @@ VIALCHECK_BIN="$BIN" sh tools/ci/check-schema.sh >"$OUT_DIR/schema.log" 2>&1 || 
 # Negative controls
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-# Copy only files needed for the README negative control, not .git
-mkdir -p "$TMP/repo/build" "$TMP/repo/tools/ci" "$TMP/repo/tests/acceptance/foundation"
-cp "$BIN" "$TMP/repo/build/vialcheck"
-cp README.md "$TMP/repo/README.md"
-cp tools/ci/check-readme.sh "$TMP/repo/tools/ci/check-readme.sh"
-cp tests/acceptance/foundation/empty.wasm "$TMP/repo/tests/acceptance/foundation/empty.wasm"
-# Mutate writable copy: insert printf README_CONTROL_RAN and false immediately before the original VialCheck command in the actual fenced example,
-# supporting quoted original path, exactly once
-python3 - "$TMP/repo/README.md" <<'PY'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-lines = s.splitlines(keepends=True)
-out = []
-in_fence = False
-fence_marker = None
-in_example = False
-inserted = False
-for line in lines:
-    if re.match(r'^## Example\s*$', line.strip()):
-        in_example = True
-        out.append(line)
-        continue
-    if in_example and re.match(r'^#{1,6}\s', line):
-        in_example = False
-        out.append(line)
-        continue
-    m = re.match(r'^(\s*)(```+|~~~+)', line)
-    if m:
-        marker = m.group(2)
-        if not in_fence:
-            in_fence = True
-            fence_marker = marker
-            out.append(line)
-            continue
-        else:
-            if marker[0] == fence_marker[0] and len(marker) >= len(fence_marker):
-                in_fence = False
-                fence_marker = None
-                out.append(line)
-                continue
-        out.append(line)
-        continue
-    if in_example and in_fence and not inserted and re.search(r'vialcheck\s+validate\s+wasm', line, re.I):
-        out.append('printf "%s\\n" README_CONTROL_RAN\n')
-        out.append('false\n')
-        inserted = True
-        out.append(line)
-        continue
-    out.append(line)
-if not inserted:
-    print("verify: README mutation did not find fenced vialcheck validate wasm line", file=sys.stderr)
-    sys.exit(1)
-open(p, 'w').write(''.join(out))
-PY
-MUT_RC=$?
-if [ "$MUT_RC" -ne 0 ]; then
-  echo "verify: README mutation failed" >&2
-  exit 1
-fi
+# Exercise the exact selected README block without changing the product checkout.
+python3 tools/ci/readme-example.py README.md --break > "$TMP/README.md"
 set +e
-NEG_OUT="$(cd "$TMP/repo" && sh tools/ci/check-readme.sh 2>&1)"
+NEG_OUT="$(VIALCHECK_README="$TMP/README.md" sh tools/ci/check-readme.sh 2>&1)"
 NEG_RC=$?
 set -e
 if [ "$NEG_RC" -eq 0 ]; then

@@ -11,7 +11,7 @@ Each pull request runs the checks below on native Linux x86_64 and macOS arm64.
 
 ## Commands
 
-From the repository root, run the README example exactly as documented:
+From the repository root, run the contributor checks. The command builds the CLI and runs the full shell example from the README.
 
 ```sh
 sh build.sh build
@@ -42,5 +42,5 @@ The workflow runs on `ubuntu-24.04` (x86_64) and `xcode-27` (arm64), with fail-f
 ## Known limits
 
 - The workflow provisions Blood and wasm-tools from upstream releases; it does not vendor them.
-- The first fenced sh block under the README heading Example sets STD to the adjacent std-store sibling and fails the targeted action if it is absent.
+- The GitHub workflow sets BLOOD_STD_STORE to the std-store directory next to the official Blood executable and fails setup if it is missing.
 - The schema check parses the envelope strictly and validates the required keys and values; it does not validate full JSON semantics beyond that.

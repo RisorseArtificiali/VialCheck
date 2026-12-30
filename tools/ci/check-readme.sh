@@ -5,23 +5,8 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-# Extract the single fenced sh block containing "vialcheck validate wasm".
-BLOCK="$(python3 - "$ROOT/README.md" <<'PY'
-import re, sys
-text = open(sys.argv[1], encoding='utf-8').read()
-m = re.search(r'^## Example\s*$(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL)
-body = m.group(1) if m else ''
-blocks = re.findall(r'```sh\n(.*?)```', body, re.DOTALL)
-matches = [b for b in blocks if 'vialcheck validate wasm' in b]
-if len(matches) != 1:
-    if not matches:
-        print('check-readme: no fenced sh block containing "vialcheck validate wasm" found in README.md', file=sys.stderr)
-    else:
-        print('check-readme: ambiguous: %d fenced sh blocks contain "vialcheck validate wasm"' % len(matches), file=sys.stderr)
-    sys.exit(2)
-sys.stdout.write(matches[0])
-PY
-)" || {
+# Read the selected example from the checked-out README or a disposable test input.
+BLOCK="$(python3 "$ROOT/tools/ci/readme-example.py" "${VIALCHECK_README:-$ROOT/README.md}")" || {
   echo "check-readme: extraction failed" >&2
   exit 1
 }

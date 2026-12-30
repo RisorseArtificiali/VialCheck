@@ -1,0 +1,10 @@
+namespace budget
+
+@export("consume")
+pub fn consume(available: u32, cost: u32) -> u64 {
+    if cost <= available {
+        4294967296u64 + (available - cost).to_u64()
+    } else {
+        available.to_u64()
+    }
+}

@@ -1,0 +1,126 @@
+namespace vialcheck.bir;
+
+pub fn run_call(path: str, exported: str, first: str, second: str) -> u8 needs { std.os.Libc } {
+    let data = std.bytes.Bytes.new();
+    std.os.read_file(path, mut data) ?? return 2u8;
+    let wire = compiler.read_envelope(data.view_of(), compiler.WIRE_VERSION) ?? return 3u8;
+    let module = wire.module;
+    if wire.target != "wasm32-unknown-unknown" {
+        return 6u8;
+    }
+    let a = std.num.parse_u64(first) ?? return 10u8;
+    let b = std.num.parse_u64(second) ?? return 10u8;
+    if a > 4294967295u64 || b > 4294967295u64 {
+        return 11u8;
+    }
+    let index = find_export(module, exported.clone()) ?? return 12u8;
+    let supported = check_supported(module, index);
+    if supported != 0 {
+        return supported;
+    }
+    let h = blood.eval.heap_new();
+    let answer = try { blood.eval.eval_run(module, index, [blood.eval.Val.Bits { bits: a }, blood.eval.Val.Bits { bits: b }], mut h, blood.eval.EvalRun { budget: blood.eval.Budget { max_steps: 100000u64 }, ptr_width: compiler.PtrWidth.B32, target_os: blood.eval.interp_guest_os(wire.target) })? } catch { blood.eval.Gap { what } => { let _ = try std.os.eprint("gap: ${exported} ${what}\n"); return 4u8; }, blood.eval.Trap { func, detail, .. } => { let _ = try std.os.eprint("trap: ${func} ${detail}\n"); return 4u8; }, };
+    let return_type = module.types[module.functions[index].function.return_type];
+    if compiler.node_has_scalar(return_type, compiler.BirScalar.I64) {
+        let bits = blood.eval.eval_bits(answer.value) ?? return 5u8;
+        return try { std.os.print("${bits.to_i64()}\n")?; 0u8 } catch { std.os.Errno { .. } => 13u8 };
+    }
+    if compiler.node_has_scalar(return_type, compiler.BirScalar.U64) {
+        let bits = blood.eval.eval_bits(answer.value) ?? return 5u8;
+        return try { std.os.print("${bits}\n")?; 0u8 } catch { std.os.Errno { .. } => 13u8 };
+    }
+    let _ = try std.os.eprint("unsupported return type for export ${exported}\n");
+    return 5u8;
+}
+
+fn find_export(module: compiler.BirModule, exported: str) -> Option<u32> {
+    let marker = "hemokaizen.export:$exported";
+    for name in module.names {
+        if name.def == module.entry && name.name == marker {
+            return resolve_callee(module, name.def);
+        }
+    }
+    return .None;
+}
+
+fn check_supported(module: compiler.BirModule, entry: u32) -> u8 needs { std.os.Libc } {
+    let stack: std.Vec<u32> = std.Vec.new();
+    let visited: std.Vec<u32> = std.Vec.new();
+    stack.push(entry);
+    while stack.len() > 0u64 {
+        let j = stack.pop() ?? return 8u8;
+        let seen = false;
+        for v in visited {
+            if v == j {
+                seen = true;
+            }
+        }
+        if seen {
+            continue;
+        }
+        visited.push(j);
+        if j.to_u64() >= module.functions.len() {
+            let _ = try std.os.eprint("missing function body for index ${j}\n");
+            return 8u8;
+        }
+        let row = module.functions[j];
+        let callee_count = 0u64;
+        for block in row.function.blocks {
+            for inst in block.insts {
+                if inst.op is compiler.BirOp.Call { callee, .. } {
+                    callee_count = callee_count + 1u64;
+                    let callee_index = resolve_callee(module, callee);
+                    if callee_index.is_none() {
+                        let _ = try std.os.eprint("ambiguous or missing callee ${callee} in function ${row.def}\n");
+                        return 8u8;
+                    }
+                    let ci = callee_index ?? return 8u8;
+                    let already = false;
+                    for v in visited {
+                        if v == ci {
+                            already = true;
+                        }
+                    }
+                    if !already {
+                        stack.push(ci);
+                    }
+                }
+                let name = compiler.bir_op_name(inst.op);
+                if !is_supported(name) {
+                    let label = "${row.def}";
+                    for named in module.names {
+                        if named.def == row.def {
+                            label = named.name.clone();
+                            break;
+                        }
+                    }
+                    let _ = try std.os.eprint("unsupported op=${name} function=${label}\n");
+                    return 8u8;
+                }
+            }
+        }
+        if callee_count == 0u64 && row.function.blocks.len() == 0u64 {
+            let _ = try std.os.eprint("missing function body for index ${j}\n");
+            return 8u8;
+        }
+    }
+    return 0u8;
+}
+
+fn resolve_callee(module: compiler.BirModule, key: u32) -> Option<u32> {
+    let found: Option<u32> = .None;
+    for i in 0u64..module.functions.len() {
+        let row = module.functions[i];
+        if row.def == key {
+            if found.is_some() {
+                return .None;
+            }
+            found = .Some(i.to_u32());
+        }
+    }
+    return found;
+}
+
+fn is_supported(name: str) -> bool {
+    name != "CCall" && name != "TargetLinux"
+}

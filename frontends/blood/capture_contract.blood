@@ -1,0 +1,170 @@
+namespace capture;
+
+pub const PINNED_REVISION: str = "73ee570cb60ec9e75c1a8ac42b35076f7a96a8bd";
+pub const TARGET: str = "wasm32-unknown-unknown";
+pub const EXPORT_MODE: str = "consume";
+
+@derive(std.Json)
+pub struct Artifact {
+    kind: str,
+    location: str,
+    digest: str,
+    type_metadata: str,
+    effects: Vec<str>,
+    identity: str,
+}
+
+@derive(std.Json)
+pub struct Manifest {
+    version: u64,
+    profile: str,
+    compiler_revision: str,
+    options: Vec<str>,
+    target: str,
+    invocation: Vec<str>,
+    capture_evidence: str,
+    artifacts: Vec<Artifact>,
+}
+
+pub struct ManifestError {
+    field: str,
+    reason: str,
+}
+
+pub struct ManifestResult {
+    ok: bool,
+    manifest: Manifest,
+    error: ManifestError,
+    unknown_kinds: Vec<str>,
+}
+
+pub struct Observation {
+    exit_code: i32,
+    bir_location: str,
+    bir_digest: str,
+    wasm_location: str,
+    wasm_digest: str,
+    bir_fresh: bool,
+    wasm_fresh: bool,
+    bir_type_metadata: str,
+    wasm_type_metadata: str,
+    bir_effects: Vec<str>,
+    wasm_effects: Vec<str>,
+    bir_identity: str,
+    wasm_identity: str,
+}
+
+pub struct ContractInput {
+    profile: str,
+    export_mode: str,
+    target: str,
+    compiler_revision: str,
+    invocation: Vec<str>,
+    capture_evidence: str,
+    observation: Observation,
+}
+
+fn empty_manifest() -> Manifest {
+    Manifest {
+        version: 0,
+        profile: "",
+        compiler_revision: "",
+        options: [],
+        target: "",
+        invocation: [],
+        capture_evidence: "",
+        artifacts: [],
+    }
+}
+
+fn empty_error() -> ManifestError {
+    ManifestError { field: "", reason: "" }
+}
+
+fn mk_fail(field: str, reason: str) -> ManifestResult {
+    ManifestResult { ok: false, manifest: empty_manifest(), error: ManifestError { field: field.clone(), reason: reason.clone() }, unknown_kinds: [] }
+}
+
+pub fn profile_options(profile: str) -> Vec<str> {
+    if profile == "minimal" {
+        return ["--dev", "--opt", "0"];
+    }
+    if profile == "production" {
+        return ["--release"];
+    }
+    return [];
+}
+
+pub fn validate_contract(input: ContractInput) -> ManifestResult {
+    if input.compiler_revision != PINNED_REVISION {
+        return mk_fail("compiler_revision", "unsupported compiler revision ${input.compiler_revision}");
+    }
+    if input.export_mode != EXPORT_MODE {
+        return mk_fail("export_mode", "unsupported export mode ${input.export_mode}");
+    }
+    if input.target != TARGET {
+        return mk_fail("target", "unsupported target ${input.target}");
+    }
+    let options = profile_options(input.profile);
+    if options.len() == 0 {
+        return mk_fail("profile", "unsupported profile ${input.profile}");
+    }
+    if input.observation.exit_code != 0 {
+        return mk_fail("exit_code", "build exited with ${input.observation.exit_code}");
+    }
+    if input.observation.bir_location == "" || input.observation.bir_digest == "" {
+        return mk_fail("artifacts", "missing BIR observation");
+    }
+    if input.observation.wasm_location == "" || input.observation.wasm_digest == "" {
+        return mk_fail("artifacts", "missing WASM observation");
+    }
+    if !input.observation.bir_fresh || !input.observation.wasm_fresh {
+        return mk_fail("artifacts", "stale evidence: artifact not fresh");
+    }
+    if input.observation.bir_type_metadata == "" || input.observation.wasm_type_metadata == "" {
+        return mk_fail("artifacts", "missing type metadata");
+    }
+    if input.observation.bir_identity == "" || input.observation.wasm_identity == "" {
+        return mk_fail("artifacts", "missing artifact identity");
+    }
+    if input.capture_evidence == "" {
+        return mk_fail("capture_evidence", "missing capture_evidence");
+    }
+    if input.invocation.len() == 0 {
+        return mk_fail("invocation", "missing invocation");
+    }
+    let bir = Artifact {
+        kind: "blood-bir",
+        location: input.observation.bir_location.clone(),
+        digest: input.observation.bir_digest.clone(),
+        type_metadata: input.observation.bir_type_metadata.clone(),
+        effects: input.observation.bir_effects.clone(),
+        identity: input.observation.bir_identity.clone(),
+    };
+    let wasm = Artifact {
+        kind: "wasm",
+        location: input.observation.wasm_location.clone(),
+        digest: input.observation.wasm_digest.clone(),
+        type_metadata: input.observation.wasm_type_metadata.clone(),
+        effects: input.observation.wasm_effects.clone(),
+        identity: input.observation.wasm_identity.clone(),
+    };
+    let manifest = Manifest {
+        version: 1,
+        profile: input.profile.clone(),
+        compiler_revision: input.compiler_revision.clone(),
+        options: options,
+        target: input.target.clone(),
+        invocation: input.invocation.clone(),
+        capture_evidence: input.capture_evidence.clone(),
+        artifacts: [bir, wasm],
+    };
+    ManifestResult { ok: true, manifest: manifest, error: empty_error(), unknown_kinds: [] }
+}
+
+pub fn encode_manifest(result: ManifestResult) -> str {
+    if !result.ok {
+        return "";
+    }
+    std.json.encode(result.manifest)
+}

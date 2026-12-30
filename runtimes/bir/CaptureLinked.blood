@@ -1,0 +1,35 @@
+namespace blood.emit
+
+pub fn hemokaizen_capture_linked(prog: blood.query.ClosedBundle) needs { std.os.Libc } fails { EmitFault } {
+    if blood.drive_core.env_text("BLOOD_CAPTURE_BIR") == "" { return }
+    if prog.target != "wasm32-unknown-unknown" { fail EmitFault.BodyGap { item: "target", reason: "expected wasm32" } }
+    let idx = match prog.entry {
+        .Main { entry_unit, .. } => entry_unit,
+        .Exports { exports } => {
+            if exports.len() != 1 { fail EmitFault.BodyGap { item: "exports", reason: "expected one export" } }
+            prog.unit_by_id.get_cloned(exports[0].unit_id) ?? fail EmitFault.BodyGap { item: "exports", reason: "missing function" }
+        },
+        _ => fail EmitFault.BodyGap { item: "entry", reason: "expected a named entry or one export" }
+    }
+    if idx >= prog.units.len() { fail EmitFault.BodyGap { item: "entry", reason: "unknown entry unit" } }
+    let entry = prog.units[idx].unit.id
+    let units: Vec<blood.link.LinkUnit> = [u.unit.clone() for u in prog.units]
+    let consts: Vec<blood.Baked> = [c.baked.clone() for c in prog.consts]
+    let rt: Vec<blood.link.RtBinding> = [blood.link.RtBinding { name: r.name.clone(), id: prog.units[r.unit_index].content } for r in prog.runtime]
+    let linked = try {
+        blood.link.link_bir_named(units, prog.sigs, consts, [], rt, prog.target, compiler.EntryAbi.Library, .Some(entry), .AllowWithProof, .Refuse, .Require, prog.nominal_keys)?
+    } catch {
+        compiler.InvalidBir { rule } => fail EmitFault.BodyGap { item: "capture", reason: "invalid BIR: rule ${compiler.rule_code(rule)}" }
+        std.Malformed { at } => fail EmitFault.Malformed { item: "capture", at }
+        compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: "capture", reason }
+        blood.link.RtMissing { names, .. } => fail EmitFault.BodyGap { item: "capture", reason: "missing runtime: ${std.text.join(names, ", ")}" }
+        blood.Unsupported { rule, .. } => fail EmitFault.BodyGap { item: "capture", reason: "link rule $rule" }
+    }
+    let (entry_fn, _) = emit_decode_unit_body_only(prog.units[idx].unit)?;
+    let export_name = entry_fn.export_name ?? fail EmitFault.BodyGap { item: "capture", reason: "missing export name" };
+    let wire = linked.wire;
+    wire.module.names.push(compiler.BirName { def: wire.module.entry, name: "hemokaizen.export:$export_name" });
+    let bytes = try { blood.link.write_module(wire, linked.frames, compiler.WIRE_VERSION)? } catch { std.Malformed { at } => fail EmitFault.Malformed { item: "capture", at } }
+    let path = blood.drive_core.env_text("BLOOD_CAPTURE_BIR")
+    try { blood.drive_core.write_file_bytes(path, bytes.view_of())? } catch { std.os.Errno { .. } => fail EmitFault.BodyGap { item: "capture", reason: "could not write linked BIR" } }
+}

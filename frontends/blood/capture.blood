@@ -1,0 +1,241 @@
+namespace capture_cli;
+
+pub fn main() -> u8 {
+    let args = provide { std.sys.SystemEnv } { std.os.args() };
+    if args.len() < 9 {
+        return 2;
+    }
+    let compiler = args[0].clone();
+    let clang = args[1].clone();
+    let std_store = args[2].clone();
+    let source_dir = args[3].clone();
+    let package = args[4].clone();
+    let profile = args[5].clone();
+    let dest = args[6].clone();
+    let expected_compiler_sha256 = args[7].clone();
+    let type_metadata = args[8].clone();
+    let effects: Vec<str> = [];
+    let i = 9;
+    while i < args.len() {
+        effects.push(args[i].clone());
+        i = i + 1;
+    }
+    if !compiler.starts_with("/") || !clang.starts_with("/") || !source_dir.starts_with("/") || !dest.starts_with("/") || !std_store.starts_with("/") {
+        return 3;
+    }
+    if profile != "minimal" && profile != "production" {
+        return 4;
+    }
+    if type_metadata == "" {
+        return 5;
+    }
+    if expected_compiler_sha256 == "" {
+        return 5;
+    }
+    provide { std.sys.SystemFs } { std.sys.Fs.create_dir(dest) ?? return 7u8 };
+    let home_dir = "${dest}/home";
+    provide { std.sys.SystemFs } { std.sys.Fs.create_dir(home_dir) ?? return 7u8 };
+    let package_path = "${source_dir}/package.blood";
+    let source_path = "${source_dir}/${package}.blood";
+    let find_cmd = std.sys.command("/usr/bin/find");
+    find_cmd.cwd = source_dir.clone();
+    std.sys.arg(mut find_cmd, "-L");
+    std.sys.arg(mut find_cmd, ".");
+    std.sys.arg(mut find_cmd, "-type");
+    std.sys.arg(mut find_cmd, "f");
+    std.sys.arg(mut find_cmd, "-name");
+    std.sys.arg(mut find_cmd, "*.blood");
+    std.sys.arg(mut find_cmd, "!");
+    std.sys.arg(mut find_cmd, "-path");
+    std.sys.arg(mut find_cmd, "./package.blood");
+    std.sys.arg(mut find_cmd, "!");
+    std.sys.arg(mut find_cmd, "-path");
+    std.sys.arg(mut find_cmd, "./${package}.blood");
+    std.sys.arg(mut find_cmd, "-print");
+    std.sys.arg(mut find_cmd, "-quit");
+    let find_out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(find_cmd) ?? return 19u8 };
+    let find_code = match find_out.status {
+        std.sys.Exit.Code { code } => code,
+        _ => return 19u8,
+    };
+    if find_code != 0 || find_out.stdout.trim() != "" {
+        return 19;
+    }
+    let package_sha256 = provide { std.sys.SystemProcess } { sha256_file(package_path) };
+    if package_sha256 == "" {
+        return 11;
+    }
+    let source_sha256 = provide { std.sys.SystemProcess } { sha256_file(source_path) };
+    if source_sha256 == "" {
+        return 11;
+    }
+    let compiler_sha = provide { std.sys.SystemProcess } { sha256_file(compiler) };
+    if compiler_sha == "" {
+        return 11;
+    }
+    if compiler_sha != expected_compiler_sha256 {
+        return 18;
+    }
+    let cmd = std.sys.command("/usr/bin/env");
+    cmd.cwd = source_dir.clone();
+    let clang_dir = std.path.parent(clang) ?? return 3u8;
+    let env_strings: Vec<str> = [];
+    env_strings.push("-i");
+    env_strings.push("PATH=${clang_dir}:/usr/bin:/bin");
+    env_strings.push("LC_ALL=C");
+    env_strings.push("TMPDIR=${home_dir}");
+    env_strings.push("HOME=${home_dir}");
+    env_strings.push("BLOOD_CAPTURE_BIR=${dest}/consume.bir");
+    env_strings.push("BLOOD_STD_STORE=${std_store}");
+    env_strings.push("BLOOD_CC=${clang}");
+    for e in env_strings {
+        std.sys.arg(mut cmd, e);
+    }
+    let profile_args: Vec<str> = [];
+    if profile == "minimal" {
+        profile_args.push("--dev");
+        profile_args.push("--opt");
+        profile_args.push("0");
+    } else {
+        profile_args.push("--release");
+    }
+    std.sys.arg(mut cmd, compiler);
+    std.sys.arg(mut cmd, "build");
+    std.sys.arg(mut cmd, package);
+    std.sys.arg(mut cmd, "--target");
+    std.sys.arg(mut cmd, "wasm32-unknown-unknown");
+    std.sys.arg(mut cmd, "--emit");
+    std.sys.arg(mut cmd, "cdylib");
+    for a in profile_args {
+        std.sys.arg(mut cmd, a);
+    }
+    std.sys.arg(mut cmd, "-o");
+    std.sys.arg(mut cmd, "${dest}/consume.wasm");
+    let out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd) ?? return 8u8 };
+    let code = match out.status {
+        std.sys.Exit.Code { code } => code,
+        _ => return 9u8,
+    };
+    if code != 0 {
+        return 10;
+    }
+    let bir_path = "${dest}/consume.bir";
+    let wasm_path = "${dest}/consume.wasm";
+    let bir_digest = provide { std.sys.SystemProcess } { sha256_file(bir_path) };
+    let wasm_digest = provide { std.sys.SystemProcess } { sha256_file(wasm_path) };
+    if bir_digest == "" || wasm_digest == "" {
+        return 11;
+    }
+    let bir_size = provide { std.sys.SystemFs } { file_len(bir_path) };
+    let wasm_size = provide { std.sys.SystemFs } { file_len(wasm_path) };
+    if bir_size == 0 || wasm_size == 0 {
+        return 12;
+    }
+    let validate = std.sys.command("wasm-tools");
+    std.sys.arg(mut validate, "validate");
+    std.sys.arg(mut validate, wasm_path);
+    let vout = provide { std.sys.SystemProcess } { std.sys.Process.run_status(validate) ?? return 13u8 };
+    let vcode = match vout.status {
+        std.sys.Exit.Code { code } => code,
+        _ => return 14u8,
+    };
+    if vcode != 0 {
+        return 14;
+    }
+    let package_sha256_after = provide { std.sys.SystemProcess } { sha256_file(package_path) };
+    let source_sha256_after = provide { std.sys.SystemProcess } { sha256_file(source_path) };
+    let compiler_sha_after = provide { std.sys.SystemProcess } { sha256_file(compiler) };
+    if package_sha256_after != package_sha256 || source_sha256_after != source_sha256 || compiler_sha_after != compiler_sha {
+        return 11;
+    }
+    let evidence = BuildEvidence {
+        compiler_sha256: compiler_sha.clone(),
+        package_sha256: package_sha256.clone(),
+        source_sha256: source_sha256.clone(),
+        bir_sha256: bir_digest.clone(),
+        wasm_sha256: wasm_digest.clone(),
+        build_exit: code,
+        invocation: cmd_args(cmd),
+        environment: env_strings.clone(),
+        source: source_dir.clone(),
+        profile: profile.clone(),
+        compiler_revision: capture.PINNED_REVISION.clone(),
+    };
+    let evidence_path = "${dest}/capture.json";
+    let evidence_text = std.json.encode(evidence);
+    provide { std.sys.SystemFs } { std.sys.Fs.write(evidence_path, std.bytes.of_str(evidence_text)) ?? return 15u8 };
+    let observation = capture.Observation {
+        exit_code: code.to_i32(),
+        bir_location: bir_path.clone(),
+        bir_digest: bir_digest.clone(),
+        wasm_location: wasm_path.clone(),
+        wasm_digest: wasm_digest.clone(),
+        bir_fresh: true,
+        wasm_fresh: true,
+        bir_type_metadata: type_metadata.clone(),
+        wasm_type_metadata: type_metadata.clone(),
+        bir_effects: effects.clone(),
+        wasm_effects: effects.clone(),
+        bir_identity: "${package}:bir".clone(),
+        wasm_identity: "${package}:wasm".clone(),
+    };
+    let input = capture.ContractInput {
+        profile: profile.clone(),
+        export_mode: capture.EXPORT_MODE.clone(),
+        target: capture.TARGET.clone(),
+        compiler_revision: capture.PINNED_REVISION.clone(),
+        invocation: cmd_args(cmd),
+        capture_evidence: evidence_path.clone(),
+        observation: observation,
+    };
+    let result = capture.validate_contract(input);
+    if !result.ok {
+        return 16;
+    }
+    let manifest_text = capture.encode_manifest(result);
+    let manifest_path = "${dest}/manifest.json";
+    provide { std.sys.SystemFs } { std.sys.Fs.write(manifest_path, std.bytes.of_str(manifest_text)) ?? return 17u8 };
+    return 0;
+}
+
+fn sha256_file(path: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/sha256sum");
+    std.sys.arg(mut cmd, "--zero");
+    std.sys.arg(mut cmd, path);
+    let out = std.sys.Process.run_status(cmd) ?? return "";
+    let text = out.stdout;
+    let parts = text.split(" ");
+    if parts.len() == 0 {
+        return "";
+    }
+    return parts[0].clone();
+}
+
+fn file_len(path: str) -> u64 needs { std.sys.Fs } {
+    let data = std.sys.Fs.read(path) ?? return 0u64;
+    return data.len();
+}
+
+fn cmd_args(cmd: std.sys.Command) -> Vec<str> {
+    let out: Vec<str> = [];
+    out.push("/usr/bin/env");
+    for a in cmd.args {
+        out.push(a.clone());
+    }
+    return out;
+}
+
+@derive(std.Json)
+struct BuildEvidence {
+    compiler_sha256: str,
+    package_sha256: str,
+    source_sha256: str,
+    bir_sha256: str,
+    wasm_sha256: str,
+    build_exit: u8,
+    invocation: Vec<str>,
+    environment: Vec<str>,
+    source: str,
+    profile: str,
+    compiler_revision: str,
+}

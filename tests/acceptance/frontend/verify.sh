@@ -18,10 +18,8 @@ minimal = json.loads((root / "tests/frontends/minimal.json").read_text())
 manifest_src = root / "tests/frontends/minimal-manifest.json"
 
 from jsonschema import Draft202012Validator
-import json
-root = "schemas/frontend-v1.json"
-with open(root, "r", encoding="utf-8") as f:
-    schema = json.load(f)
+
+schema = json.loads((root / "schemas/frontend-v1.json").read_text())
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema)
 
@@ -35,7 +33,7 @@ def run_case(desc, label):
 def check(desc, label, expect_rc, expect_field=None, expect_valid=None, expect_bir=None):
     if expect_field != "manifest":
         if validator.is_valid(desc) != (expect_rc == 0):
-            raise SystemExit(f"label: {label}")
+            raise SystemExit(f"FAIL schema/CLI conformance {label}")
     r = run_case(desc, label)
     if r.returncode != expect_rc:
         raise SystemExit(f"FAIL {label}: expected rc {expect_rc}, got {r.returncode}; stdout={r.stdout!r}; stderr={r.stderr!r}")

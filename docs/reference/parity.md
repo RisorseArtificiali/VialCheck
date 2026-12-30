@@ -4,7 +4,7 @@
 
 Issue #11 is a documentation handoff. The implemented Linux integrated suite passed 294 exact observations. It also passed both approved public examples, runtime capture and replay, the original and changed rollback proof controls, both lightweight and portable replay forms, and the withheld-evaluator control.
 
-Native Apple Silicon CI builds and tests the root product. This is not full parity with operator-supplied external artifacts. Full parity remains a separate qualification gate.
+The pull request workflow runs on Linux. [Issue #70](https://github.com/RisorseArtificiali/VialCheck/issues/70) tracks native Apple Silicon qualification.
 
 D2 remains partial and provisional as accepted. Local evidence uses separately supplied, reviewed source and dependency bundles. These bundles are external prerequisites. VialCheck does not distribute them in this change.
 
@@ -26,7 +26,7 @@ Follow the contributor CI guide for the root build and platform gates. Follow th
 
 Follow the contributor CI guide for the root build and platform gates. Follow the capture guide to build paired Blood from pinned public source. Do not copy a Linux binary to macOS. A Linux package's evaluator or runtimes cannot be reused as native Apple binaries. External replay tools, the reviewed replay package, and its separate dependency tree must be compatible with the host.
 
-Native Apple Silicon CI root builds and tests do not qualify the external full-parity suite. Full parity on macOS arm64 remains pending until the operator supplies compatible artifacts and runs the complete procedure.
+For full parity on macOS arm64, supply host-compatible external artifacts and execute the complete procedure.
 
 ## Required external paths
 
@@ -130,8 +130,7 @@ The withheld-evaluator control must exit with code 2. It must emit a diagnostic 
 ## Platform qualification limits
 
 - Native Linux parity is exercised on Linux x86_64.
-- Native Apple Silicon CI builds and tests the root product on macOS arm64.
-- macOS root/frontend hosted checks do not establish full external parity.
+- Past macOS root and frontend jobs exercised the public build. The integrated native qualification remains in issue #70.
 - Full parity with operator-supplied external artifacts is a different gate.
 - Future integrated qualification is not claimed here.
 

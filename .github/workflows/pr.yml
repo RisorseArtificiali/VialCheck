@@ -15,9 +15,7 @@ jobs:
           - os: ubuntu-24.04
             expected_arch: x86_64
             blood_asset: blood-0.0.26-linux-x86_64.tar.gz
-          - os: xcode-27
-            expected_arch: arm64
-            blood_asset: blood-0.0.26-macos-arm64.tar.gz
+          # Native Apple Silicon qualification is tracked in issue #70.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

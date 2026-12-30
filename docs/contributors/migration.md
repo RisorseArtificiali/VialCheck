@@ -27,7 +27,7 @@ The implemented Linux integrated suite passed 294 exact observations. The execut
 - Both lightweight and portable replay forms.
 - The withheld evaluator control, with no result claimed beyond that control's recorded status.
 
-Native Apple Silicon CI builds and tests the root product. This is not a statement of full parity with operator-supplied external artifacts. Full parity is a separate gate.
+Automatic pull request checks run on Linux. Native Apple Silicon qualification remains in [issue #70](https://github.com/RisorseArtificiali/VialCheck/issues/70).
 
 ## Accepted partial evidence
 

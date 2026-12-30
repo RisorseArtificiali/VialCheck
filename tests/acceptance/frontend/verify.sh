@@ -17,6 +17,15 @@ from pathlib import Path
 minimal = json.loads((root / "tests/frontends/minimal.json").read_text())
 manifest_src = root / "tests/frontends/minimal-manifest.json"
 
+from jsonschema import Draft202012Validator
+import json
+root = "schemas/frontend-v1.json"
+with open(root, "r", encoding="utf-8") as f:
+    schema = json.load(f)
+Draft202012Validator.check_schema(schema)
+validator = Draft202012Validator(schema)
+
+
 def run_case(desc, label):
     p = temp / (label + ".json")
     p.write_text(json.dumps(desc))
@@ -24,6 +33,9 @@ def run_case(desc, label):
     return r
 
 def check(desc, label, expect_rc, expect_field=None, expect_valid=None, expect_bir=None):
+    if expect_field != "manifest":
+        if validator.is_valid(desc) != (expect_rc == 0):
+            raise SystemExit(f"label: {label}")
     r = run_case(desc, label)
     if r.returncode != expect_rc:
         raise SystemExit(f"FAIL {label}: expected rc {expect_rc}, got {r.returncode}; stdout={r.stdout!r}; stderr={r.stderr!r}")
@@ -137,20 +149,24 @@ if out.get("details", {}).get("field") != "observed_level":
     raise SystemExit(f"FAIL blood_observed_exceeds_declared: expected details.field='observed_level', got {out!r}")
 print("PASS blood_observed_exceeds_declared")
 
-# JSON Schema cross-check for JSON data property cases
-try:
-    from jsonschema import Draft202012Validator
-    schema_path = root / "tests/frontends/frontend-schema.json"
-    if schema_path.exists():
-        schema = json.loads(schema_path.read_text())
-        validator = Draft202012Validator(schema)
-        for name, desc in [("minimal", minimal), ("blood", blood)]:
-            errors = list(validator.iter_errors(desc))
-            if errors:
-                raise SystemExit(f"FAIL schema cross-check {name}: {errors}")
-            print("PASS schema_crosscheck", name)
-except ImportError:
-    print("SKIP schema cross-check (jsonschema not installed)")
+
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    check({**desc, "": 7}, name + "_empty_property", 1, expect_field="<empty>")
+    check({**desc, "tool": {**desc["tool"], "": 7}},
+          name + "_empty_tool_property", 1, expect_field="tool.<empty>")
+    check({**desc, "capabilities": [{**desc["capabilities"][0], "": 7}]},
+          name + "_empty_cap_property", 1, expect_field="capabilities.0.<empty>")
+
+path = temp / "exact-version.json"
+for token, expected in [("0.0001e4", 0), ("100.00e-2", 0), ("10.0", 1), ("1.00000000000000001", 1)]:
+    path.write_text(json.dumps({**minimal, "schema_version": "TOKEN"}).replace('"TOKEN"', token))
+    verdict = subprocess.run([bin, "validate", "frontend", str(path)], capture_output=True, text=True, timeout=30)
+    if verdict.returncode != expected:
+        raise SystemExit(f"FAIL exact numeric schema version {token}: {verdict.stdout}{verdict.stderr}")
+    if expected and json.loads(verdict.stdout)["details"]["field"] != "schema_version":
+        raise SystemExit(f"FAIL version field {token}: {verdict.stdout}")
+print("PASS exact schema version and empty property fields")
+
 PY_CASES
 mkdir "$TMP/wasm-path"
 ln -s "$(command -v wasm-tools)" "$TMP/wasm-path/wasm-tools"

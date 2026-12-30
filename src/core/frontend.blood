@@ -15,7 +15,6 @@ pub struct Capability {
 
 @derive(std.Json)
 pub struct Descriptor {
-    schema_version: f64,
     frontend: str,
     tool: ToolIdentity,
     capabilities: Vec<Capability>,
@@ -56,7 +55,7 @@ fn check_closed(root: std.json.Value) -> str {
                 if k == "schema_version" || k == "frontend" || k == "tool" || k == "capabilities" || k == "declared_level" || k == "observed_level" || k == "manifest" {
                     continue;
                 }
-                return k.clone();
+                return if k == "" { "<empty>" } else { k.clone() };
             }
             for i in 0..keys.len() {
                 let k = keys[i];
@@ -81,7 +80,7 @@ fn check_tool(v: std.json.Value) -> str {
             for i in 0..keys.len() {
                 let k = keys[i];
                 if k == "name" || k == "version" || k == "target" { continue; }
-                return k.clone();
+                return if k == "" { "<empty>" } else { k.clone() };
             }
             return "";
         }
@@ -108,12 +107,83 @@ fn check_capability(v: std.json.Value) -> str {
             for i in 0..keys.len() {
                 let k = keys[i];
                 if k == "name" || k == "mandatory" { continue; }
-                return k.clone();
+                return if k == "" { "<empty>" } else { k.clone() };
             }
             return "";
         }
         _ => return "",
     }
+}
+
+fn is_one(text: str) -> bool {
+    let n = text.len();
+    if n == 0 { return false; }
+    let before = 0u64;
+    let first = 0u64;
+    let seen_one = false;
+    let seen_dot = false;
+    let seen_exp = false;
+    let j = 0u64;
+    let digit_index = 0u64;
+    while j < n {
+        let b = text.byte(j);
+        if b == 46u8 {
+            if seen_dot { return false; }
+            seen_dot = true;
+            j = j + 1u64;
+            continue;
+        }
+        if b == 101u8 || b == 69u8 {
+            if seen_exp { return false; }
+            seen_exp = true;
+            j = j + 1u64;
+            break;
+        }
+        if b < 48u8 || b > 57u8 { return false; }
+        if !seen_one {
+            if b == 48u8 {
+                if !seen_dot { before = before + 1u64; }
+                digit_index = digit_index + 1u64;
+                j = j + 1u64;
+                continue;
+            }
+            if b != 49u8 { return false; }
+            seen_one = true;
+            first = digit_index;
+        } else {
+            if b != 48u8 { return false; }
+        }
+        if !seen_dot { before = before + 1u64; }
+        digit_index = digit_index + 1u64;
+        j = j + 1u64;
+    }
+    if !seen_one { return false; }
+    if !seen_exp { return first + 1u64 == before; }
+    if j >= n { return false; }
+    let sign = 1i64;
+    let k = j;
+    let b0 = text.byte(k);
+    if b0 == 43u8 || b0 == 45u8 {
+        if b0 == 45u8 { sign = -1i64; }
+        k = k + 1u64;
+    }
+    if k >= n { return false; }
+    let exp_val = 0u64;
+    let exp_digits = 0u64;
+    while k < n {
+        let b = text.byte(k);
+        if b < 48u8 || b > 57u8 { return false; }
+        exp_digits = exp_digits + 1u64;
+        if exp_val > (n / 10u64) {
+            return false;
+        }
+        exp_val = exp_val * 10u64 + (b - 48u8).to_u64();
+        k = k + 1u64;
+    }
+    if exp_digits == 0u64 { return false; }
+    let required = (first + 1u64).to_i64() - before.to_i64();
+    let signed_exp = if sign == 1i64 { exp_val.to_i64() } else { -(exp_val.to_i64()) };
+    return signed_exp == required;
 }
 
 pub fn validate(text: str, descriptor_path: str) -> Result needs { std.sys.Fs } {
@@ -128,8 +198,11 @@ pub fn validate(text: str, descriptor_path: str) -> Result needs { std.sys.Fs } 
     };
 
     let raw_version = root.get("schema_version") ?? return Result { ok: false, field: "schema_version", reason: "missing schema_version" };
-    let version = raw_version.as_f64() ?? return Result { ok: false, field: "schema_version", reason: "schema_version must be numeric" };
-    if version != 1.0 {
+    let version = match raw_version {
+        std.json.Value.Number { value } => value.text,
+        _ => return Result { ok: false, field: "schema_version", reason: "schema_version must be numeric" },
+    };
+    if !is_one(version) {
         return Result { ok: false, field: "schema_version", reason: "unsupported schema version" };
     }
 
@@ -159,20 +232,20 @@ pub fn validate(text: str, descriptor_path: str) -> Result needs { std.sys.Fs } 
         return Result { ok: false, field: "tool.target", reason: "tool target is required" };
     }
     if desc.manifest.len == 0 {
-        return Result { ok: false, field: "manifest", reason: "manifest is empty" };
-    }
-    if desc.manifest.contains("\u{0}") {
-        return Result { ok: false, field: "manifest", reason: "manifest contains NUL" };
-    }
-    if std.path.is_abs_in(std.path.host_flavor(), desc.manifest) {
-        return Result { ok: false, field: "manifest", reason: "manifest must be relative" };
-    }
-    let base = std.path.parent_in(std.path.host_flavor(), descriptor_path) ?? ".";
-    let path = std.path.join_in(std.path.host_flavor(), base, desc.manifest);
-    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Result { ok: false, field: "manifest", reason: "manifest not found" };
-    if !(status.kind is std.sys.FileKind.File) {
-        return Result { ok: false, field: "manifest", reason: "manifest is not a regular file" };
-    }
+    return Result { ok: false, field: "manifest", reason: "manifest is empty" };
+}
+if desc.manifest.contains("\u{0}") {
+    return Result { ok: false, field: "manifest", reason: "manifest contains NUL" };
+}
+if std.path.is_abs_in(std.path.host_flavor(), desc.manifest) {
+    return Result { ok: false, field: "manifest", reason: "manifest must be relative" };
+}
+let base = std.path.parent_in(std.path.host_flavor(), descriptor_path) ?? ".";
+let path = std.path.join_in(std.path.host_flavor(), base, desc.manifest);
+let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Result { ok: false, field: "manifest", reason: "manifest not found" };
+if !(status.kind is std.sys.FileKind.File) {
+    return Result { ok: false, field: "manifest", reason: "manifest is not a regular file" };
+}
 
     let declared_rank = rank(desc.declared_level);
     if declared_rank < 0 {

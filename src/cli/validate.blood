@@ -38,7 +38,7 @@ fn run_frontend(path: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
         return emit_unusable("frontend");
     }
     let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? return emit_unusable("frontend");
-    let check = vialcheck_frontend.validate(text);
+    let check = vialcheck_frontend.validate(text, path);
     let details = std.json.decode<std.json.Value>(
         std.json.encode(FrontendDiagnostic {
             field: check.field,

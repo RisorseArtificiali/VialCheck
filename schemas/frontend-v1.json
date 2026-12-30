@@ -90,7 +90,8 @@
             }
           }
         ]
-      }
+      },
+      "minItems": 1
     },
     "declared_level": {
       "type": "string",
@@ -116,5 +117,97 @@
       "type": "string",
       "minLength": 1
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "declared_level": {
+            "const": "L0"
+          }
+        },
+        "required": [
+          "declared_level"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed_level": {
+            "enum": [
+              "L0"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "declared_level": {
+            "const": "L1"
+          }
+        },
+        "required": [
+          "declared_level"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed_level": {
+            "enum": [
+              "L0",
+              "L1"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "declared_level": {
+            "const": "L2"
+          }
+        },
+        "required": [
+          "declared_level"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed_level": {
+            "enum": [
+              "L0",
+              "L1",
+              "L2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "declared_level": {
+            "const": "L3"
+          }
+        },
+        "required": [
+          "declared_level"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed_level": {
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

@@ -15,7 +15,7 @@ pub struct Capability {
 
 @derive(std.Json)
 pub struct Descriptor {
-    schema_version: u32,
+    schema_version: f64,
     frontend: str,
     tool: ToolIdentity,
     capabilities: Vec<Capability>,
@@ -48,8 +48,76 @@ fn known_capability(name: str) -> bool {
     return false;
 }
 
-pub fn validate(text: str) -> Result {
-    let desc = try { std.json.decode<Descriptor>(text)? } catch {
+fn check_closed(root: std.json.Value) -> str {
+    match root {
+        std.json.Value.Object { keys, values } => {
+            for i in 0..keys.len() {
+                let k = keys[i];
+                if k == "schema_version" || k == "frontend" || k == "tool" || k == "capabilities" || k == "declared_level" || k == "observed_level" || k == "manifest" {
+                    continue;
+                }
+                return k.clone();
+            }
+            for i in 0..keys.len() {
+                let k = keys[i];
+                if k == "tool" {
+                    let r = check_tool(values[i]);
+                    if r != "" { return "tool.${r}"; }
+                }
+                if k == "capabilities" {
+                    let r = check_capabilities(values[i]);
+                    if r != "" { return "capabilities.${r}"; }
+                }
+            }
+            return "";
+        }
+        _ => return "",
+    }
+}
+
+fn check_tool(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.Object { keys, values } => {
+            for i in 0..keys.len() {
+                let k = keys[i];
+                if k == "name" || k == "version" || k == "target" { continue; }
+                return k.clone();
+            }
+            return "";
+        }
+        _ => return "",
+    }
+}
+
+fn check_capabilities(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.List { items } => {
+            for i in 0..items.len() {
+                let r = check_capability(items[i]);
+                if r != "" { return "${i}.${r}"; }
+            }
+            return "";
+        }
+        _ => return "",
+    }
+}
+
+fn check_capability(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.Object { keys, values } => {
+            for i in 0..keys.len() {
+                let k = keys[i];
+                if k == "name" || k == "mandatory" { continue; }
+                return k.clone();
+            }
+            return "";
+        }
+        _ => return "",
+    }
+}
+
+pub fn validate(text: str, descriptor_path: str) -> Result needs { std.sys.Fs } {
+    let root = try { std.json.decode<std.json.Value>(text)? } catch {
         std.json.Bad { field, .. } => {
             let f = match field {
                 Some(v) => v,
@@ -59,9 +127,25 @@ pub fn validate(text: str) -> Result {
         },
     };
 
-    if desc.schema_version != 1 {
+    let raw_version = root.get("schema_version") ?? return Result { ok: false, field: "schema_version", reason: "missing schema_version" };
+    let version = raw_version.as_f64() ?? return Result { ok: false, field: "schema_version", reason: "schema_version must be numeric" };
+    if version != 1.0 {
         return Result { ok: false, field: "schema_version", reason: "unsupported schema version" };
     }
+
+    let unknown = check_closed(root);
+    if unknown.len() != 0 {
+        return Result { ok: false, field: unknown, reason: "unknown property" };
+    }
+    let desc = try { std.json.decode<Descriptor>(text)? } catch {
+        std.json.Bad { field, .. } => {
+            let f = match field {
+                Some(v) => v,
+                None => "",
+            };
+            return Result { ok: false, field: f, reason: "invalid JSON" };
+        },
+    };
     if desc.frontend.len() == 0 {
         return Result { ok: false, field: "frontend", reason: "frontend is required" };
     }
@@ -74,8 +158,20 @@ pub fn validate(text: str) -> Result {
     if desc.tool.target.len() == 0 {
         return Result { ok: false, field: "tool.target", reason: "tool target is required" };
     }
-    if desc.manifest.len() == 0 {
-        return Result { ok: false, field: "manifest", reason: "manifest is required" };
+    if desc.manifest.len == 0 {
+        return Result { ok: false, field: "manifest", reason: "manifest is empty" };
+    }
+    if desc.manifest.contains("\u{0}") {
+        return Result { ok: false, field: "manifest", reason: "manifest contains NUL" };
+    }
+    if std.path.is_abs_in(std.path.host_flavor(), desc.manifest) {
+        return Result { ok: false, field: "manifest", reason: "manifest must be relative" };
+    }
+    let base = std.path.parent_in(std.path.host_flavor(), descriptor_path) ?? ".";
+    let path = std.path.join_in(std.path.host_flavor(), base, desc.manifest);
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Result { ok: false, field: "manifest", reason: "manifest not found" };
+    if !(status.kind is std.sys.FileKind.File) {
+        return Result { ok: false, field: "manifest", reason: "manifest is not a regular file" };
     }
 
     let declared_rank = rank(desc.declared_level);
@@ -96,6 +192,9 @@ pub fn validate(text: str) -> Result {
 
     for i in 0..desc.capabilities.len() {
         let cap = desc.capabilities[i];
+        if cap.name.len() == 0 {
+            return Result { ok: false, field: "capabilities.${i}.name", reason: "capability name is required" };
+        }
         if cap.mandatory && !known_capability(cap.name) {
             return Result { ok: false, field: "capabilities.${i}.name", reason: "unknown mandatory capability" };
         }

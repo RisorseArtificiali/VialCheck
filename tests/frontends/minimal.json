@@ -14,5 +14,5 @@
   ],
   "declared_level": "L0",
   "observed_level": "L0",
-  "manifest": "examples/minimal/manifest.json"
+  "manifest": "minimal-manifest.json"
 }

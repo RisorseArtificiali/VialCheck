@@ -15,11 +15,12 @@ import json, copy, subprocess
 from pathlib import Path
 
 minimal = json.loads((root / "tests/frontends/minimal.json").read_text())
+manifest_src = root / "tests/frontends/minimal-manifest.json"
 
 def run_case(desc, label):
     p = temp / (label + ".json")
     p.write_text(json.dumps(desc))
-    r = subprocess.run([bin, "validate", "frontend", str(p)], capture_output=True, text=True)
+    r = subprocess.run([bin, "validate", "frontend", str(p)], capture_output=True, text=True, timeout=30)
     return r
 
 def check(desc, label, expect_rc, expect_field=None, expect_valid=None, expect_bir=None):
@@ -36,12 +37,22 @@ def check(desc, label, expect_rc, expect_field=None, expect_valid=None, expect_b
             raise SystemExit(f"FAIL {label}: expected details.field={expect_field!r}, got {out!r}")
     print("PASS", label)
 
+# setup: copy manifest adjacent to each descriptor in tmp
+for label in ["minimal", "blood"]:
+    pass
+
 blood = copy.deepcopy(minimal)
 blood["frontend"] = "blood"
 blood["tool"]["name"] = "blood"
 blood["declared_level"] = "L2"
 blood["observed_level"] = "L0"
 blood["capabilities"] = [{"name": "wasm", "mandatory": False}] + [{"name": "capture", "mandatory": True}]
+
+# copy manifest adjacent for each descriptor
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    p = temp / (name + ".json")
+    p.write_text(json.dumps(desc))
+    (temp / "minimal-manifest.json").write_text(manifest_src.read_text())
 
 for name, desc in [("minimal", minimal), ("blood", blood)]:
     check(desc, name + "_valid", 0, expect_valid=True, expect_bir=False)
@@ -54,6 +65,67 @@ for name, desc in [("minimal", minimal), ("blood", blood)]:
     bad_opt["capabilities"] = [{"name": "unknown_cap", "mandatory": False}] + list(desc.get("capabilities", []))
     check(bad_opt, name + "_unknown_optional", 0)
 
+# numeric version 1.0 accepted
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    num_ver = copy.deepcopy(desc); num_ver["schema_version"] = 1.0
+    check(num_ver, name + "_numeric_version", 0, expect_valid=True)
+
+# v2 with only schema_version reports schema_version
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    only_ver = {"schema_version": 2}
+    check(only_ver, name + "_only_schema_version", 1, expect_field="schema_version")
+
+# index 1 emits capabilities.1.name after a correctly known wasm capability
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    idx1 = copy.deepcopy(desc)
+    idx1["capabilities"] = [{"name": "wasm", "mandatory": False}, {"name": "unknown_cap", "mandatory": True}]
+    check(idx1, name + "_index1_unknown", 1, expect_field="capabilities.1.name")
+
+# all valid permitted level combinations 0-4
+levels = ["L0", "L1", "L2", "L3", "L4"]
+for d_idx, d_lvl in enumerate(levels):
+    for o_idx, o_lvl in enumerate(levels):
+        if o_idx > d_idx:
+            continue
+        for name, desc in [("minimal", minimal), ("blood", blood)]:
+            combo = copy.deepcopy(desc)
+            combo["declared_level"] = d_lvl
+            combo["observed_level"] = o_lvl
+            check(combo, f"{name}_levels_{d_lvl}_{o_lvl}", 0, expect_valid=True)
+
+# empty capabilities reject
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    empty_caps = copy.deepcopy(desc)
+    empty_caps["capabilities"] = []
+    check(empty_caps, name + "_empty_capabilities", 1, expect_field="capabilities")
+
+# optional capability with empty name reject
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    empty_name = copy.deepcopy(desc)
+    empty_name["capabilities"] = [{"name": "", "mandatory": False}]
+    check(empty_name, name + "_empty_cap_name", 1, expect_field="capabilities.0.name")
+
+# unknown extra properties at root, tool and one capability reject with precise path
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    root_extra = copy.deepcopy(desc)
+    root_extra["extra_root"] = "x"
+    check(root_extra, name + "_extra_root", 1, expect_field="extra_root")
+    tool_extra = copy.deepcopy(desc)
+    tool_extra["tool"]["extra_tool"] = "x"
+    check(tool_extra, name + "_extra_tool", 1, expect_field="tool.extra_tool")
+    cap_extra = copy.deepcopy(desc)
+    cap_extra["capabilities"][0]["extra_cap"] = "x"
+    check(cap_extra, name + "_extra_cap", 1, expect_field="capabilities.0.extra_cap")
+
+# missing or directory manifest gives manifest
+for name, desc in [("minimal", minimal), ("blood", blood)]:
+    missing_manifest = copy.deepcopy(desc)
+    missing_manifest["manifest"] = "nonexistent-manifest.json"
+    check(missing_manifest, name + "_missing_manifest", 1, expect_field="manifest")
+    dir_manifest = copy.deepcopy(desc)
+    dir_manifest["manifest"] = "."
+    check(dir_manifest, name + "_dir_manifest", 1, expect_field="manifest")
+
 # observed_level exceeding declared must be reported
 over = copy.deepcopy(blood)
 over["observed_level"] = "L3"
@@ -64,6 +136,21 @@ if r.returncode != 1:
 if out.get("details", {}).get("field") != "observed_level":
     raise SystemExit(f"FAIL blood_observed_exceeds_declared: expected details.field='observed_level', got {out!r}")
 print("PASS blood_observed_exceeds_declared")
+
+# JSON Schema cross-check for JSON data property cases
+try:
+    from jsonschema import Draft202012Validator
+    schema_path = root / "tests/frontends/frontend-schema.json"
+    if schema_path.exists():
+        schema = json.loads(schema_path.read_text())
+        validator = Draft202012Validator(schema)
+        for name, desc in [("minimal", minimal), ("blood", blood)]:
+            errors = list(validator.iter_errors(desc))
+            if errors:
+                raise SystemExit(f"FAIL schema cross-check {name}: {errors}")
+            print("PASS schema_crosscheck", name)
+except ImportError:
+    print("SKIP schema cross-check (jsonschema not installed)")
 PY_CASES
 mkdir "$TMP/wasm-path"
 ln -s "$(command -v wasm-tools)" "$TMP/wasm-path/wasm-tools"

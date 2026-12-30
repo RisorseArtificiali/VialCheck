@@ -9,11 +9,18 @@ VialCheck links behavioral and formal checks: the current intake path validates 
 ## Requirements
 
 - Linux x86_64 (macOS Apple Silicon is a target but not yet qualified)
-- `blood` 0.0.26 (store vintage #3f21228b) — pinned compiler; obtain from the Blood project (https://github.com/anomalyco/blood/releases/tag/v0.0.26)
+- `blood` 0.0.26 (store vintage #33f2e756) — pinned compiler; obtain from the official Blood release (https://github.com/anomalyco/blood/releases/tag/v0.0.26). The release archive includes the extracted std-store used by the VialCheck pipeline.
 - `wasm-tools` 1.251.0 — obtain from https://github.com/bytecodealliance/wasm-tools (releases)
 - `make`
+- Native Clang and linker tools
 
-No LLVM/std store setup is required for the current intake path; `blood` is invoked directly by `build.sh`.
+Setup: add the Blood release directory to `PATH` and set `BLOOD_STD_STORE` to the adjacent `std-store` directory, e.g.:
+
+```sh
+export PATH="/path/to/blood-release:$PATH"
+export BLOOD_STD_STORE="/path/to/blood-release/std-store"
+```
+
 
 ## Build and install
 

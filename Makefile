@@ -16,8 +16,8 @@ test: build
 	@if ./build/vialcheck validate wasm tests/acceptance/foundation/truncated.wasm; then echo "truncated module unexpectedly passed" >&2; exit 1; else echo "truncated module rejected (expected)"; fi
 
 install: build
-	install -d $(DESTDIR)$(BINDIR)
-	install -m 0755 build/vialcheck $(DESTDIR)$(BINDIR)/vialcheck
+	install -d "$(DESTDIR)$(BINDIR)"
+	install -m 0755 build/vialcheck "$(DESTDIR)$(BINDIR)/vialcheck"
 	@echo "installed to $(DESTDIR)$(BINDIR)/vialcheck"
 
 clean:

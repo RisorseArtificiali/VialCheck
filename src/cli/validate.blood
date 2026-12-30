@@ -11,22 +11,66 @@ struct Envelope {
     details: std.json.Value,
 }
 
+@derive(std.Json)
+struct EffectiveSettings {
+    command: str,
+    profile: str,
+    profile_origin: str,
+    config_origin: str,
+    frontend: str,
+    frontend_origin: str,
+    status: str,
+}
+
 pub fn main() -> u8 {
     provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } {
-        let args = std.os.args_bytes();
-        if args.len() != 3 {
+        let raw_args = std.os.args_bytes();
+        let args: Vec<str> = [];
+        for raw in raw_args {
+            let converted = std.bytes.to_str(raw.view_of()) ?? return emit_usage("unknown");
+            args.push(converted);
+        }
+        if args.len() > 0 && args[0] == "validate" {
+            if args.len() != 3 {
+                return emit_usage("unknown");
+            }
+            if args[1] == "wasm" {
+                return run_wasm(args[2]);
+            }
             return emit_usage("unknown");
         }
-        let sub = std.bytes.to_str(args[0].view_of()) ?? return emit_usage("unknown");
-        let kind = std.bytes.to_str(args[1].view_of()) ?? return emit_usage("unknown");
-        let path = std.bytes.to_str(args[2].view_of()) ?? return emit_usage("unknown");
-        if sub != "validate" {
-            return emit_usage("unknown");
+        let cmd = vialcheck_config_args.parse(args);
+        if !cmd.ok {
+            let _ = try { std.os.print("${cmd.diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
         }
-        if kind == "wasm" {
-            return run_wasm(path);
+        if cmd.kind == "init" {
+            return vialcheck_project_init.run(cmd.project, cmd.preview, cmd.unattended);
         }
-        return emit_usage("unknown");
+        let selected = vialcheck_project_config.load(cmd.project, cmd.config);
+        if !selected.ok {
+            let _ = try { std.os.print("${selected.diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
+        }
+        let resolved = vialcheck_config.resolve_profile(selected.text, cmd.profile, false);
+        if !resolved.ok {
+            let _ = try { std.os.print("${resolved.diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
+        }
+        if cmd.artifact.len() > 0 {
+            return run_wasm(cmd.artifact);
+        }
+        let settings = EffectiveSettings {
+            command: cmd.kind.clone(),
+            profile: resolved.profile.clone(),
+            profile_origin: resolved.origin.clone(),
+            config_origin: selected.source.clone(),
+            frontend: selected.frontend.clone(),
+            frontend_origin: selected.frontend_origin.clone(),
+            status: "checks_pending",
+        };
+        let _ = try { std.os.print("${std.json.encode(settings)}\n")? } catch { std.os.Errno { .. } => () };
+        return 0u8;
     }
 }
 

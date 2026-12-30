@@ -1,0 +1,6 @@
+Package {
+    name: "vialcheck",
+    entry: "vialcheck.main",
+    deps: [Dep { name: "toml", source: .Blood }],
+    ffi: Ffi {}
+}

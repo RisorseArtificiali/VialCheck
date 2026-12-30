@@ -260,7 +260,6 @@ fn main() -> ExitCode {
                 };
                 let queried_u32 = queried as u32;
                 if queried_u32 != low32 {
-                    let _ = writeln!(out, "{}\t-\t{}", index, effect_word);
                     eprintln!("error: state mismatch: queried state {} != low32 of step result {}", queried_u32, low32);
                     return ExitCode::from(2);
                 }
@@ -269,10 +268,10 @@ fn main() -> ExitCode {
             }
         }
 
-        let _ = writeln!(out, "{}\t{}\t{}", index, resulting_state, effect_word);
+        if writeln!(out, "{}\t{}\t{}", index, resulting_state, effect_word).is_err() { eprintln!("error: failed to write trace"); return ExitCode::from(9); }
         index += 1;
     }
 
-    let _ = out.flush();
+    if out.flush().is_err() { eprintln!("error: failed to write trace"); return ExitCode::from(9); }
     ExitCode::SUCCESS
 }

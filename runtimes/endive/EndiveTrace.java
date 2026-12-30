@@ -31,6 +31,7 @@ public final class EndiveTrace {
         String stateExport = args[4];
         long initialU32;
         try {
+            if (!isAsciiDecimal(args[5])) throw new NumberFormatException("not ASCII decimal");
             initialU32 = Long.parseLong(args[5]);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("INITIAL_U32 must be an unsigned decimal u32: " + args[5]);
@@ -76,6 +77,7 @@ public final class EndiveTrace {
             String cmd = parts[0];
             long n;
             try {
+                if (!isAsciiDecimal(parts[1])) throw new NumberFormatException("not ASCII decimal");
                 n = Long.parseLong(parts[1]);
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("malformed command: N must be unsigned decimal u32: " + parts[1]);
@@ -131,7 +133,6 @@ public final class EndiveTrace {
                         throw new IllegalStateException("missing_state_field:value; state read failed: " + e.getMessage(), e);
                     }
                     if ((queried & 0xFFFFFFFFL) != (result[0] & 0xFFFFFFFFL)) {
-                        System.out.println(index + "\t-\t" + effectValue);
                         throw new IllegalStateException("state mismatch: queried " + (queried & 0xFFFFFFFFL) + " vs low32 of step result " + (result[0] & 0xFFFFFFFFL));
                     }
                     state = queried & 0xFFFFFFFFL;
@@ -146,8 +147,13 @@ public final class EndiveTrace {
                 }
             }
             System.out.println(index + "\t" + state + "\t" + effect);
+            if (System.out.checkError()) throw new java.io.IOException("failed to write trace");
             index++;
         }
+    }
+
+    private static boolean isAsciiDecimal(String token) {
+        return token != null && token.matches("[0-9]+");
     }
 
     static ExportFunction resolve(Instance instance, String name) throws Exception {

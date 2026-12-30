@@ -220,7 +220,10 @@ fn required_effect_covered(effect: RequiredEffect, records: Vec<CoverageRecord>,
             && record.observation.artifact_id == selected.artifact_id
             && record.observation.wasm_sha256 == selected.wasm_sha256
             && record.status == "covered"
-            && record.observation.provenance_verified {
+            && record.observation.provenance_verified
+            && record.observation.imports == 1u32
+            && record.observation.bir_calls > 0u32
+            && !record.observation.bypass_witness {
             return true;
         }
     }
@@ -235,7 +238,11 @@ fn required_effect_unavailable(effect: RequiredEffect, records: Vec<CoverageReco
             if record.observation.artifact_id != selected.artifact_id || record.observation.wasm_sha256 != selected.wasm_sha256 {
                 continue;
             }
-            return record.status != "covered" || !record.observation.provenance_verified;
+            return record.status != "covered"
+                || !record.observation.provenance_verified
+                || record.observation.imports != 1u32
+                || record.observation.bir_calls == 0u32
+                || record.observation.bypass_witness;
         }
     }
     return true;

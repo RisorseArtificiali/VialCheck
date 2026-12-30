@@ -118,6 +118,16 @@ print('rejected',sys.argv[4],sys.argv[3],'at',expected,'with zero replies')
 PY_NEG
     done
 done
+if "$d/install/vialcheck-replay-effects" \
+    "$d/recording.json" "$d/missing.json" > "$d/native-missing.json"; then
+  echo 'native replay accepted a missing reply' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
+jq -e '.released == [] and .diagnostic.event_index == 3 and .status == "mismatch"' \
+  "$d/native-missing.json" >/dev/null
+
 echo 'PASS replay rejection before reply release'
 
 cargo build --locked --manifest-path src/comparison/equivalence/Cargo.toml --target-dir "$d/comparator"
@@ -134,6 +144,30 @@ for profile in minimal production; do
   [ "$endive_actual" = "4294967303" ] || { echo "endive mismatch ($profile): $endive_actual" >&2; exit 1; }
 
   python3 src/comparison/replay/compare-replay.py "$d/reference.json" "$d/$profile/report.json" "$d/comparator/debug/vialcheck-equivalence" "$d/comparison-$profile"
+
+  jq '(.paths[] | select(.runtime == "endive") | .observations[0].result) += 1' \
+    "$d/$profile/report.json" > "$d/changed-$profile.json"
+  if python3 src/comparison/replay/compare-replay.py "$d/reference.json" \
+      "$d/changed-$profile.json" "$d/comparator/debug/vialcheck-equivalence" \
+      "$d/changed-comparison-$profile"; then
+    echo "$profile: changed runtime result passed comparison" >&2
+    exit 1
+  else
+    test "$?" -eq 1
+  fi
+  jq -e '.results.endive.stdout.first_fail_path == "/result/value"' \
+    "$d/changed-comparison-$profile/summary.json" >/dev/null
+
+  jq 'del(.paths[] | select(.runtime == "endive") | .observations[0].error)' \
+    "$d/$profile/report.json" > "$d/missing-outcome-$profile.json"
+  if python3 src/comparison/replay/compare-replay.py "$d/reference.json" \
+      "$d/missing-outcome-$profile.json" "$d/comparator/debug/vialcheck-equivalence" \
+      "$d/missing-outcome-comparison-$profile"; then
+    echo "$profile: missing outcome field passed comparison" >&2
+    exit 1
+  else
+    test "$?" -eq 2
+  fi
 
   sh tests/acceptance/runtime/coverage-controls.sh "$ROOT" "$d/pair-$profile/consume.wasm" "$d/$profile/report.json" "$d/coverage-$profile"
 done
@@ -162,5 +196,16 @@ PY_GOLDEN
     test "$(tail -n1 "$d/wasmtime")" = "$(tail -n1 "$d/reordered")"
 done
 echo 'PASS Wasmtime and Endive stateful bridge traces and reordered-step control'
+
+if [ -c /dev/full ]; then
+  for bridge in "$runner" "$d/endive/endive-trace"; do
+    if printf 'step 1\n' | "$bridge" explicit "$d/explicit.wasm" hk_init hk_step_explicit hk_state 10 \
+        > /dev/full 2> "$d/write-error"; then
+      echo 'trace bridge reported success after a failed write' >&2
+      exit 1
+    fi
+    grep -i 'failed to write trace' "$d/write-error" >/dev/null
+  done
+fi
 
 echo 'PASS runtime integration'

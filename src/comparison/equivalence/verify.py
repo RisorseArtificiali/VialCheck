@@ -229,7 +229,7 @@ def main():
 
         # Case 7: unknown rule version
         rules = {"schema_version": 1, "rules": [{"id": "peer_id", "version": 2, "kind": "correlate-id", "scope": "trace", "path": "/result/id"}]}
-        rc, out = run(left, right, rules)
+        rc, out = run(left, left, rules)
         if rc != 1: fail(f"unknown version: expected rc1, got {rc}: {out}")
         if out.get("status") != "invalid": fail(f"unknown version: expected invalid, got {out.get('status')}")
         steps = out.get("steps") or []

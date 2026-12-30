@@ -365,7 +365,7 @@ pub fn main() -> u8 {
             version: 1u32,
             case_id: capture.case_id.clone(),
             status: status.clone(),
-            released: released,
+            released: if status == "pass" { released } else { [] },
             diagnostic: match diagnostic {
                 Option.Some { value } => Option.Some(diagnostic_out(value, event_index)),
                 Option.None => Option.None,

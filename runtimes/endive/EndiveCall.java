@@ -70,6 +70,14 @@ final class EndiveCall {
             return 3;
         }
 
+        run.endive.wasm.types.FunctionType ft = instance.exportType(exportName);
+        java.util.List<run.endive.wasm.types.ValType> expectedParams = java.util.List.of(run.endive.wasm.types.ValType.I32, run.endive.wasm.types.ValType.I32);
+        java.util.List<run.endive.wasm.types.ValType> expectedReturns = java.util.List.of(run.endive.wasm.types.ValType.I64);
+        if (!ft.params().equals(expectedParams) || !ft.returns().equals(expectedReturns)) {
+            System.err.println("ABI mismatch for " + exportName + ": params=" + ft.params() + " returns=" + ft.returns());
+            return 6;
+        }
+
         long[] result;
         try {
             result = (long[]) exportFn.apply((int) a, (int) b);

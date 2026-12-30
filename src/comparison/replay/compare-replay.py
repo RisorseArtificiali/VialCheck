@@ -12,7 +12,7 @@ def normalize_reference(ref):
         raise ValueError('invalid reference')
     records = []
     for i, o in enumerate(obs):
-        if not isinstance(o, dict):
+        if not isinstance(o, dict) or not {"request_id", "seq", "state", "delivery_code", "result", "error"}.issubset(o):
             raise ValueError('invalid reference observation')
         state = o.get('state')
         if not isinstance(state, dict) or 'value' not in state:
@@ -35,7 +35,7 @@ def normalize_report_runtime(rt, case_id):
         raise ValueError('invalid report observations')
     records = []
     for i, o in enumerate(obs):
-        if not isinstance(o, dict):
+        if not isinstance(o, dict) or not {"request_id", "seq", "state", "delivery_code", "result", "error"}.issubset(o):
             raise ValueError('invalid report observation')
         records.append({
             'schema_version': 1,

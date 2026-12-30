@@ -12,6 +12,13 @@ WASM_JAR=wasm-1.3.1.jar
 [ -f "$JARS_DIR/$RUNTIME_JAR" ] || { echo "missing $JARS_DIR/$RUNTIME_JAR" >&2; exit 1; }
 [ -f "$JARS_DIR/$WASM_JAR" ] || { echo "missing $JARS_DIR/$WASM_JAR" >&2; exit 1; }
 
+if [ ! -f "$JARS_DIR/$RUNTIME_JAR" ]; then echo "missing runtime jar: $RUNTIME_JAR" >&2; exit 2; fi
+if [ ! -f "$JARS_DIR/$WASM_JAR" ]; then echo "missing wasm jar: $WASM_JAR" >&2; exit 2; fi
+RUNTIME_SHA=$(shasum -a 256 "$JARS_DIR/$RUNTIME_JAR" | cut -d' ' -f1)
+WASM_SHA=$(shasum -a 256 "$JARS_DIR/$WASM_JAR" | cut -d' ' -f1)
+if [ "$RUNTIME_SHA" != "d9889352be59100bcdd6ecc698ee7dc0ab3a5722f370b64905f320958796741c" ]; then echo "runtime jar sha256 mismatch: $RUNTIME_JAR" >&2; exit 2; fi
+if [ "$WASM_SHA" != "eed805eb469f3cc52d02228908a4fcccb95a6518c0bd3ad202fd0d3077a37737" ]; then echo "wasm jar sha256 mismatch: $WASM_JAR" >&2; exit 2; fi
+
 mkdir -p "$INSTALL_DIR/classes" "$INSTALL_DIR/lib"
 cp "$JARS_DIR/$RUNTIME_JAR" "$JARS_DIR/$WASM_JAR" "$INSTALL_DIR/lib/"
 

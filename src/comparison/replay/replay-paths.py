@@ -49,13 +49,13 @@ def main():
             })
             continue
         (rdir / "runtime-events.json").write_text(json.dumps(generated, indent=2))
-        if generated != proposed:
+        if json.dumps(generated, sort_keys=True) != json.dumps(proposed, sort_keys=True):
             live_calls = 0
             gen_events = generated.get("events", [])
             prop_events = proposed.get("events", [])
             first_known_event = None
             for idx, (g_ev, p_ev) in enumerate(zip(gen_events, prop_events)):
-                if g_ev != p_ev:
+                if json.dumps(g_ev, sort_keys=True) != json.dumps(p_ev, sort_keys=True):
                     first_known_event = idx
                     break
             if first_known_event is None and len(gen_events) != len(prop_events):

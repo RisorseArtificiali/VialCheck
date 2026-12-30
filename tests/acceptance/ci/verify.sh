@@ -48,17 +48,14 @@ cat > "$STUB" <<'STUB'
 echo '{"schema_version":1,"input_kind":"wasm","ok":true}'
 STUB
 chmod +x "$STUB"
-REAL="$BIN"
-cp "$REAL" "$TMP/vialcheck.real"
-cp "$STUB" "$REAL"
 set +e
-OUT="$(bash tools/ci/check-schema.sh 2>&1)"
+OUT="$(VIALCHECK_BIN="$STUB" bash tools/ci/check-schema.sh 2>&1)"
 RC=$?
 set -e
-cp "$TMP/vialcheck.real" "$REAL"
 if [ "$RC" -eq 0 ]; then
   echo "verify: schema negative control unexpectedly passed" >&2; exit 1
 fi
+echo "$OUT" | grep -q 'check-schema: invalid envelope' || { echo "verify: schema negative control failed with wrong message" >&2; exit 1; }
 
 # Record architecture and versions
 {

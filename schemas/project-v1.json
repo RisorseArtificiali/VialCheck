@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/schemas/project-v1.json",
+  "$id": "https://vialcheck.dev/schemas/project-v1.json",
   "title": "VialCheck project configuration",
   "type": "object",
   "additionalProperties": true,
@@ -10,7 +10,10 @@
     },
     "frontend": {
       "type": "string",
-      "enum": ["blood", "rust"]
+      "enum": [
+        "blood",
+        "rust"
+      ]
     },
     "profiles": {
       "type": "object",

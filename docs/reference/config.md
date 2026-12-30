@@ -23,10 +23,10 @@ Fields are optional. Extension keys are accepted.
 
 ## Origins
 
-- File origin: reported as its path.
-- Explicit profile origin: `cli`
-- File profile origin: `config`
-- Default origin: `default`
+- `config_origin`: file path or `default`.
+- `profile_origin`: `cli`, `config`, or `default`.
+- `frontend_origin`: `config` for a declared frontend, `discovery` for one project marker, or `default` with no detected frontend.
+- Markers: `package.blood` and `Cargo.toml`.
 
 ## Discovery limits
 

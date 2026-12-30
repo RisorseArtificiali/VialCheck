@@ -1,8 +1,26 @@
 namespace vialcheck_project_init;
 
-pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.Fs, std.os.Libc } {
+pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.Fs, std.os.Libc, std.sys.Process } {
     let path = "${project}/vialcheck.toml";
     let text = "profile = \"development\"\n";
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => return 2u8 };
+    if exists {
+        let st = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. } => return 2u8 };
+        if !(st.kind is std.sys.FileKind.File) {
+            let _ = try { std.os.print("vialcheck init: ${path} is not a regular file\n")? } catch { std.os.Errno { .. } => () };
+            return 2u8;
+        }
+        let content = try { std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. } => return 2u8, std.Malformed => return 2u8 };
+        if preview {
+            let _ = try { std.os.print("${content}")? } catch { std.os.Errno { .. } => () };
+            return 0u8;
+        }
+        if unattended {
+            return 0u8;
+        }
+        let _ = try { std.os.print("usage: vialcheck init --project <path> [--preview] [--yes]\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    }
     if preview {
         let _ = try { std.os.print("${text}")? } catch { std.os.Errno { .. } => () };
         return 0u8;
@@ -11,16 +29,42 @@ pub fn run(project: str, preview: bool, unattended: bool) -> u8 needs { std.sys.
         let _ = try { std.os.print("usage: vialcheck init --project <path> [--preview] [--yes]\n")? } catch { std.os.Errno { .. } => () };
         return 2u8;
     }
-    let fd = try { std.sys.Fs.open(path, std.sys.OpenHow.CreateNew)? } catch { std.sys.IoError { kind, .. } => {
+    let template = "${project}/.vialcheck-init.XXXXXX";
+    let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut mktemp_cmd, "-d");
+    std.sys.arg(mut mktemp_cmd, template);
+    let result = std.sys.Process.run_status(mktemp_cmd) ?? return 2u8;
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => return 2u8, };
+    if code != 0u8 {
+        let _ = try { std.os.print("vialcheck init: mktemp failed\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    }
+    let temp = result.stdout.trim();
+    if temp == "" { return 2u8; }
+    let staged = "${temp}/vialcheck.toml";
+    let data = std.bytes.of_str(text);
+    try { std.sys.Fs.write_atomic(staged, data.view_of())? } catch { std.sys.IoError { .. } => {
+        let _ = try { std.sys.Fs.remove_tree(temp)? } catch { std.sys.IoError { .. } => () };
+        let _ = try { std.os.print("vialcheck init: staging failed\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    } };
+    try { std.sys.Fs.link_os(std.path.OsPath.from_str(staged), std.path.OsPath.from_str(path))? } catch { std.sys.IoError { kind, .. } => {
+        let _ = try { std.sys.Fs.remove_tree(temp)? } catch { std.sys.IoError { .. } => () };
         if kind.eq(std.sys.IoKind.Exists) {
+            let st2 = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. } => {
+                let _ = try { std.os.print("vialcheck init: destination appeared but is unreadable\n")? } catch { std.os.Errno { .. } => () };
+                return 2u8;
+            } };
+            if !(st2.kind is std.sys.FileKind.File) {
+                let _ = try { std.os.print("vialcheck init: destination appeared but is not a regular file\n")? } catch { std.os.Errno { .. } => () };
+                return 2u8;
+            }
+            let _ = try { std.os.print("vialcheck init: ${path} already exists; preserved\n")? } catch { std.os.Errno { .. } => () };
             return 0u8;
         }
+        let _ = try { std.os.print("vialcheck init: publish failed\n")? } catch { std.os.Errno { .. } => () };
         return 2u8;
     } };
-    try { std.sys.Fs.write_all(fd, text)? } catch { std.sys.IoError { .. } => {
-        try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. } => () };
-        return 2u8;
-    } };
-    try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. } => return 2u8 };
+    let _ = try { std.sys.Fs.remove_tree(temp)? } catch { std.sys.IoError { .. } => () };
     return 0u8;
 }

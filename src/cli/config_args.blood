@@ -27,11 +27,16 @@ pub fn parse(args: Vec<str>) -> Command {
     let explicit_profile_seen = false;
     let command_seen = false;
     let artifact_seen = false;
+    let project_seen = false;
+    let config_seen = false;
 
     while i < args.len() {
         let arg = args[i].clone();
 
-        if !command_seen && (arg == "verify" || arg == "config" || arg == "init") {
+        if arg == "verify" || arg == "config" || arg == "init" {
+            if command_seen || artifact_seen {
+                return invalid_command("conflicting command");
+            }
             cmd.kind = arg.clone();
             command_seen = true;
             i = i + 1;
@@ -52,7 +57,11 @@ pub fn parse(args: Vec<str>) -> Command {
             if value == "" || value.starts_with("--") {
                 return invalid_command("empty or option-like value for --project");
             }
+            if project_seen && cmd.project != value {
+                return invalid_command("conflicting --project values");
+            }
             cmd.project = value;
+            project_seen = true;
             i = i + 2;
             continue;
         }
@@ -64,7 +73,11 @@ pub fn parse(args: Vec<str>) -> Command {
             if value == "" || value.starts_with("--") {
                 return invalid_command("empty or option-like value for --config");
             }
+            if config_seen && cmd.config != value {
+                return invalid_command("conflicting --config values");
+            }
             cmd.config = value;
+            config_seen = true;
             i = i + 2;
             continue;
         }
@@ -125,6 +138,15 @@ pub fn parse(args: Vec<str>) -> Command {
 
     if cmd.preview && cmd.unattended {
         return invalid_command("conflicting preview and unattended");
+    }
+
+    if cmd.kind == "init" {
+        if cmd.profile != "" || explicit_release {
+            return invalid_command("init does not accept --profile or --release");
+        }
+        if cmd.config != "" {
+            return invalid_command("init owns project/vialcheck.toml and existing values; remove --config");
+        }
     }
 
     return cmd;

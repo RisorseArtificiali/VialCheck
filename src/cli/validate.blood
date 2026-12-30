@@ -18,14 +18,26 @@ struct EffectiveSettings {
     profile_origin: str,
     config_origin: str,
     frontend: str,
+    frontend_origin: str,
     status: str,
 }
 
 pub fn main() -> u8 {
     provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } {
-        let args = std.os.args();
-        if args.len() == 3 && args[0] == "validate" && args[1] == "wasm" {
-            return run_wasm(args[2]);
+        let raw_args = std.os.args_bytes();
+        let args: Vec<str> = [];
+        for raw in raw_args {
+            let converted = std.bytes.to_str(raw.view_of()) ?? return emit_usage("unknown");
+            args.push(converted);
+        }
+        if args.len() > 0 && args[0] == "validate" {
+            if args.len() != 3 {
+                return emit_usage("unknown");
+            }
+            if args[1] == "wasm" {
+                return run_wasm(args[2]);
+            }
+            return emit_usage("unknown");
         }
         let cmd = vialcheck_config_args.parse(args);
         if !cmd.ok {
@@ -54,6 +66,7 @@ pub fn main() -> u8 {
             profile_origin: resolved.origin.clone(),
             config_origin: selected.source.clone(),
             frontend: selected.frontend.clone(),
+            frontend_origin: selected.frontend_origin.clone(),
             status: "checks_pending",
         };
         let _ = try { std.os.print("${std.json.encode(settings)}\n")? } catch { std.os.Errno { .. } => () };

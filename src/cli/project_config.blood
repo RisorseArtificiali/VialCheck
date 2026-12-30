@@ -4,16 +4,50 @@ pub struct ProjectConfig {
     pub ok: bool,
     pub source: str,
     pub frontend: str,
+    pub frontend_origin: str,
     pub text: str,
     pub diagnostic: str,
 }
 
 fn has_file(path: str) -> bool needs { std.sys.Fs } {
-    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return false;
+    let status = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? } catch {
+        std.sys.IoError { .. } => return false,
+    };
+    return status.kind is std.sys.FileKind.File;
+}
+
+fn is_regular_file(path: str) -> bool needs { std.sys.Fs } {
+    let status = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? } catch {
+        std.sys.IoError { .. } => return false,
+    };
     return status.kind is std.sys.FileKind.File;
 }
 
 pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs } {
+    let root_status = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(root))? } catch {
+        std.sys.IoError { .. } => {
+            return ProjectConfig {
+                ok: false,
+                source: root.clone(),
+                frontend: "",
+                frontend_origin: "",
+                text: "",
+                diagnostic: "project directory: stat failed",
+            };
+        }
+    };
+    let root_kind = root_status.kind;
+    if !(root_kind is std.sys.FileKind.Dir) {
+        return ProjectConfig {
+            ok: false,
+            source: root.clone(),
+            frontend: "",
+            frontend_origin: "",
+            text: "",
+            diagnostic: "project directory: not a directory",
+        };
+    }
+
     let default_path = "${root}/vialcheck.toml";
     let path = if explicit_file.len > 0 { explicit_file.clone() } else { default_path };
 
@@ -21,54 +55,68 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
     let has_cargo = has_file("${root}/Cargo.toml");
 
     if explicit_file.len > 0 {
-        if !has_file(path) {
+        if !is_regular_file(path) {
             return ProjectConfig {
                 ok: false,
                 source: path,
                 frontend: "",
+                frontend_origin: "",
                 text: "",
                 diagnostic: "explicit config file not found: ${path}",
             };
         }
     } else {
-        let has_default = has_file(default_path);
-        if !has_default {
-            if has_package_blood && has_cargo {
-                return ProjectConfig {
-                    ok: false,
-                    source: "default",
-                    frontend: "",
-                    text: "",
-                    diagnostic: "ambiguous project: both package.blood and Cargo.toml present; provide vialcheck.toml or explicit config",
-                };
-            }
-            if !has_package_blood && !has_cargo {
+        let default_status = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(default_path))? } catch {
+            std.sys.IoError { .. } => {
+                if has_package_blood && has_cargo {
+                    return ProjectConfig {
+                        ok: false,
+                        source: default_path,
+                        frontend: "",
+                        frontend_origin: "",
+                        text: "",
+                        diagnostic: "ambiguous project: both package.blood and Cargo.toml present; set frontend",
+                    };
+                }
+                if has_package_blood {
+                    return ProjectConfig {
+                        ok: true,
+                        source: "default",
+                        frontend: "blood",
+                        frontend_origin: "discovery",
+                        text: "",
+                        diagnostic: "",
+                    };
+                }
+                if has_cargo {
+                    return ProjectConfig {
+                        ok: true,
+                        source: "default",
+                        frontend: "rust",
+                        frontend_origin: "discovery",
+                        text: "",
+                        diagnostic: "",
+                    };
+                }
                 return ProjectConfig {
                     ok: true,
                     source: "default",
                     frontend: "",
+                    frontend_origin: "default",
                     text: "",
                     diagnostic: "",
                 };
-            }
-            if has_package_blood && !has_cargo {
-                return ProjectConfig {
-                    ok: true,
-                    source: "default",
-                    frontend: "blood",
-                    text: "",
-                    diagnostic: "",
-                };
-            }
-            if has_cargo && !has_package_blood {
-                return ProjectConfig {
-                    ok: true,
-                    source: "default",
-                    frontend: "rust",
-                    text: "",
-                    diagnostic: "",
-                };
-            }
+            },
+        };
+        if !(default_status.kind is std.sys.FileKind.File) {
+            return ProjectConfig {
+                ok: false,
+                source: default_path,
+                frontend: "",
+                frontend_origin: "",
+                text: "",
+                diagnostic: "implicit config path exists but is not a readable regular file: ${default_path}",
+            };
         }
     }
 
@@ -78,6 +126,7 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
                 ok: false,
                 source: path,
                 frontend: "",
+                frontend_origin: "",
                 text: "",
                 diagnostic: "failed to read config: ${path}",
             };
@@ -87,6 +136,7 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
                 ok: false,
                 source: path,
                 frontend: "",
+                frontend_origin: "",
                 text: "",
                 diagnostic: "failed to read config: ${path}",
             };
@@ -98,6 +148,7 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
             ok: false,
             source: path,
             frontend: "",
+            frontend_origin: "",
             text: text.clone(),
             diagnostic: "invalid TOML: ${msg}",
         };
@@ -116,6 +167,7 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
                             ok: false,
                             source: path,
                             frontend: "",
+                            frontend_origin: "",
                             text: text.clone(),
                             diagnostic: "frontend must be a string",
                         };
@@ -126,6 +178,17 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
         }
     };
 
+    if frontend_raw.is_some() && frontend_explicit.len == 0 {
+        return ProjectConfig {
+            ok: false,
+            source: path,
+            frontend: "",
+            frontend_origin: "",
+            text: text.clone(),
+            diagnostic: "frontend must be a non-empty string",
+        };
+    }
+
     let frontend = if frontend_explicit.len > 0 {
         if frontend_explicit == "blood" || frontend_explicit == "rust" {
             frontend_explicit.clone()
@@ -134,6 +197,7 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
                 ok: false,
                 source: path,
                 frontend: frontend_explicit.clone(),
+                frontend_origin: "",
                 text: text.clone(),
                 diagnostic: "unsupported frontend: ${frontend_explicit}",
             };
@@ -144,8 +208,9 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
                 ok: false,
                 source: path,
                 frontend: "",
+                frontend_origin: "",
                 text: text.clone(),
-                diagnostic: "ambiguous project: both package.blood and Cargo.toml present; provide vialcheck.toml or explicit config",
+                diagnostic: "ambiguous project: both package.blood and Cargo.toml present; set frontend to blood/rust in vialcheck.toml or --config file",
             };
         }
         if has_package_blood && !has_cargo { "blood".clone() }
@@ -153,10 +218,19 @@ pub fn load(root: str, explicit_file: str) -> ProjectConfig needs { std.sys.Fs }
         else { "".clone() }
     };
 
+    let frontend_origin = if frontend_explicit.len > 0 {
+        "config".clone()
+    } else if has_package_blood || has_cargo {
+        "discovery".clone()
+    } else {
+        "default".clone()
+    };
+
     return ProjectConfig {
         ok: true,
         source: path,
         frontend: frontend,
+        frontend_origin: frontend_origin,
         text: text.clone(),
         diagnostic: "",
     };

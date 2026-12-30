@@ -7,9 +7,7 @@ The file is optional. Bare `vialcheck` selects development when no project choic
 
 ## Quick start
 
-Run `vialcheck` to use the default development path.
-Run `vialcheck verify` to check the current project.
-Run `vialcheck config show` to print the effective configuration.
+Bare `vialcheck` and `vialcheck verify` print the resolved settings for verification, with status `checks_pending`. Use `vialcheck config show` to inspect effective settings. Choose release with `--release` or `--profile release`. Development applies if no profile is selected. When you provide a WASM file, use the separate standalone command `vialcheck validate wasm PATH`.
 
 ## Commands
 

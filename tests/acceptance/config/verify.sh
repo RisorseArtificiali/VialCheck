@@ -4,45 +4,168 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$root"
 d="$(mktemp -d)"
 trap 'rm -rf "$d"' EXIT
-mkdir -p "$d/plain" "$d/mixed" "$d/new"
+mkdir -p "$d/plain" "$d/mixed" "$d/new" "$d/empty" "$d/blood-only" "$d/no-toml" "$d/toml-blood" "$d/existing-release"
 sh build.sh "$d"
 printf '\000asm\001\000\000\000' > "$d/valid.wasm"
-"$d/vialcheck" validate wasm "$d/valid.wasm" > "$d/validate-out"
-python3 -c 'import json,sys; d=sys.argv[1]; out=json.load(open(d+"/validate-out")); assert out.get("verdict")=="valid" and out.get("bir_available") is False, out' "$d"
+printf 'not-wasm' > "$d/invalid.wasm"
 
-touch "$d/mixed/package.blood" "$d/mixed/Cargo.toml"
-printf 'profile = "ci"\n' > "$d/plain/vialcheck.toml"
-printf 'profile = "quick"\n' > "$d/plain/alt.toml"
-
-cd "$d/plain"
-"$d/vialcheck" > "$d/default"
-"$d/vialcheck" verify > "$d/verify"
-cmp "$d/default" "$d/verify"
-"$d/vialcheck" config show --release > "$d/release-a"
-"$d/vialcheck" config show --profile release > "$d/release-b"
-cmp "$d/release-a" "$d/release-b"
-"$d/vialcheck" config show --config alt.toml > "$d/alternate"
 python3 - "$d" <<'PY_TEST'
-import json, pathlib, sys
-p=pathlib.Path(sys.argv[1])
-default=json.loads((p/'default').read_text())
-assert default['command']=='verify' and default['profile']=='ci', default
-release=json.loads((p/'release-a').read_text())
-assert release['profile']=='release' and release['profile_origin']=='cli', release
-alternate=json.loads((p/'alternate').read_text())
-assert alternate['profile']=='quick' and str(alternate['config_origin']).endswith('alt.toml'), alternate
-PY_TEST
-if "$d/vialcheck" config show --project "$d/mixed" > "$d/ambiguous" 2>&1; then exit 31; fi
-grep -i 'ambiguous' "$d/ambiguous"
-if "$d/vialcheck" --release --profile ci > "$d/conflict" 2>&1; then exit 32; fi
-grep -i 'conflict' "$d/conflict"
-"$d/vialcheck" init --project "$d/new" --preview
-test ! -e "$d/new/vialcheck.toml"
-"$d/vialcheck" init --project "$d/new" --yes
-test -s "$d/new/vialcheck.toml"
-printf '\n# Local choice\n' >> "$d/new/vialcheck.toml"
-cp "$d/new/vialcheck.toml" "$d/expected.toml"
-"$d/vialcheck" init --project "$d/new" --yes
-cmp "$d/expected.toml" "$d/new/vialcheck.toml"
+import json, pathlib, subprocess, sys
 
-echo PASS
+d = pathlib.Path(sys.argv[1])
+bin = d / 'vialcheck'
+
+def run(*args, cwd=None):
+    return subprocess.run([str(bin), *args], cwd=cwd, capture_output=True, text=True, timeout=30)
+
+def check(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+# validate wasm: valid and invalid
+r = run('validate', 'wasm', str(d / 'valid.wasm'))
+check(r.returncode == 0, f'valid wasm exit {r.returncode}: {r.stderr}')
+out = json.loads(r.stdout)
+check(out.get('verdict') == 'valid' and out.get('bir_available') is False, out)
+
+r = run('validate', 'wasm', str(d / 'invalid.wasm'))
+check(r.returncode != 0, f'invalid wasm unexpectedly succeeded: {r.stdout}')
+out = json.loads(r.stdout)
+check(out.get('verdict') == 'invalid', out)
+
+# plain project: default and verify
+(d / 'plain' / 'vialcheck.toml').write_text('profile = "ci"\n')
+(d / 'plain' / 'alt.toml').write_text('profile = "quick"\n')
+
+r = run(cwd=d / 'plain')
+check(r.returncode == 0, f'default exit {r.returncode}: {r.stderr}')
+default = json.loads(r.stdout)
+check(default['command'] == 'verify' and default['profile'] == 'ci', default)
+
+r = run('verify', cwd=d / 'plain')
+check(r.returncode == 0, f'verify exit {r.returncode}: {r.stderr}')
+check(r.stdout == run(cwd=d / 'plain').stdout, 'default and verify outputs differ')
+
+# config show --release vs --profile release
+r = run('config', 'show', '--release', cwd=d / 'plain')
+check(r.returncode == 0, f'config show --release exit {r.returncode}: {r.stderr}')
+release_a = json.loads(r.stdout)
+check(release_a['profile'] == 'release' and release_a['profile_origin'] == 'cli', release_a)
+
+r = run('config', 'show', '--profile', 'release', cwd=d / 'plain')
+check(r.returncode == 0, f'config show --profile release exit {r.returncode}: {r.stderr}')
+release_b = json.loads(r.stdout)
+check(release_b == release_a, '--release and --profile release differ')
+
+# config show --config alt.toml
+r = run('config', 'show', '--config', 'alt.toml', cwd=d / 'plain')
+check(r.returncode == 0, f'config show --config exit {r.returncode}: {r.stderr}')
+alternate = json.loads(r.stdout)
+check(alternate['profile'] == 'quick', alternate)
+check(str(alternate['config_origin']).endswith('alt.toml'), alternate)
+
+# config show --profile absent-custom with undeclared custom profile -> exit 2
+# plain/vialcheck.toml declares only ci; quick is a built-in and is always valid
+r = run('config', 'show', '--profile', 'absent-custom', cwd=d / 'plain')
+check(r.returncode == 2, f'undeclared custom profile exit {r.returncode}: {r.stdout} {r.stderr}')
+
+# quick is a built-in and is always valid
+r = run('config', 'show', '--profile', 'quick', cwd=d / 'plain')
+check(r.returncode == 0, f'built-in quick profile exit {r.returncode}: {r.stdout} {r.stderr}')
+quick = json.loads(r.stdout)
+check(quick['profile'] == 'quick', quick)
+
+# ambiguous project: mixed has package.blood and Cargo.toml
+(d / 'mixed' / 'package.blood').touch()
+(d / 'mixed' / 'Cargo.toml').touch()
+r = run('config', 'show', '--project', str(d / 'mixed'))
+check(r.returncode != 0, 'ambiguous project unexpectedly succeeded')
+check('ambiguous' in (r.stdout + r.stderr).lower(), r.stdout + r.stderr)
+
+# conflicting repeated flags exit 2
+r = run('--release', '--profile', 'ci', cwd=d / 'plain')
+check(r.returncode == 2, f'conflicting flags exit {r.returncode}: {r.stdout} {r.stderr}')
+check('conflict' in (r.stdout + r.stderr).lower(), r.stdout + r.stderr)
+
+# missing root exit 2
+r = run('config', 'show', '--project', str(d / 'does-not-exist'))
+check(r.returncode == 2, f'missing root exit {r.returncode}: {r.stdout} {r.stderr}')
+
+# empty explicit frontend: write 'frontend = ""' to the project's vialcheck.toml
+(d / 'empty' / 'vialcheck.toml').write_text('profile = "ci"\nfrontend = ""\n')
+r = run('config', 'show', '--project', str(d / 'empty'))
+check(r.returncode == 2, f'empty frontend exit {r.returncode}: {r.stdout} {r.stderr}')
+check('frontend' in (r.stdout + r.stderr).lower(), r.stdout + r.stderr)
+
+# verify uses no file writes
+(d / 'plain' / 'vialcheck.toml').write_text('profile = "ci"\n')
+before = {p: p.read_bytes() for p in (d / 'plain').rglob('*') if p.is_file()}
+r = run('verify', cwd=d / 'plain')
+check(r.returncode == 0, f'verify exit {r.returncode}: {r.stderr}')
+after = {p: p.read_bytes() for p in (d / 'plain').rglob('*') if p.is_file()}
+check(before == after, 'verify wrote files')
+
+# empty project standard development/default outcome
+(d / 'empty' / 'vialcheck.toml').unlink()
+r = run(cwd=d / 'empty')
+check(r.returncode == 0, f'empty project default exit {r.returncode}: {r.stderr}')
+out = json.loads(r.stdout)
+check(out.get('command') == 'verify', out)
+check(out.get('profile') == 'development', out)
+check(out.get('profile_origin') == 'default', out)
+
+# frontends omitted with package.blood only -> blood with origin discovery and config_origin default
+(d / 'blood-only' / 'package.blood').touch()
+r = run(cwd=d / 'blood-only')
+check(r.returncode == 0, f'blood-only exit {r.returncode}: {r.stderr}')
+out = json.loads(r.stdout)
+check(out.get('frontend') == 'blood', out)
+check(out.get('frontend_origin') == 'discovery', out)
+check(out.get('config_origin') == 'default', out)
+
+# frontends omitted with no TOML -> blood with origin discovery and config_origin default
+(d / 'no-toml' / 'package.blood').touch()
+r = run(cwd=d / 'no-toml')
+check(r.returncode == 0, f'no-toml exit {r.returncode}: {r.stderr}')
+out = json.loads(r.stdout)
+check(out.get('frontend') == 'blood', out)
+check(out.get('frontend_origin') == 'discovery', out)
+check(out.get('config_origin') == 'default', out)
+
+# same project with TOML frontend blood -> origin config
+(d / 'toml-blood' / 'package.blood').touch()
+(d / 'toml-blood' / 'vialcheck.toml').write_text('frontend = "blood"\n')
+r = run(cwd=d / 'toml-blood')
+check(r.returncode == 0, f'toml-blood exit {r.returncode}: {r.stderr}')
+out = json.loads(r.stdout)
+check(out.get('frontend') == 'blood', out)
+check(out.get('frontend_origin') == 'config', out)
+
+# init --preview on existing project with release returns release and preserves file
+(d / 'existing-release' / 'vialcheck.toml').write_text('profile = "release"\n')
+before = (d / 'existing-release' / 'vialcheck.toml').read_bytes()
+r = run('init', '--project', str(d / 'existing-release'), '--preview')
+check(r.returncode == 0, f'init --preview exit {r.returncode}: {r.stderr}')
+check('release' in r.stdout, r.stdout)
+check((d / 'existing-release' / 'vialcheck.toml').read_bytes() == before, 'init --preview modified file')
+
+# init --preview on new project
+(d / 'new').mkdir(exist_ok=True)
+r = run('init', '--project', str(d / 'new'), '--preview')
+check(r.returncode == 0, f'init --preview new exit {r.returncode}: {r.stderr}')
+check(not (d / 'new' / 'vialcheck.toml').exists(), 'init --preview created file')
+
+# init --yes creates file
+r = run('init', '--project', str(d / 'new'), '--yes')
+check(r.returncode == 0, f'init --yes exit {r.returncode}: {r.stderr}')
+check((d / 'new' / 'vialcheck.toml').exists() and (d / 'new' / 'vialcheck.toml').stat().st_size > 0, 'init --yes did not create file')
+
+# init --yes preserves existing content
+(d / 'new' / 'vialcheck.toml').write_text((d / 'new' / 'vialcheck.toml').read_text() + '\n# Local choice\n')
+expected = (d / 'new' / 'vialcheck.toml').read_bytes()
+r = run('init', '--project', str(d / 'new'), '--yes')
+check(r.returncode == 0, f'init --yes existing exit {r.returncode}: {r.stderr}')
+check((d / 'new' / 'vialcheck.toml').read_bytes() == expected, 'init --yes overwrote existing file')
+
+print('PASS CONFIG ACCEPTANCE')
+PY_TEST

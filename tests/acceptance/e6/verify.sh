@@ -33,7 +33,7 @@ NEG2_OUT="$TMP/neg2.out"
 require_jars "$EMPTY" >"$NEG2_OUT" 2>&1
 neg2_rc=$?
 [ "$neg2_rc" -ne 0 ] || fail "require_jars with empty dir unexpectedly succeeded"
-grep -qiE 'runtime-1\.3\.1\.jar|wasm-1\.3\.1\.jar|missing|not found|no such' "$NEG2_OUT" || fail "require_jars lacks targeted diagnostic: $(cat "$NEG2_OUT")"
+grep -qF 'runtime-1.3.1.jar' "$NEG2_OUT" || fail "require_jars lacks targeted diagnostic: $(cat "$NEG2_OUT")"
 
 require_jars "$JARS" || fail "JARS check failed"
 
@@ -79,7 +79,7 @@ NEG_OUT="$TMP/neg.out"
 bash experiments/e6/verify-runtimes.sh "$TMP/neg-out" "$EMPTY" >"$NEG_OUT" 2>&1
 neg_rc=$?
 [ "$neg_rc" -ne 0 ] || fail "negative control unexpectedly succeeded"
-grep -qiE 'runtime-1\.3\.1\.jar|wasm-1\.3\.1\.jar|missing|not found|no such' "$NEG_OUT" || fail "negative control lacks targeted diagnostic: $(cat "$NEG_OUT")"
+grep -qF 'runtime-1.3.1.jar' "$NEG_OUT" || fail "negative control lacks targeted diagnostic: $(cat "$NEG_OUT")"
 
 # Same-host control: copy physical Bash executable and require a matching-file outcome
 BASH_SRC="$(command -v bash)"
@@ -97,6 +97,17 @@ probe_rc=$?
 # probe may exit nonzero due to missing tools; we only require the file classification
 [ -f "$PROBE_OUT/wrong-arch-result.txt" ] || fail "same-host control: wrong-arch-result.txt missing"
 [ "$(cat "$PROBE_OUT/wrong-arch-result.txt")" = "match" ] || fail "same-host control: expected match, got: $(cat "$PROBE_OUT/wrong-arch-result.txt")"
+
+case "$(uname -s)" in
+  Linux) target="arm64-apple-darwin" ;;
+  Darwin) target="x86_64-unknown-linux-gnu" ;;
+  *) fail "unsupported host OS" ;;
+esac
+TMP="$(mktemp -d)"
+printf 'int inert_decl(void);\n' | clang --target="$target" -x c -c -o "$TMP/other-host.o" - || fail "clang target compile failed"
+WRONG_ARCH_BINARY="$TMP/other-host.o" bash experiments/e6/probe.sh "$TMP/foreign-probe"
+grep -Fx "rejected" "$TMP/foreign-probe/wrong-arch-result.txt" || fail "wrong-arch not rejected"
+grep -E "incompatible OS|architecture" "$TMP/foreign-probe/wrong-arch.txt" || fail "missing incompatible OS/arch detail"
 
 # Actual local run is not native Apple proof
 echo "NOTE: actual local run is not native Apple proof"

@@ -56,7 +56,21 @@
         "version": "1.3.1",
         "smoke": 7
       },
-      "wasm_sha256": "91a8377f8696e94567c911530964481e01dbc32ff7e2da0cf2ec31d817deb17c"
+      "wasm_sha256": "91a8377f8696e94567c911530964481e01dbc32ff7e2da0cf2ec31d817deb17c",
+      "java": {
+        "version": "Temurin 17.0.21.1"
+      },
+      "llvm": {
+        "llvm-config": "not_on_path"
+      },
+      "lean": {
+        "version": "4.36.0",
+        "version_check": "pass"
+      },
+      "wrong_architecture": {
+        "format": "Mach-O arm64",
+        "status": "rejected_without_execution"
+      }
     },
     {
       "system": "Darwin",
@@ -110,6 +124,12 @@
       "runner": "xcode-27",
       "steps_executed": 0,
       "run_attempt": 1
+    },
+    {
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52793458385",
+      "runner": "xcode-27",
+      "run_attempt": 1,
+      "steps_executed": 0
     }
   ],
   "macos_runtime_qualification": "pending"

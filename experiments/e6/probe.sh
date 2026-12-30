@@ -4,7 +4,8 @@
 set -uo pipefail
 
 OUT="${1:?usage: probe.sh <output-dir>}"
-mkdir -p "$OUT"
+mkdir -p "$OUT" || exit 1
+OUT="$(cd -- "$OUT" && pwd -P)" || exit 1
 
 EXPECTED_ARCH="${EXPECTED_ARCH:-}"
 WRONG_ARCH_BINARY="${WRONG_ARCH_BINARY:-}"
@@ -51,19 +52,50 @@ classify_file() {
   # $1 = file -b output; echoes "match", "mismatch", or "unrecognized"
   local out="$1"
   local os_ok=0 arch_ok=0
+  local first_field arch_field
+  first_field="$(printf '%s' "$out" | cut -d, -f1 | tr -d '[:space:]')"
+  arch_field="$(printf '%s' "$out" | cut -d, -f2 | tr -d '[:space:]')"
   if [ "$HOST_OS" = "Linux" ]; then
-    echo "$out" | grep -qiE '^ELF' && os_ok=1
+    case "$first_field" in
+      ELF*) os_ok=1 ;;
+    esac
   elif [ "$HOST_OS" = "Darwin" ]; then
-    echo "$out" | grep -qiE '^Mach-O' && os_ok=1
+    case "$first_field" in
+      Mach-O*) os_ok=1 ;;
+    esac
   fi
   if [ "$HOST_ARCH" = "x86_64" ] || [ "$HOST_ARCH" = "amd64" ]; then
-    echo "$out" | grep -qiE 'x86-64|x86_64|AMD64' && arch_ok=1
+    if [ "$HOST_OS" = "Linux" ]; then
+      [ "$arch_field" = "x86-64" ] && arch_ok=1
+    elif [ "$HOST_OS" = "Darwin" ]; then
+      case "$out" in
+        "Mach-O 64-bit executable x86_64"*|"Mach-O 64-bit bundle x86_64"*|"Mach-O 64-bit dynamically linked shared library x86_64"*|"Mach-O 64-bit object x86_64"*|"Mach-O universal binary with 2 architectures:"*)
+          if printf '%s' "$out" | grep -qE '^Mach-O 64-bit .* x86_64'; then arch_ok=1; fi
+          ;;
+      esac
+      case "$out" in
+        "Mach-O universal binary"*)
+          if printf '%s' "$out" | grep -qE 'x86_64'; then arch_ok=1; fi
+          ;;
+      esac
+    fi
   elif [ "$HOST_ARCH" = "arm64" ] || [ "$HOST_ARCH" = "aarch64" ]; then
-    echo "$out" | grep -qiE 'arm64|aarch64' && arch_ok=1
+    if [ "$HOST_OS" = "Linux" ]; then
+      [ "$arch_field" = "ARM aarch64" ] && arch_ok=1
+    elif [ "$HOST_OS" = "Darwin" ]; then
+      case "$out" in
+        "Mach-O 64-bit executable arm64"*|"Mach-O 64-bit bundle arm64"*|"Mach-O 64-bit dynamically linked shared library arm64"*|"Mach-O 64-bit object arm64"*)
+          arch_ok=1 ;;
+        "Mach-O universal binary"*)
+          if printf '%s' "$out" | grep -qE 'arm64'; then arch_ok=1; fi ;;
+      esac
+    fi
   fi
   if [ "$os_ok" -eq 1 ] && [ "$arch_ok" -eq 1 ]; then
     echo "match"
-  elif echo "$out" | grep -qiE 'ELF|Mach-O|PE32|executable|binary'; then
+  elif [ "$os_ok" -eq 1 ] || [ "$arch_ok" -eq 1 ]; then
+    echo "mismatch"
+  elif printf '%s' "$out" | grep -qiE '^(ELF|Mach-O|PE32|PE|ELF64|ELF32)'; then
     echo "mismatch"
   else
     echo "unrecognized"
@@ -121,7 +153,12 @@ fi
 
 # --- lean ---
 if command -v lean >/dev/null 2>&1; then
-  lean --version > "$OUT/lean-version.txt" 2>&1 || echo "lean --version failed" > "$OUT/lean-version.txt"
+  if lean --version > "$OUT/lean-version.txt" 2>&1; then
+    :
+  else
+    status=$?
+    record_failure "$status"
+  fi
 else
   echo "lean not on PATH" > "$OUT/lean-version.txt"
 fi

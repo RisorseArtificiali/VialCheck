@@ -103,7 +103,6 @@ case "$(uname -s)" in
   Darwin) target="x86_64-unknown-linux-gnu" ;;
   *) fail "unsupported host OS" ;;
 esac
-TMP="$(mktemp -d)"
 printf 'int inert_decl(void);\n' | clang --target="$target" -x c -c -o "$TMP/other-host.o" - || fail "clang target compile failed"
 WRONG_ARCH_BINARY="$TMP/other-host.o" bash experiments/e6/probe.sh "$TMP/foreign-probe"
 grep -Fx "rejected" "$TMP/foreign-probe/wrong-arch-result.txt" || fail "wrong-arch not rejected"

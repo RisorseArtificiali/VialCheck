@@ -69,8 +69,8 @@ public final class EndiveTrace {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
         while ((line = reader.readLine()) != null) {
-            if (line.trim().isEmpty()) continue;
-            String[] parts = line.trim().split("\\s+");
+            if (line.strip().isEmpty()) continue;
+            String[] parts = line.strip().split("\\s+");
             if (parts.length != 2) {
                 throw new IllegalArgumentException("malformed command: expected 'step N' or 'restart N': " + line);
             }

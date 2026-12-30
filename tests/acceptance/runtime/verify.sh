@@ -208,4 +208,25 @@ if [ -c /dev/full ]; then
   done
 fi
 
+for bridge in "$runner" "$d/endive/endive-trace"; do
+  if "$bridge" explicit "$d/explicit.wasm" hk_init hk_step_explicit hk_state +10 > "$d/trace-error-row" 2> "$d/trace-error"; then
+    echo 'trace bridge accepted an explicit sign' >&2
+    exit 1
+  fi
+  test ! -s "$d/trace-error-row"
+  if printf 'step +1\n' | "$bridge" explicit "$d/explicit.wasm" hk_init hk_step_explicit hk_state 10 \
+      > "$d/trace-error-row" 2> "$d/trace-error"; then
+    echo 'trace bridge accepted an explicit step sign' >&2
+    exit 1
+  fi
+  test ! -s "$d/trace-error-row"
+  if printf 'step 1\000\n' | "$bridge" explicit "$d/explicit.wasm" hk_init hk_step_explicit hk_state 10 \
+      > "$d/trace-error-row" 2> "$d/trace-error"; then
+    echo 'trace bridge accepted a NUL in a step command' >&2
+    exit 1
+  fi
+  test ! -s "$d/trace-error-row"
+done
+echo 'PASS exact unsigned trace grammar'
+
 echo 'PASS runtime integration'

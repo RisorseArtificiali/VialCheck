@@ -3,6 +3,13 @@ use std::process::ExitCode;
 
 use wasmtime::{Engine, Instance, Module, Store, TypedFunc};
 
+fn parse_decimal_u32(value: &str) -> Option<u32> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse::<u32>().ok()
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 7 {
@@ -16,9 +23,9 @@ fn main() -> ExitCode {
     let state_export = &args[5];
     let initial_u32_str = &args[6];
 
-    let initial_u32: u32 = match initial_u32_str.parse() {
-        Ok(v) => v,
-        Err(_) => {
+    let initial_u32: u32 = match parse_decimal_u32(initial_u32_str) {
+        Some(v) => v,
+        None => {
             eprintln!("error: INITIAL_U32 must be an exact unsigned decimal u32");
             return ExitCode::from(2);
         }
@@ -150,9 +157,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
         let cmd = parts[0];
-        let n: u32 = match parts[1].parse() {
-            Ok(v) => v,
-            Err(_) => {
+        let n: u32 = match parse_decimal_u32(parts[1]) {
+            Some(v) => v,
+            None => {
                 eprintln!("error: malformed command '{}': N must be an exact unsigned decimal u32", trimmed);
                 return ExitCode::from(2);
             }

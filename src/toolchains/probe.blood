@@ -1,0 +1,45 @@
+namespace vialcheck_toolchain_probe;
+
+pub fn check(compiler: str, store: str, scratch: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+    let pkg = "Package { name: \"vial_store_check\", entry: \"vial_store_check.main\", ffi: Ffi {} }";
+    let prog = "namespace vial_store_check;\npub fn main() -> u8 {\n    let n: u64 = 0u32.to_u64();\n    if n == 0u64 { return 0u8; }\n    return 1u8;\n}\n";
+    let check_project = "${scratch}/project";
+    std.sys.Fs.create_dir(check_project) ?? return 9u8;
+    let pkg_path = "${check_project}/package.blood";
+    let main_path = "${check_project}/main.blood";
+    std.sys.Fs.write_atomic(pkg_path, std.bytes.of_str(pkg).view_of()) ?? return 9u8;
+    std.sys.Fs.write_atomic(main_path, std.bytes.of_str(prog).view_of()) ?? return 9u8;
+    let cmd = std.sys.command("/usr/bin/env");
+    std.sys.arg(mut cmd, "-u");
+    std.sys.arg(mut cmd, "BLOOD_CACHE_DIR");
+    std.sys.arg(mut cmd, "-u");
+    std.sys.arg(mut cmd, "XDG_CACHE_HOME");
+    std.sys.arg(mut cmd, "HOME=${scratch}");
+    std.sys.arg(mut cmd, "BLOOD_STD_STORE=${store}");
+    std.sys.arg(mut cmd, compiler);
+    std.sys.arg(mut cmd, "check");
+    std.sys.arg(mut cmd, "vial_store_check");
+    cmd.cwd = check_project;
+    let result = std.sys.Process.run_status(cmd) ?? return 9u8;
+    match result.status {
+        std.sys.Exit.Code { code } => {
+            if code == 0 { return 0u8; }
+            return 9u8;
+        }
+        _ => return 9u8,
+    }
+}
+
+pub fn check_installed(compiler: str, store: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+    let compiler_path = std.sys.Fs.resolve(compiler) ?? return 9u8;
+    let store_path = std.sys.Fs.resolve(store) ?? return 9u8;
+    let command = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut command,"-d");
+    let result = std.sys.Process.run_status(command) ?? return 9u8;
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => return 9u8, };
+    if code != 0u8 { return 9u8; }
+    let scratch = result.stdout.trim();
+    if scratch == "" { return 9u8; }
+    defer { std.sys.Fs.remove_tree(scratch) ?? (); }
+    return check(compiler_path, store_path, scratch);
+}

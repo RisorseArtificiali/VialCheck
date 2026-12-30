@@ -12,6 +12,12 @@ done
 for f in "$SCRIPT_DIR"/src/core/*.blood; do
   cp "$f" "$STAGE/"
 done
+cp "$SCRIPT_DIR/src/toolchains/resolve.blood" "$STAGE/resolve.blood"
+cp "$SCRIPT_DIR/src/toolchains/pin.blood" "$STAGE/pin.blood"
+cp "$SCRIPT_DIR/src/toolchains/stage.blood" "$STAGE/stage.blood"
+cp "$SCRIPT_DIR/src/toolchains/commands.blood" "$STAGE/commands.blood"
+cp "$SCRIPT_DIR/src/toolchains/store.blood" "$STAGE/store.blood"
+cp "$SCRIPT_DIR/src/toolchains/probe.blood" "$STAGE/probe.blood"
 cp "$SCRIPT_DIR/package.blood" "$STAGE/package.blood"
 cp "$SCRIPT_DIR/package.lock" "$STAGE/package.lock"
 cd "$STAGE"

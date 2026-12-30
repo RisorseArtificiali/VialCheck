@@ -1,0 +1,114 @@
+namespace vialcheck_toolchain_stage;
+
+pub fn activate(pin_path: str, candidate: str, source_store: str, host: str, project: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+  let pin = vialcheck_toolchain_pin.read_pin(pin_path) ?? return 2u8;
+  let project_abs = std.sys.Fs.resolve(project) ?? return 8u8;
+  let candidate_abs = std.sys.Fs.resolve(candidate) ?? return 8u8;
+  let source_store_abs = std.sys.Fs.resolve(source_store) ?? return 8u8;
+
+  let status = vialcheck_toolchain_pin.validate_binary(pin, candidate_abs, host);
+  if status != 0u8 { return status; }
+  let store_status = vialcheck_toolchain_pin.validate_store(pin, source_store_abs);
+  if store_status != 0u8 { return store_status; }
+
+  let control = "${project_abs}/.vialcheck";
+  let store = "${control}/toolchains/${pin.digest}/${pin.store_digest}";
+  let exe = "${store}/blood";
+  let std_store = "${store}/std-store";
+
+  let existing = std.sys.Fs.exists(exe) ?? return 8u8;
+  if existing {
+    let reuse_status = vialcheck_toolchain_pin.validate_binary(pin, exe, host);
+    if reuse_status == 0u8 {
+      let reuse_store_status = vialcheck_toolchain_pin.validate_store(pin, std_store);
+      if reuse_store_status == 0u8 {
+        let compatibility = vialcheck_toolchain_probe.check_installed(exe, std_store);
+        if compatibility != 0u8 { return compatibility; }
+        let active_text = std.json.encode(pin);
+        let active_bytes = std.bytes.of_str(active_text);
+        std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
+        return 0u8;
+      }
+    }
+  }
+
+  std.sys.Fs.make_dir_all("${control}/toolchains/${pin.digest}") ?? return 8u8;
+
+  let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
+  std.sys.arg(mut mktemp_cmd, "-d");
+  std.sys.arg(mut mktemp_cmd, "${control}/toolchains/${pin.digest}/.stage.XXXXXX");
+  let mktemp_result = std.sys.Process.run_status(mktemp_cmd) ?? return 8u8;
+  let staged_value = match mktemp_result.status {
+    std.sys.Exit.Code { code } => {
+      if code != 0u8 { return 8u8; }
+      mktemp_result.stdout.trim()
+    },
+    _ => return 8u8
+  };
+  if staged_value == "" { return 8u8; }
+
+  defer {
+    if std.sys.Fs.exists(staged_value) ?? false {
+      std.sys.Fs.remove_tree(staged_value) ?? ();
+    }
+  }
+
+  let install_cmd = std.sys.command("/usr/bin/install");
+  std.sys.arg(mut install_cmd, "-m");
+  std.sys.arg(mut install_cmd, "755");
+  std.sys.arg(mut install_cmd, candidate_abs);
+  std.sys.arg(mut install_cmd, "${staged_value}/blood");
+  let install_result = std.sys.Process.run_status(install_cmd) ?? return 8u8;
+  let install_ok = match install_result.status {
+    std.sys.Exit.Code { code } => code == 0u8,
+    _ => false
+  };
+  if !install_ok { return 8u8; }
+
+  let cp_cmd = std.sys.command("/bin/cp");
+  std.sys.arg(mut cp_cmd, "-R");
+  std.sys.arg(mut cp_cmd, "-P");
+  std.sys.arg(mut cp_cmd, source_store_abs);
+  std.sys.arg(mut cp_cmd, "${staged_value}/std-store");
+  let cp_result = std.sys.Process.run_status(cp_cmd) ?? return 8u8;
+  let cp_ok = match cp_result.status {
+    std.sys.Exit.Code { code } => code == 0u8,
+    _ => false
+  };
+  if !cp_ok { return 8u8; }
+
+  let staged_status = vialcheck_toolchain_pin.validate_binary(pin, "${staged_value}/blood", host);
+  if staged_status != 0u8 { return staged_status; }
+  let staged_store_status = vialcheck_toolchain_pin.validate_store(pin, "${staged_value}/std-store");
+  if staged_store_status != 0u8 { return staged_store_status; }
+
+  let check_dir = "${staged_value}/check-dir";
+  std.sys.Fs.create_dir(check_dir) ?? return 8u8;
+  let check_status = vialcheck_toolchain_probe.check("${staged_value}/blood", "${staged_value}/std-store", check_dir);
+  std.sys.Fs.remove_tree(check_dir) ?? return 8u8;
+  if check_status != 0u8 { return check_status; }
+
+  std.sys.Fs.rename(staged_value, store) ?? {
+    let race_exists = std.sys.Fs.exists(exe) ?? return 8u8;
+    if race_exists {
+      let race_status = vialcheck_toolchain_pin.validate_binary(pin, exe, host);
+      if race_status == 0u8 {
+        let race_store_status = vialcheck_toolchain_pin.validate_store(pin, std_store);
+        if race_store_status == 0u8 {
+          let compatibility = vialcheck_toolchain_probe.check_installed(exe, std_store);
+          if compatibility != 0u8 { return compatibility; }
+          let active_text = std.json.encode(pin);
+          let active_bytes = std.bytes.of_str(active_text);
+          std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
+          return 0u8;
+        }
+      }
+    }
+    return 8u8;
+  };
+
+  let active_text = std.json.encode(pin);
+  let active_bytes = std.bytes.of_str(active_text);
+  std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
+  return 0u8;
+}

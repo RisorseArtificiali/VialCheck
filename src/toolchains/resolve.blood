@@ -1,0 +1,21 @@
+namespace vialcheck_toolchain;
+
+fn validate_identity(expected_digest: str, actual_digest: str, expected_target: str, actual_target: str) -> u8 {
+    let bytes = std.bytes.of_str(expected_digest);
+    let view = bytes.view_of();
+    if view.len() != 64 {
+        return 2u8;
+    }
+    for digit in view {
+        if !((digit >= 48u8 && digit <= 57u8) || (digit >= 97u8 && digit <= 102u8)) {
+            return 2u8;
+        }
+    }
+    if actual_digest != expected_digest {
+        return 3u8;
+    }
+    if expected_target == "" || actual_target != expected_target {
+        return 4u8;
+    }
+    return 0u8;
+}

@@ -1,0 +1,87 @@
+namespace outbox;
+
+struct RequestId {
+    branch: str,
+    seq: u32,
+}
+
+@derive(std.Eq)
+enum DeliveryStatus {
+    Pending,
+    Acked,
+}
+
+struct PendingRequest {
+    id: RequestId,
+    payload: str,
+    cost: u32,
+    status: DeliveryStatus,
+}
+
+struct State {
+    remaining: u32,
+    spent: u32,
+    branch: str,
+    seq: u32,
+    pending: Option<PendingRequest>,
+}
+
+enum Event {
+    NewAttempt { payload: str, cost: u32 },
+    Retransmit,
+    Ack { id: RequestId },
+}
+
+struct Effect {
+    kind: str,
+    id: RequestId,
+    payload: str,
+    cost: u32,
+}
+
+pub fn step(state: State, event: Event) -> (State, Vec<Effect>) {
+    match event {
+        Event.NewAttempt { payload, cost } => {
+            if cost > state.remaining {
+                return (state.clone(), []);
+            }
+            if state.seq == 4294967295 {
+                return (state.clone(), []);
+            }
+            let id = RequestId { branch: state.branch.clone(), seq: state.seq };
+            let np = PendingRequest { id: RequestId { branch: id.branch.clone(), seq: id.seq }, payload: payload.clone(), cost: cost, status: DeliveryStatus.Pending };
+            let new_state = State { remaining: state.remaining - cost, spent: state.spent + cost, branch: state.branch.clone(), seq: state.seq + 1, pending: Option.Some(np) };
+            let fx = Effect { kind: "deliver", id: id, payload: payload.clone(), cost: cost };
+            return (new_state, [fx]);
+        }
+        Event.Retransmit => {
+            match state.pending {
+                Option.Some(np) => {
+                    if np.status == DeliveryStatus.Acked {
+                        return (state.clone(), []);
+                    }
+                    let fx = Effect { kind: "deliver", id: RequestId { branch: np.id.branch.clone(), seq: np.id.seq }, payload: np.payload.clone(), cost: 0 };
+                    return (state.clone(), [fx]);
+                }
+                Option.None => {
+                    return (state.clone(), []);
+                }
+            }
+        }
+        Event.Ack { id } => {
+            match state.pending {
+                Option.Some(np) => {
+                    if np.id.branch != id.branch || np.id.seq != id.seq {
+                        return (state.clone(), []);
+                    }
+                    let np2 = PendingRequest { id: RequestId { branch: np.id.branch.clone(), seq: np.id.seq }, payload: np.payload.clone(), cost: np.cost, status: DeliveryStatus.Acked };
+                    let new_state = State { remaining: state.remaining, spent: state.spent, branch: state.branch.clone(), seq: state.seq, pending: Option.Some(np2) };
+                    return (new_state, []);
+                }
+                Option.None => {
+                    return (state.clone(), []);
+                }
+            }
+        }
+    }
+}

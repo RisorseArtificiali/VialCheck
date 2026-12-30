@@ -59,12 +59,20 @@ bash "$BIR_COPY_VERIFIER" "$LEAN_BIR" "$REFERENCE_LEAN" > "$TMPDIR_ROOT/bir-reje
 bir_status=$?
 set -e
 
-if [ "$bir_status" -eq 0 ]; then
-  echo "BIR copied verifier unexpectedly passed" >&2
+if [ "$bir_status" -ne 1 ]; then
+  echo "BIR copied verifier did not fail with status 1 (got $bir_status)" >&2
+  exit 1
+fi
+if grep -Eiq "launch|timeout|timed out|time limit|deadline" "$TMPDIR_ROOT/bir-rejected.log" && grep -q "HistorySafety.lean" "$TMPDIR_ROOT/bir-rejected.log"; then
+  echo "BIR copied verifier failure is a launch/timeout error, not a ProofContract type mismatch" >&2
   exit 1
 fi
 if ! grep -q "ProofContract" "$TMPDIR_ROOT/bir-rejected.log"; then
   echo "missing ProofContract failure log for BIR copied verifier" >&2
+  exit 1
+fi
+if ! grep -qE "type mismatch|mismatch|type error|expected .* but|has type .* but|type mismatch|mismatch|type error|expected|has type" "$TMPDIR_ROOT/bir-rejected.log"; then
+  echo "missing Lean type mismatch diagnostic for BIR copied verifier" >&2
   exit 1
 fi
 
@@ -84,12 +92,20 @@ PATH="$(dirname "$LEAN_WASM"):$PATH" bash "$WASM_COPY_VERIFIER" "$REFERENCE_WASM
 wasm_status=$?
 set -e
 
-if [ "$wasm_status" -eq 0 ]; then
-  echo "WASM copied verifier unexpectedly passed" >&2
+if [ "$wasm_status" -ne 1 ]; then
+  echo "WASM copied verifier did not fail with status 1 (got $wasm_status)" >&2
+  exit 1
+fi
+if grep -Eiq "launch|timeout|timed out|time limit|deadline" "$TMPDIR_ROOT/wasm-rejected.log" && grep -q "DecodedProtocolSafety.lean" "$TMPDIR_ROOT/wasm-rejected.log"; then
+  echo "WASM copied verifier failure is a launch/timeout error, not a ProofContract type mismatch" >&2
   exit 1
 fi
 if ! grep -q "ProofContract" "$TMPDIR_ROOT/wasm-rejected.log"; then
   echo "missing ProofContract failure log for WASM copied verifier" >&2
+  exit 1
+fi
+if ! grep -qE "type mismatch|mismatch|type error|expected .* but|has type .* but|type mismatch|mismatch|type error|expected|has type" "$TMPDIR_ROOT/wasm-rejected.log"; then
+  echo "missing Lean type mismatch diagnostic for WASM copied verifier" >&2
   exit 1
 fi
 

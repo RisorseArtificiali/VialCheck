@@ -1,0 +1,301 @@
+namespace outbox;
+
+@derive(std.Eq)
+enum ProtocolPhase {
+    Ready,
+    Delivering,
+    Waiting,
+    Completed,
+    Failed,
+}
+
+@derive(std.Eq)
+enum RecordKind {
+    AcceptedCharge,
+    AcceptedReply,
+    CancelRequested,
+    CancelUnsupported,
+    CancelSucceeded,
+    CancelFailed,
+}
+
+struct Record {
+    kind: RecordKind,
+    id: RequestId,
+    cost: u32,
+    value: u32,
+    payload: str,
+}
+
+enum ProtocolObservation {
+    Delivery { effect: Effect },
+    Cancel { id: RequestId },
+    Resumed { id: RequestId, value: u32 },
+}
+
+enum ProtocolEvent {
+    Start { payload: str, cost: u32, can_cancel: bool },
+    Retry,
+    Ack { id: RequestId },
+    Suspend,
+    Reply { id: RequestId, value: u32, complete: bool },
+    Reject { id: RequestId },
+    Checkpoint,
+    Rollback,
+    Cancellation { id: RequestId, succeeded: bool },
+    Restart,
+}
+
+struct Protocol {
+    ledger: State,
+    next_branch: u32,
+    phase: ProtocolPhase,
+    can_cancel: bool,
+    app: Vec<u32>,
+    active_reply_indices: Vec<u64>,
+    checkpoint_indices: Vec<u64>,
+    history: Vec<Record>,
+}
+
+pub fn protocol_initial(budget: u32) -> Protocol {
+    let ledger = State { remaining: budget, spent: 0, branch: "branch-0", seq: 0, pending: Option.None };
+    return Protocol { ledger: ledger, next_branch: 1, phase: ProtocolPhase.Ready, can_cancel: false, app: Vec.new(), active_reply_indices: Vec.new(), checkpoint_indices: Vec.new(), history: Vec.new() };
+}
+
+pub fn protocol_step(state: Protocol, event: ProtocolEvent) -> (Protocol, Vec<ProtocolObservation>) {
+    match event {
+        ProtocolEvent.Start { payload, cost, can_cancel } => {
+            if state.phase != ProtocolPhase.Ready {
+                return (state.clone(), Vec.new());
+            }
+            let (new_ledger, effects) = step(state.ledger.clone(), Event.NewAttempt { payload: payload.clone(), cost: cost });
+            if effects.len() == 0 {
+                let next = state.clone();
+                next.phase = ProtocolPhase.Failed;
+                return (next, Vec.new());
+            }
+            let next = state.clone();
+            next.ledger = new_ledger;
+            next.phase = ProtocolPhase.Delivering;
+            next.can_cancel = can_cancel;
+            let obs: Vec<ProtocolObservation> = Vec.new();
+            let i = 0;
+            while i < effects.len() {
+                obs.push(ProtocolObservation.Delivery { effect: effects[i].clone() });
+                i = i + 1;
+            }
+            let history = next.history.clone();
+            let pending_id = RequestId { branch: "", seq: 0 };
+            match next.ledger.pending {
+                Option.Some(np) => {
+                    pending_id = RequestId { branch: np.id.branch.clone(), seq: np.id.seq };
+                }
+                Option.None => {}
+            }
+            history.push(Record { kind: RecordKind.AcceptedCharge, id: pending_id, cost: cost, value: 0, payload: payload.clone() });
+            next.history = history;
+            return (next, obs);
+        }
+        ProtocolEvent.Retry => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            let (new_ledger, effects) = step(state.ledger.clone(), Event.Retransmit);
+            let next = state.clone();
+            next.ledger = new_ledger;
+            let obs: Vec<ProtocolObservation> = Vec.new();
+            let i = 0;
+            while i < effects.len() {
+                obs.push(ProtocolObservation.Delivery { effect: effects[i].clone() });
+                i = i + 1;
+            }
+            return (next, obs);
+        }
+        ProtocolEvent.Ack { id } => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            let (new_ledger, _effects) = step(state.ledger.clone(), Event.Ack { id: id.clone() });
+            let next = state.clone();
+            next.ledger = new_ledger;
+            return (next, Vec.new());
+        }
+        ProtocolEvent.Suspend => {
+            if state.phase != ProtocolPhase.Delivering {
+                return (state.clone(), Vec.new());
+            }
+            let next = state.clone();
+            next.phase = ProtocolPhase.Waiting;
+            return (next, Vec.new());
+        }
+        ProtocolEvent.Reply { id, value, complete } => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            if state.phase != ProtocolPhase.Waiting {
+                return (state.clone(), Vec.new());
+            }
+            let pending_id: Option<RequestId> = Option.None;
+            match state.ledger.pending {
+                Option.Some(np) => {
+                    if np.id.branch == id.branch && np.id.seq == id.seq {
+                        pending_id = Option.Some(RequestId { branch: np.id.branch.clone(), seq: np.id.seq });
+                    }
+                }
+                Option.None => {}
+            }
+            match pending_id {
+                Option.Some(pid) => {
+                    let next = state.clone();
+                    let ledger = next.ledger.clone();
+                    ledger.pending = Option.None;
+                    next.ledger = ledger;
+                    let history = next.history.clone();
+                    history.push(Record { kind: RecordKind.AcceptedReply, id: pid.clone(), cost: 0, value: value, payload: "" });
+                    next.history = history;
+                    let app = next.app.clone();
+                    app.push(value);
+                    next.app = app;
+                    let indices = next.active_reply_indices.clone();
+                    indices.push(next.history.len() - 1);
+                    next.active_reply_indices = indices;
+                    if complete {
+                        next.phase = ProtocolPhase.Completed;
+                    } else {
+                        next.phase = ProtocolPhase.Ready;
+                    }
+                    let obs = [ProtocolObservation.Resumed { id: pid.clone(), value: value }];
+                    return (next, obs.to_vec());
+                }
+                Option.None => {
+                    return (state.clone(), Vec.new());
+                }
+            }
+        }
+        ProtocolEvent.Reject { id } => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            if state.phase != ProtocolPhase.Waiting {
+                return (state.clone(), Vec.new());
+            }
+            let match_id = false;
+            match state.ledger.pending {
+                Option.Some(np) => {
+                    if np.id.branch == id.branch && np.id.seq == id.seq {
+                        match_id = true;
+                    }
+                }
+                Option.None => {}
+            }
+            if !match_id {
+                return (state.clone(), Vec.new());
+            }
+            let next = state.clone();
+            let ledger = next.ledger.clone();
+            ledger.pending = Option.None;
+            next.ledger = ledger;
+            next.phase = ProtocolPhase.Failed;
+            return (next, Vec.new());
+        }
+        ProtocolEvent.Checkpoint => {
+            if state.phase != ProtocolPhase.Ready {
+                return (state.clone(), Vec.new());
+            }
+            let next = state.clone();
+            next.checkpoint_indices = next.active_reply_indices.clone();
+            return (next, Vec.new());
+        }
+        ProtocolEvent.Rollback => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            let next = state.clone();
+            let obs: Vec<ProtocolObservation> = Vec.new();
+            let history = next.history.clone();
+            let checkpoint_indices = next.checkpoint_indices.clone();
+            let abandoned_id: Option<RequestId> = Option.None;
+            match next.ledger.pending {
+                Option.Some(np) => {
+                    abandoned_id = Option.Some(RequestId { branch: np.id.branch.clone(), seq: np.id.seq });
+                }
+                Option.None => {}
+            }
+            let abandoned_can_cancel = next.can_cancel;
+            if next.next_branch == 4294967295 {
+                return (state.clone(), Vec.new());
+            }
+            let new_branch_num = next.next_branch;
+            next.next_branch = next.next_branch + 1;
+            let new_branch = "B$new_branch_num";
+            let ledger = next.ledger.clone();
+            ledger.branch = new_branch.clone();
+            ledger.pending = Option.None;
+            next.ledger = ledger;
+            let rebuilt: Vec<u32> = Vec.new();
+            let ci = 0;
+            while ci < checkpoint_indices.len() {
+                let idx = checkpoint_indices[ci];
+                if idx < history.len() {
+                    let rec = history[idx];
+                    if rec.kind == RecordKind.AcceptedReply {
+                        rebuilt.push(rec.value);
+                    }
+                }
+                ci = ci + 1;
+            }
+            next.app = rebuilt;
+            next.active_reply_indices = checkpoint_indices.clone();
+            next.phase = ProtocolPhase.Ready;
+            next.can_cancel = false;
+            match abandoned_id {
+                Option.Some(aid) => {
+                    if abandoned_can_cancel {
+                        history.push(Record { kind: RecordKind.CancelRequested, id: aid.clone(), cost: 0, value: 0, payload: "" });
+                        obs.push(ProtocolObservation.Cancel { id: aid.clone() });
+                    } else {
+                        history.push(Record { kind: RecordKind.CancelUnsupported, id: aid.clone(), cost: 0, value: 0, payload: "" });
+                    }
+                }
+                Option.None => {}
+            }
+            next.history = history;
+            return (next, obs);
+        }
+        ProtocolEvent.Cancellation { id, succeeded } => {
+            if state.phase == ProtocolPhase.Completed || state.phase == ProtocolPhase.Failed {
+                return (state.clone(), Vec.new());
+            }
+            let found = false;
+            let already_resolved = false;
+            let i = 0;
+            while i < state.history.len() {
+                let rec = state.history[i];
+                if rec.id.branch == id.branch && rec.id.seq == id.seq {
+                    if rec.kind == RecordKind.CancelRequested {
+                        found = true;
+                    }
+                    if rec.kind == RecordKind.CancelSucceeded || rec.kind == RecordKind.CancelFailed {
+                        already_resolved = true;
+                    }
+                }
+                i = i + 1;
+            }
+            if !found || already_resolved {
+                return (state.clone(), Vec.new());
+            }
+            let next = state.clone();
+            let history = next.history.clone();
+            if succeeded {
+                history.push(Record { kind: RecordKind.CancelSucceeded, id: id.clone(), cost: 0, value: 0, payload: "" });
+            } else {
+                history.push(Record { kind: RecordKind.CancelFailed, id: id.clone(), cost: 0, value: 0, payload: "" });
+            }
+            next.history = history;
+            return (next, Vec.new());
+        }
+        ProtocolEvent.Restart => {
+            return (state.clone(), Vec.new());
+        }
+    }
+}

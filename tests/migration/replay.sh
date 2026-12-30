@@ -66,8 +66,9 @@ if [[ "$neg_code" -ne 2 ]]; then
   exit 1
 fi
 
-if ! grep -qiE "evaluator|local-only" "$neg_log.run"; then
-  echo "FAIL: diagnostic missing missing evaluator name" >&2
+# Require the complete negative diagnostic line: missing required dependencies: evaluator (<64 lowercase hex digest>)
+if ! grep -qiE "^missing required dependencies: evaluator \([0-9a-f]{64}\)$" "$neg_log.run"; then
+  echo "FAIL: diagnostic missing required dependencies line" >&2
   cat "$neg_log.run" >&2
   exit 1
 fi

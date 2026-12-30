@@ -1,31 +1,44 @@
 # Phase 1 → Phase 2 Migration Map
 
-This map describes the migration from Phase 1 to Phase 2. It lists the artifacts, checks, and evidence that move across the boundary, and it separates what was verified locally from what was provided externally by the test operator.
+This map records the contributor handoff for issue #11. It separates public product entry points from evidence kept by the operator. It does not claim parity beyond the executed evidence.
 
-## Artifacts and links
+## Public entry points
 
-- CLI and frontend: [../reference/frontend.md](../reference/frontend.md) and [../reference/config.md](../reference/config.md)
-- Cross-profile corpus: [../../tests/fixtures/migration/case-index.json](../../tests/fixtures/migration/case-index.json) and [../../tests/migration/numeric.sh](../../tests/migration/numeric.sh)
-- Public runtime examples and typed effect replay: [../../tests/acceptance/runtime/verify.sh](../../tests/acceptance/runtime/verify.sh) and [../reference/runtime.md](../reference/runtime.md)
-- Approved Lean reference and two formal rollback gates: [../../tests/migration/proofs.sh](../../tests/migration/proofs.sh) and [../reference/parity.md](../reference/parity.md)
-- Lightweight and portable replay: [../../tests/migration/replay.sh](../../tests/migration/replay.sh)
-- External qualification: https://github.com/maeste/HemoKaizen/blob/80897568600310f40634fe9ca7a974771ee54647/docs/qualification/phase-1-exit-report.md
+| Migration item | Public entry point or separate authority |
+| --- | --- |
+| CLI and frontend | [Frontend reference](../reference/frontend.md) and [configuration reference](../reference/config.md) |
+| Numeric profile 1 and numeric profile 2 | [Migration case index](../../tests/fixtures/migration/case-index.json) and [numeric migration checks](../../tests/migration/numeric.sh) |
+| Approved protocol example and approved sequence example | [Protocol example](../../tests/migration/protocol.sh) and [sequence example](../../tests/migration/sequence.sh) |
+| Typed effect replay | [Runtime acceptance checks](../../tests/acceptance/runtime/verify.sh) and [runtime reference](../reference/runtime.md) |
+| Original and changed rollback Lean proof controls | [Rollback proof checks](../../tests/migration/proofs.sh) and [parity guide](../reference/parity.md) |
+| Phase 1 lightweight replay and portable replay | [Replay checks](../../tests/migration/replay.sh) |
+| Historical cache evidence | Operator-held Phase 1 exit-report authority. The product cache is deferred to a later milestone. |
+| External project qualification | Operator-held qualification authority. It is evidence for that external project, not a VialCheck product dependency. |
 
-## Evidence status
+Use the [parity guide](../reference/parity.md) for native reproducible commands. This map does not add commands or release artifacts.
 
-- The corrected external case remains evidence from Phase 1. The product uses public fixtures, not the external case as a product input.
-- Historical cache receipts remain in the exit report. The product cache is a later milestone and is not part of this migration.
-- The owner accepted D2 as partial because checked generator BIR was unavailable. The dependent bound therefore stayed provisional.
-- Both widened generator negative cases are recorded: (11, 3) and (10, 11).
-- No statement of whole Apple Silicon parity is made here.
+## Executed evidence
 
-## Verified locally vs external inputs
+The implemented Linux integrated suite passed 294 exact observations. The executed evidence covers:
 
-- Verified locally: the public fixtures, the migration scripts, and the reference documents listed above were checked in the local workspace.
-- Provided externally by the test operator: the pinned research exit report and the external qualification evidence referenced above. These are inputs to the migration, not locally verified product behavior.
+- Both approved public examples.
+- Runtime capture and replay.
+- Both original and changed rollback proof controls.
+- Both lightweight and portable replay forms.
+- The withheld evaluator control, with no result claimed beyond that control's recorded status.
 
-## Notes
+Native Apple Silicon CI builds and tests the root product. This is not a statement of full parity with operator-supplied external artifacts. Full parity is a separate gate.
 
-- The external qualification link is pinned to a specific commit and is used as evidence, not as a product dependency.
-- The product cache is explicitly deferred to a later milestone.
-- The provisional dependent bound reflects the unavailable checked generator BIR and should not be treated as final.
+## Accepted partial evidence
+
+- D2 remains partial and provisional, as accepted by the owner.
+- Checked generator BIR was unavailable. The dependent bound therefore remains provisional.
+- Both widened generator negative cases are recorded: **(11, 3)** and **(10, 11)**.
+- The corrected external case remains Phase 1 evidence. It is not a product input.
+- Historical cache receipts remain in the separately kept exit report. They are not part of the product cache in this migration.
+
+## Checkout, prerequisites, and ownership
+
+Start from a clean checkout. Local evidence uses separately supplied reviewed source and dependency bundles. These bundles are external prerequisites. VialCheck does not distribute them in this change.
+
+The operator supplies and owns the external proof and replay artifacts and their qualification evidence. Those inputs are not locally verified product behavior. Public fixtures, migration scripts, and reference documents remain the product entry points listed above.

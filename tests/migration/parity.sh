@@ -8,6 +8,8 @@ cd "${REPO_ROOT}"
 
 SUITES=(
   "tests/migration/numeric.sh"
+  "tests/migration/protocol.sh"
+  "tests/migration/sequence.sh"
   "tests/acceptance/runtime/verify.sh"
   "tests/migration/proofs.sh"
   "tests/migration/replay.sh"
@@ -15,7 +17,9 @@ SUITES=(
 
 for suite in "${SUITES[@]}"; do
   echo "==> Running ${suite}"
-  if ! bash "${suite}"; then
+  if bash "${suite}"; then
+    :
+  else
     status=$?
     echo "FAIL MIGRATION PARITY: ${suite} exited with status ${status}" >&2
     exit "${status}"

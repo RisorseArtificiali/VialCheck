@@ -1,6 +1,32 @@
 # Parity verification
 
-Run the acceptance parity checks from a clean checkout. The product repository contains the corpus and runner, not only wrapper scripts; all external inputs are reviewed, pinned, and supplied by the operator. The stated path variables are obtained from the independently reviewed Phase 1 reference package and executables, not a hardcoded sibling checkout.
+## Status and scope
+
+Issue #11 is a documentation handoff. The implemented Linux integrated suite passed 294 exact observations. It also passed both approved public examples, runtime capture and replay, the original and changed rollback proof controls, both lightweight and portable replay forms, and the withheld-evaluator control.
+
+Native Apple Silicon CI builds and tests the root product. This is not full parity with operator-supplied external artifacts. Full parity remains a separate qualification gate.
+
+D2 remains partial and provisional as accepted. Local evidence uses separately supplied, reviewed source and dependency bundles. These bundles are external prerequisites. VialCheck does not distribute them in this change.
+
+## Guides and prerequisites
+
+Use these public guides as authoritative for their respective build prerequisites:
+
+- [Capture guide](capture.md) for building paired Blood from pinned public source.
+- [Contributor CI guide](ci.md) for the root build and platform gates.
+- [Backend guide](backend.md) for backend build prerequisites.
+
+Start from a clean checkout of the product repository on the target host. The repository contains the corpus and runner, not only wrapper scripts. All external inputs are reviewed, pinned, and supplied by the operator. The path variables below come from the independently reviewed Phase 1 reference package and executables. They are not hardcoded sibling-checkout paths.
+
+### Native Linux x86_64
+
+Follow the contributor CI guide for the root build and platform gates. Follow the capture guide to build paired Blood from pinned public source. Use host-compatible external proof and replay artifacts.
+
+### Native macOS arm64
+
+Follow the contributor CI guide for the root build and platform gates. Follow the capture guide to build paired Blood from pinned public source. Do not copy a Linux binary to macOS. A Linux package's evaluator or runtimes cannot be reused as native Apple binaries. External replay tools, the reviewed replay package, and its separate dependency tree must be compatible with the host.
+
+Native Apple Silicon CI root builds and tests do not qualify the external full-parity suite. Full parity on macOS arm64 remains pending until the operator supplies compatible artifacts and runs the complete procedure.
 
 ## Required external paths
 
@@ -32,9 +58,26 @@ Run the acceptance parity checks from a clean checkout. The product repository c
 
 ## External artifacts needed by the external prover
 
-The external prover requires: stock Blood, paired compiler/store, Clang, Python 3, Wasmtime, JDK, Cargo, jq, wasm-tools, and GNU coreutils.
+The external prover requires stock Blood, paired compiler/store, Clang, Python 3, Wasmtime, JDK, Cargo, jq, wasm-tools, and GNU coreutils.
+
+Operators supply verifier scripts alongside the matching proof modules. The verifiers require Bash, GNU `timeout`, and SHA tools. Use Lean 4.35.0 for BIR and Lean 4.36.0 for Talos. These are distinct Lean versions; do not substitute one for the other.
+
+The reference pins are:
+
+- Lean SHA: `97d13ed3f11e3e0c9fedbab81664275eb74dc11d678b4719776d4b0c597e6a52`.
+- Reference WASM SHA: `3f92c880244f9dfc5b2e3c0edbc11466ef68bafd183b0a8f39d0c8ed37ef748a`.
+- Talos revision: `33d92eb2ce0c90786dfc58ee9e590e3c74079024`.
+
+Pin replay package contents through the existing replay package manifest. Keep the replay dependency tree separate from the product checkout.
+
+## Public examples and comparator controls
+
+- [Protocol launcher](../../tests/migration/protocol.sh): fixtures are under `../../tests/fixtures/migration/protocol`. For each `minimal` and `production` profile, it compares actual BIR, Wasmtime, and Endive observations for 15 selectors with the approved Lean projections. Its control changes one BIR value in a disposable copy.
+- [Sequence launcher](../../tests/migration/sequence.sh): fixtures are under `../../tests/fixtures/migration/sequence`. Both Wasmtime and Endive run the standard symbols, mapped symbols, and project adapter. Each path must match five states `[1,0,0,1,1]` and typed increment effects with arguments `[2,1,2]` at steps `[0,1,3]`. Its control changes an expected state and requires the same comparator to reject.
 
 ## How to run
+
+Set every required path variable. Replace the placeholders with absolute paths on the target host.
 
 ```bash
 export CAPTURE_COMPILER=/path/to/compiler
@@ -59,32 +102,38 @@ bash tests/acceptance/parity/verify.sh
 
 Verify the compiler digest with `shasum -a 256` before running. The wrapper checks the compiler digest, builds captures for `minimal` and `production`, validates them, builds Endive, and runs the migration numeric check. It expects 294 observations.
 
+The expected local success marker is `PASS MIGRATION PARITY`.
+
 ## Proofs
 
-Proofs use reviewed external inputs and the approved external verifiers. The proof step checks baseline verifier success, then mutates copied verifier sources (same named property to `True`) and expects rejection with a `ProofContract` failure log. It does not prove compiler correctness.
+Proofs use reviewed external inputs and the approved external verifiers. The proof step checks baseline verifier success. It then mutates copied verifier sources, changing the same named property to `True`, and expects rejection with a `ProofContract` failure log.
+
+The original rollback proof control must pass. The changed rollback proof control must fail closed. This procedure does not prove compiler correctness.
 
 ## Replay
 
-Replay uses reviewed external inputs and the portable/replay tools. It compares light and portable replay reports, then exports a limited bundle with `evaluator=local-only` withheld and expects exit code 2 with a diagnostic naming the missing evaluator and no published replay output.
+Replay uses reviewed external inputs and the portable/replay tools. It compares light and portable replay reports. It then exports a limited bundle with `evaluator=local-only` withheld.
+
+The withheld-evaluator control must exit with code 2. It must emit a diagnostic naming the missing evaluator. It must not publish replay output. A missing evaluator therefore fails closed; it is not a successful replay.
 
 ## Outcomes and controls
 
-- Numeric outcome: migration numeric check expects 294 observations.
+- Numeric outcome: the migration numeric check expects 294 observations.
+- Public examples: both approved examples pass with their exact row and trace expectations.
 - Runtime outcome: captures for `minimal` and `production` build and validate; Endive builds.
-- Proof outcome: baseline verifier success, then changed-property mutation (same named property to `True`) must be rejected with a `ProofContract` failure log.
-- Replay outcome: light vs portable replay reports compare; limited bundle export with `evaluator=local-only` withheld must exit 2 with a diagnostic naming the missing evaluator and no published replay output.
+- Proof outcome: baseline verifier success, then changed-property mutation must be rejected with a `ProofContract` failure log.
+- Replay outcome: light and portable replay reports compare.
+- Limited bundle outcome: export with `evaluator=local-only` withheld exits 2, names the missing evaluator, and publishes no replay output.
 - Changed-property control: verifier source mutation must fail closed.
 - Missing-evaluator control: bundle export without the required evaluator must fail closed.
 
-## Platform notes
+## Platform qualification limits
 
-- Native Linux parity is exercised.
-- macOS root/frontend hosted checks passed, but full parity qualification is still pending.
+- Native Linux parity is exercised on Linux x86_64.
+- Native Apple Silicon CI builds and tests the root product on macOS arm64.
+- macOS root/frontend hosted checks do not establish full external parity.
+- Full parity with operator-supplied external artifacts is a different gate.
 - Future integrated qualification is not claimed here.
-
-## Reference pin and Phase 1 baseline
-
-Approved reference SHA: `80897568600310f40634fe9ca7a974771ee54647`. Obtain each external artifact from the Phase 1 baseline, not from a hardcoded sibling checkout. See [Phase 1 exit report](https://github.com/maeste/HemoKaizen/blob/80897568600310f40634fe9ca7a974771ee54647/docs/qualification/phase-1-exit-report.md).
 
 ## Relative links
 

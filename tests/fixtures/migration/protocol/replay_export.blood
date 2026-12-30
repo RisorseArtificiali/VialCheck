@@ -1,0 +1,150 @@
+namespace outbox;
+
+@export("consume")
+pub fn consume(budget: u32, selector: u32) -> u64 {
+    let initial = protocol_initial(budget);
+    let (checkpoint_state, checkpoint_obs) = protocol_step(initial, ProtocolEvent.Checkpoint);
+    if selector == 0 {
+        return snapshot(checkpoint_state, checkpoint_obs);
+    }
+    let (start_state, start_obs) = protocol_step(checkpoint_state, ProtocolEvent.Start { payload: "old", cost: 2, can_cancel: true });
+    if selector == 1 {
+        return snapshot(start_state, start_obs);
+    }
+    let (retry_state, retry_obs) = protocol_step(start_state, ProtocolEvent.Retry);
+    let (suspend_state, suspend_obs) = protocol_step(retry_state, ProtocolEvent.Suspend);
+    if selector == 2 {
+        return snapshot(suspend_state, retry_obs);
+    }
+    let (rollback_state, rollback_obs) = protocol_step(suspend_state, ProtocolEvent.Rollback);
+    if selector == 3 {
+        return snapshot(rollback_state, rollback_obs);
+    }
+    if selector == 10 {
+        return snapshot(rollback_state, Vec.new());
+    }
+    if selector == 11 {
+        let (fail_state, fail_obs) = protocol_step(rollback_state, ProtocolEvent.Start { payload: "new", cost: 9, can_cancel: false });
+        return snapshot(fail_state, fail_obs);
+    }
+    if selector == 12 {
+        let defective = rollback_state.clone();
+        defective.ledger.remaining = budget;
+        return snapshot(defective, Vec.new());
+    }
+    if selector == 13 {
+        let defective = rollback_state.clone();
+        defective.ledger.remaining = budget;
+        let (defect_state, defect_obs) = protocol_step(defective, ProtocolEvent.Start { payload: "new", cost: 9, can_cancel: false });
+        return snapshot(defect_state, defect_obs);
+    }
+    let (start2_state, start2_obs) = protocol_step(rollback_state, ProtocolEvent.Start { payload: "new", cost: 2, can_cancel: false });
+    let (suspend2_state, suspend2_obs) = protocol_step(start2_state, ProtocolEvent.Suspend);
+    if selector == 4 {
+        return snapshot(suspend2_state, start2_obs);
+    }
+    if selector == 14 {
+        return snapshot(suspend2_state, suspend2_obs);
+    }
+    if selector == 15 {
+        let new_id = RequestId { branch: start2_state.ledger.branch.clone(), seq: start2_state.ledger.seq - 1u32 };
+        let (reject_state, reject_obs) = protocol_step(suspend2_state, ProtocolEvent.Reject { id: new_id.clone() });
+        return snapshot(reject_state, reject_obs);
+    }
+    let old_id = RequestId { branch: start_state.ledger.branch.clone(), seq: start_state.ledger.seq - 1u32 };
+    let (stale_state, stale_obs) = protocol_step(suspend2_state, ProtocolEvent.Reply { id: old_id, value: 99, complete: true });
+    if selector == 5 {
+        return snapshot(stale_state, stale_obs);
+    }
+    let (restart_state, restart_obs) = protocol_step(stale_state, ProtocolEvent.Restart);
+    if selector == 6 {
+        return snapshot(restart_state, restart_obs);
+    }
+    let new_id = RequestId { branch: start2_state.ledger.branch.clone(), seq: start2_state.ledger.seq - 1u32 };
+    let (done_state, done_obs) = protocol_step(restart_state, ProtocolEvent.Reply { id: new_id.clone(), value: 7, complete: true });
+    if selector == 7 {
+        return snapshot(done_state, done_obs);
+    }
+    let (duplicate_state, duplicate_obs) = protocol_step(done_state, ProtocolEvent.Reply { id: new_id.clone(), value: 7, complete: true });
+    if selector == 8 {
+        return snapshot(duplicate_state, duplicate_obs);
+    }
+    return 0u64;
+}
+
+fn snapshot(state: Protocol, obs: Vec<ProtocolObservation>) -> u64 {
+    let remaining = state.ledger.remaining.to_u64();
+    let spent = state.ledger.spent.to_u64();
+    let ledger_branch = 15u64;
+    if state.ledger.branch == "branch-0" {
+        ledger_branch = 1u64;
+    } else if state.ledger.branch == "B1" {
+        ledger_branch = 2u64;
+    }
+    let active_branch = 0u64;
+    let active_seq = 0u64;
+    let phase = 0u64;
+    let effect_kind = 0u64;
+    let effect_cost = 0u64;
+    let effect_count = obs.len();
+    let effect_branch = 0u64;
+    let effect_seq = 0u64;
+    match state.ledger.pending {
+        Option.Some(np) => {
+            if np.id.branch == state.ledger.branch {
+                active_branch = ledger_branch;
+                active_seq = (np.id.seq + 1u32).to_u64();
+            }
+        }
+        Option.None => {}
+    }
+    match state.phase {
+        ProtocolPhase.Ready => phase = 1u64,
+        ProtocolPhase.Delivering => phase = 2u64,
+        ProtocolPhase.Waiting => phase = 3u64,
+        ProtocolPhase.Completed => phase = 4u64,
+        ProtocolPhase.Failed => phase = 5u64,
+    }
+    if obs.len() > 0 {
+        match obs[0] {
+            ProtocolObservation.Delivery { effect } => {
+                effect_kind = 1u64;
+                effect_cost = effect.cost.to_u64();
+                effect_branch = 15u64;
+                if effect.id.branch == "branch-0" {
+                    effect_branch = 1u64;
+                } else if effect.id.branch == "B1" {
+                    effect_branch = 2u64;
+                }
+                effect_seq = (effect.id.seq + 1u32).to_u64();
+            }
+            ProtocolObservation.Cancel { id } => {
+                effect_kind = 2u64;
+                effect_cost = 0u64;
+                effect_branch = 15u64;
+                if id.branch == "branch-0" {
+                    effect_branch = 1u64;
+                } else if id.branch == "B1" {
+                    effect_branch = 2u64;
+                }
+                effect_seq = (id.seq + 1u32).to_u64();
+            }
+            ProtocolObservation.Resumed { id, value: _ } => {
+                effect_kind = 3u64;
+                effect_cost = 0u64;
+                effect_branch = 15u64;
+                if id.branch == "branch-0" {
+                    effect_branch = 1u64;
+                } else if id.branch == "B1" {
+                    effect_branch = 2u64;
+                }
+                effect_seq = (id.seq + 1u32).to_u64();
+            }
+        }
+    }
+    let byte6 = (effect_cost << 4) | effect_count;
+    let byte7 = (effect_branch << 4) | effect_seq;
+    return remaining | (spent << 8) | (active_branch << 16) | (active_seq << 24) | ((phase | (ledger_branch << 4)) << 32) | (effect_kind << 40) | (byte6 << 48) | (byte7 << 56);
+
+
+}

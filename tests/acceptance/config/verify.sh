@@ -207,6 +207,8 @@ chmod 700 "$d/inaccessible"
 python3 - "$d/vialcheck" "$d" <<'PY_CASE'
 import os,pathlib,subprocess,sys
 binary,root=map(os.fsencode,sys.argv[1:])
+root=os.path.join(root,b"lexical-paths")
+os.mkdir(root)
 def check(name,cwd):
     result=subprocess.run([binary,b'init',b'--project',name,b'--yes'],cwd=cwd,capture_output=True,timeout=10)
     path=os.path.join(cwd,name,b'vialcheck.toml')

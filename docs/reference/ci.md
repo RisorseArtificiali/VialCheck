@@ -4,11 +4,14 @@ Each pull request runs the checks below on native Linux x86_64 and macOS arm64.
 
 ## Prerequisites
 
+- Python 3
 - Blood v0.0.26 (with its bundled BLOOD_STD_STORE)
 - wasm-tools 1.251.0
 - A clean checkout of VialCheck
 
 ## Commands
+
+From the repository root, run the README example exactly as documented:
 
 ```sh
 sh build.sh build
@@ -25,15 +28,19 @@ bash tests/acceptance/ci/verify.sh [output-dir]
 
 - Smoke: build, validate the empty fixture (must pass), validate the truncated fixture (must fail).
 - README example: the fenced `sh` block in README.md must run and succeed.
-- Schema: the JSON envelope must contain schema_version, input_kind, ok, verdict, available_checks, bir_available, details, with ok=true and verdict=valid.
-- Negative controls: a broken README example and an invalid schema must each fail their check.
+- Schema: the JSON envelope must be parsed strictly and contain schema_version, input_kind, ok, verdict, available_checks, bir_available, details, with ok=true and verdict=valid.
+- Negative controls: a broken README example and an invalid schema must each fail their check, with targeted diagnostics.
 
 ## Output contract
 
 `tests/acceptance/ci/verify.sh` prints `verify: PASS` and the architecture, OS, blood and wasm-tools versions, and exits zero only when every expected result, including each negative control, matches. It uses an isolated output directory (default: a fresh mktemp dir).
 
+## Runners
+
+The workflow runs on `ubuntu-24.04` (x86_64) and `xcode-27` (arm64), with fail-fast disabled.
+
 ## Known limits
 
 - The workflow provisions Blood and wasm-tools from upstream releases; it does not vendor them.
-- The README check extracts the first fenced `sh` block containing `vialcheck validate wasm`.
-- The schema check greps the envelope for keys; it does not validate full JSON semantics.
+- The first fenced sh block under the README heading Example sets STD to the adjacent std-store sibling and fails the targeted action if it is absent.
+- The schema check parses the envelope strictly and validates the required keys and values; it does not validate full JSON semantics beyond that.

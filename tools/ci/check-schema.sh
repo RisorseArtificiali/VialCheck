@@ -6,16 +6,36 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 BIN="${VIALCHECK_BIN:-$ROOT/build/vialcheck}"
 [ -x "$BIN" ] || { echo "check-schema: build/vialcheck missing; run make build first" >&2; exit 1; }
-OUT="$("$BIN" validate wasm tests/acceptance/foundation/empty.wasm)"
-python3 - "$OUT" <<'PY_SCHEMA'
-import json, sys
+python3 - "$BIN" <<'PY_SCHEMA'
+import json, subprocess, sys
+
+BIN = sys.argv[1]
 
 def fail():
     print('check-schema: invalid envelope', file=sys.stderr)
     sys.exit(1)
 
+def reject_duplicates(pairs):
+    obj = {}
+    for k, v in pairs:
+        if k in obj:
+            raise ValueError('duplicate key: %s' % k)
+        obj[k] = v
+    return obj
+
+def reject_constant(x):
+    raise ValueError('nonstandard constant: %s' % x)
+
 try:
-    data = json.loads(sys.argv[1])
+    proc = subprocess.run([BIN, 'validate', 'wasm', 'tests/acceptance/foundation/empty.wasm'],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+except OSError:
+    fail()
+if proc.returncode != 0:
+    fail()
+
+try:
+    data = json.loads(proc.stdout.decode('utf-8'), object_pairs_hook=reject_duplicates, parse_constant=reject_constant)
 except Exception:
     fail()
 

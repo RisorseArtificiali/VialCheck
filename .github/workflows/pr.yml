@@ -50,13 +50,12 @@ jobs:
           chmod +x "$BIN"
           echo "$(dirname "$BIN")" >> "$GITHUB_PATH"
           echo "blood binary: $BIN"
-          STD="$(dirname "$BIN")/../std-store"
-          if [ -d "$STD" ]; then
-            echo "BLOOD_STD_STORE=$STD" >> "$GITHUB_ENV"
-            echo "BLOOD_STD_STORE=$STD"
-          else
-            echo "::warning::adjacent std store not found at $STD"
-          fi
+          STD="$(dirname "$BIN")/std-store"
+                    if [ ! -d "$STD" ]; then
+                      echo "::error::std store not found at $STD"
+                      exit 1
+                    fi
+                    echo "BLOOD_STD_STORE=$STD" >> "$GITHUB_ENV"
 
       - name: Setup wasm-tools v1.251.0
         run: |

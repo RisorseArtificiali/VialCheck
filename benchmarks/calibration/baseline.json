@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "method": "Fresh Lean process per sample. OS page cache is uncontrolled.",
+  "fixture_sha256": {
+    "Workloads.lean": "3aa57a1b7420b296cc99c1b1bb35618c9449e829383ef2e0806b859f81d8408c",
+    "workloads.json": "a5278bc5b70f199d6ac6338db08be8f5151c3c6c5af4ae5c06f982687312aa93"
+  },
+  "toolchain": {
+    "lean": "4.36.0",
+    "commit": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
+  },
+  "measurements": [
+    {
+      "runner": "reference-workstation",
+      "os": "Linux x86_64",
+      "cpu": "AMD Ryzen AI Max+ 395",
+      "memory_kib": 128643332,
+      "results": [
+        {
+          "name": "reference_kernel",
+          "kind": "proof",
+          "status": "ok",
+          "n": 5,
+          "repetitions": 5,
+          "p95_seconds": 0.3079759999818634,
+          "samples_seconds": [
+            0.250896569021279,
+            0.27821152500109747,
+            0.3059892999881413,
+            0.2674688280094415,
+            0.3079759999818634
+          ],
+          "errors": []
+        },
+        {
+          "name": "end_to_end",
+          "kind": null,
+          "status": "unavailable",
+          "reason": "end-to-end verification is under development",
+          "n": 0,
+          "repetitions": null,
+          "p95_seconds": null,
+          "samples_seconds": [],
+          "errors": []
+        }
+      ],
+      "logical_cpus": 32
+    },
+    {
+      "runner": "ubuntu-24.04",
+      "os": "Linux x86_64",
+      "cpu": "AMD EPYC 9V45",
+      "logical_cpus": 4,
+      "memory_kib": 16367500,
+      "run": "https://github.com/maeste/VialCheck/actions/runs/52794268364",
+      "results": [
+        {
+          "name": "reference_kernel",
+          "kind": "proof",
+          "status": "ok",
+          "n": 5,
+          "repetitions": 5,
+          "p95_seconds": 0.19468221499994343,
+          "samples_seconds": [
+            0.19396994099997755,
+            0.18875223999998525,
+            0.19468221499994343,
+            0.19455211100000724,
+            0.18397154499996304
+          ],
+          "errors": []
+        },
+        {
+          "name": "end_to_end",
+          "kind": null,
+          "status": "unavailable",
+          "reason": "end-to-end verification is under development",
+          "n": 0,
+          "repetitions": null,
+          "p95_seconds": null,
+          "samples_seconds": [],
+          "errors": []
+        }
+      ]
+    }
+  ],
+  "prior_proof_substeps": {
+    "reference_workstation": [
+      {
+        "name": "proof_bir",
+        "kind": "proof",
+        "status": "ok",
+        "n": 5,
+        "repetitions": 5,
+        "p95_seconds": 3.655367851257324,
+        "samples_seconds": [
+          3.5917887687683105,
+          3.6145496368408203,
+          3.4836654663085938,
+          3.655367851257324,
+          3.622008800506592
+        ],
+        "errors": []
+      },
+      {
+        "name": "proof_wasm",
+        "kind": "proof",
+        "status": "ok",
+        "n": 5,
+        "repetitions": 5,
+        "p95_seconds": 49.54802060127258,
+        "samples_seconds": [
+          49.54802060127258,
+          49.21692371368408,
+          47.9279568195343,
+          46.65444374084473,
+          47.43004369735718
+        ],
+        "errors": []
+      }
+    ],
+    "reference_workstation_single_cpu_affinity": [
+      {
+        "name": "proof_bir",
+        "kind": "proof",
+        "status": "ok",
+        "n": 5,
+        "repetitions": 5,
+        "p95_seconds": 2.0691652297973633,
+        "samples_seconds": [
+          2.0691652297973633,
+          1.8359591960906982,
+          1.8453338146209717,
+          1.8455352783203125,
+          1.8428380489349365
+        ],
+        "errors": []
+      },
+      {
+        "name": "proof_wasm",
+        "kind": "proof",
+        "status": "ok",
+        "n": 5,
+        "repetitions": 5,
+        "p95_seconds": 21.480565309524536,
+        "samples_seconds": [
+          20.81532049179077,
+          21.044302225112915,
+          20.699352741241455,
+          21.480565309524536,
+          20.608963012695312
+        ],
+        "errors": []
+      }
+    ],
+    "memory_limit_trials": {
+      "virtual_address_space_gib": [
+        8,
+        16
+      ],
+      "status": "failed",
+      "usable_samples": 0
+    }
+  },
+  "candidate_end_to_end_seconds": {
+    "assess": 2,
+    "unchanged": 1,
+    "quick": 3,
+    "development": 10,
+    "cold_bir": 60,
+    "ci": 300,
+    "release": 900
+  },
+  "candidate_status": "Retain until end-to-end calibration and owner review in issue 38."
+}

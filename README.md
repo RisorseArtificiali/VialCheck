@@ -69,6 +69,8 @@ bash tests/acceptance/foundation/verify.sh
 
 See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedure, limits and examples, and [docs/contributors/runtime-verification.md](docs/contributors/runtime-verification.md) for runtime verification.
 
+docs/reference/capture.md
+
 ## Governance
 
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

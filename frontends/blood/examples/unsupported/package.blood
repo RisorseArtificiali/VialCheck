@@ -1,0 +1,4 @@
+Package {
+    name: "imported"
+    ffi: Ffi { symbols: ["consume", "host_answer", "host_audit"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

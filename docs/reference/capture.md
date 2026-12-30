@@ -7,6 +7,7 @@ This guide covers one supported public fixture: the Blood package budget. The ca
 Set `BLOOD_SOURCE` and `CAPTURE_CLANG` to absolute paths, then:
 
 ```sh
+export BLOOD_SOURCE CAPTURE_CLANG
 out="$(mktemp -d)"
 export OUTPUT_EXECUTABLE="$out/paired-blood"
 export OUTPUT_STD_STORE="$out/std-store"
@@ -23,7 +24,7 @@ export CAPTURE_COMPILER_SHA256="$(shasum -a 256 "$CAPTURE_COMPILER" | cut -d' ' 
 bash tests/acceptance/capture/verify.sh
 ```
 
-Prerequisites: Python 3, bootstrap Blood, Clang, wasm-tools, Wasmtime, and pinned Blood source commit `73ee570cb60ec9e75c1a8ac42b35076f7a96a8bd`.
+Prerequisites: Python 3, bootstrap Blood, Clang, wasm-tools, Wasmtime, shasum, and pinned Blood source commit `73ee570cb60ec9e75c1a8ac42b35076f7a96a8bd`.
 
 ## Measured results
 

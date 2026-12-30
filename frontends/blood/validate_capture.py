@@ -217,24 +217,26 @@ def main():
         fail("invalid environment prefix")
     if inv[1:1+len(env)] != env:
         fail("invocation must begin with /usr/bin/env followed by exact recorded environment prefix")
-    # exactly one BLOOD_CAPTURE_BIR assignment, path resolves to consume.bir
-    bir_assigns = [e for e in env if e.startswith("BLOOD_CAPTURE_BIR=")]
-    if len(bir_assigns) != 1:
-        fail("exactly one BLOOD_CAPTURE_BIR assignment required")
-    bir_assign_path = bir_assigns[0][len("BLOOD_CAPTURE_BIR="):]
-    try:
-        bir_assign_real = os.path.realpath(bir_assign_path)
-    except Exception as e:
-        fail(f"cannot resolve BLOOD_CAPTURE_BIR path: {e}")
-    if bir_assign_real != bir_expected:
-        fail("BLOOD_CAPTURE_BIR path does not resolve to consume.bir")
+    values = dict(item.split("=", 1) for item in env[1:])
+    for key in ("TMPDIR", "HOME", "BLOOD_CAPTURE_BIR", "BLOOD_STD_STORE", "BLOOD_CC"):
+        if not os.path.isabs(values[key]):
+            fail("recorded environment mismatch")
+    if os.path.realpath(values["HOME"]) != os.path.realpath(os.path.join(cdir, "home")):
+        fail("recorded environment mismatch")
+    if os.path.realpath(values["TMPDIR"]) != os.path.realpath(os.path.join(cdir, "home")):
+        fail("recorded environment mismatch")
+    bir_assign_path = values["BLOOD_CAPTURE_BIR"]
+    if os.path.realpath(bir_assign_path) != bir_expected:
+        fail("recorded environment mismatch")
+    if values["PATH"] != os.path.dirname(values["BLOOD_CC"]) + ":/usr/bin:/bin":
+        fail("recorded environment mismatch")
 
     import re
     command = inv[1+len(env):]
     if len(command) < 3:
         fail("invocation command missing")
     package = command[2]
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", package):
+    if package == "package" or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", package) is None:
         fail("invalid package name")
     if os.path.realpath(capture["source"]) != os.path.realpath(source_dir):
         fail("source directory mismatch")

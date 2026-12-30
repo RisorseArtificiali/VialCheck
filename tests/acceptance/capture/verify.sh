@@ -27,7 +27,7 @@ cd "$ROOT"
 WORK="$(mktemp -d /tmp/capture-acceptance.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
-actual_sha="$(sha256sum "$CAPTURE_COMPILER" | cut -d' ' -f1)"
+actual_sha="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CAPTURE_COMPILER")"
 [ "$actual_sha" = "$CAPTURE_COMPILER_SHA256" ] || die "compiler SHA mismatch: expected $CAPTURE_COMPILER_SHA256 got $actual_sha"
 
 EXPORTER="$WORK/capture_cli"
@@ -46,8 +46,14 @@ run_capture() {
 run_capture minimal "$MIN_DIR" || die "minimal capture failed ($?)"
 run_capture production "$PROD_DIR" || die "production capture failed ($?)"
 
-python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" || die "minimal capture validation failed"
-python3 frontends/blood/validate_capture.py "$PROD_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" || die "production capture validation failed"
+python3 frontends/blood/validate_capture.py "$MIN_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" minimal || die "minimal capture validation failed"
+python3 frontends/blood/validate_capture.py "$PROD_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" production || die "production capture validation failed"
+set +e
+PROFILE_OUT="$(python3 frontends/blood/validate_capture.py "$PROD_DIR" "$CAPTURE_COMPILER" "$SRC_DIR" minimal 2>&1)"
+PROFILE_RC=$?
+set -e
+[ "$PROFILE_RC" -ne 0 ] || die "expected requested profile mismatch for production capture with minimal profile"
+printf '%s\n' "$PROFILE_OUT" | grep -F "requested profile mismatch" || die "expected requested profile mismatch for production capture with minimal profile"
 
 for d in "$MIN_DIR" "$PROD_DIR"; do
   bir_value=""

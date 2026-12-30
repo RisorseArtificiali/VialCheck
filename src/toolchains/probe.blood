@@ -12,6 +12,8 @@ pub fn check(compiler: str, store: str, scratch: str) -> u8 needs { std.sys.Fs, 
     let cmd = std.sys.command("/usr/bin/env");
     std.sys.arg(mut cmd, "-u");
     std.sys.arg(mut cmd, "BLOOD_CACHE_DIR");
+    std.sys.arg(mut cmd, "-u");
+    std.sys.arg(mut cmd, "XDG_CACHE_HOME");
     std.sys.arg(mut cmd, "HOME=${scratch}");
     std.sys.arg(mut cmd, "BLOOD_STD_STORE=${store}");
     std.sys.arg(mut cmd, compiler);
@@ -26,4 +28,18 @@ pub fn check(compiler: str, store: str, scratch: str) -> u8 needs { std.sys.Fs, 
         }
         _ => return 9u8,
     }
+}
+
+pub fn check_installed(compiler: str, store: str) -> u8 needs { std.sys.Fs, std.sys.Process } {
+    let compiler_path = std.sys.Fs.resolve(compiler) ?? return 9u8;
+    let store_path = std.sys.Fs.resolve(store) ?? return 9u8;
+    let command = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut command,"-d");
+    let result = std.sys.Process.run_status(command) ?? return 9u8;
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => return 9u8, };
+    if code != 0u8 { return 9u8; }
+    let scratch = result.stdout.trim();
+    if scratch == "" { return 9u8; }
+    defer { std.sys.Fs.remove_tree(scratch) ?? (); }
+    return check(compiler_path, store_path, scratch);
 }

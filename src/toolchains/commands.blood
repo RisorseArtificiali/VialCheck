@@ -18,6 +18,8 @@ fn show(project: str, host: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.
     let std_store_path = "${project}/.vialcheck/toolchains/${pin.digest}/${pin.store_digest}/std-store";
     let store_rc = vialcheck_toolchain_pin.validate_store(pin, std_store_path);
     if store_rc != 0u8 { return store_rc; }
+    let compatibility = vialcheck_toolchain_probe.check_installed(path, std_store_path);
+    if compatibility != 0u8 { return compatibility; }
     let text = std.json.encode(pin);
     let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
     return 0u8;
@@ -44,7 +46,7 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
         if sub == "fingerprint" {
             if args.len() != 3 { return 2u8; }
             let group = args[2];
-            let digest = vialcheck_toolchain_store.fingerprint(group) ?? return 9u8;
+            let digest = vialcheck_toolchain_store.fingerprint(std.sys.Fs.resolve(group) ?? return 9u8) ?? return 9u8;
             if digest == "" { return 9u8; }
             let _ = try { std.os.print("${digest}\n")? } catch { std.os.Errno { .. } => () };
             return 0u8;

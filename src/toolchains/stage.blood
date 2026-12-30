@@ -22,6 +22,8 @@ pub fn activate(pin_path: str, candidate: str, source_store: str, host: str, pro
     if reuse_status == 0u8 {
       let reuse_store_status = vialcheck_toolchain_pin.validate_store(pin, std_store);
       if reuse_store_status == 0u8 {
+        let compatibility = vialcheck_toolchain_probe.check_installed(exe, std_store);
+        if compatibility != 0u8 { return compatibility; }
         let active_text = std.json.encode(pin);
         let active_bytes = std.bytes.of_str(active_text);
         std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;
@@ -93,6 +95,8 @@ pub fn activate(pin_path: str, candidate: str, source_store: str, host: str, pro
       if race_status == 0u8 {
         let race_store_status = vialcheck_toolchain_pin.validate_store(pin, std_store);
         if race_store_status == 0u8 {
+          let compatibility = vialcheck_toolchain_probe.check_installed(exe, std_store);
+          if compatibility != 0u8 { return compatibility; }
           let active_text = std.json.encode(pin);
           let active_bytes = std.bytes.of_str(active_text);
           std.sys.Fs.write_atomic("${control}/active.json", active_bytes.view_of()) ?? return 8u8;

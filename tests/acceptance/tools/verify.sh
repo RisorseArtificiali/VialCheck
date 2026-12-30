@@ -84,9 +84,6 @@ a.write_text(json.dumps(before)); b.write_text(json.dumps(proposed))
 import subprocess, resource, signal, json
 from pathlib import Path
 
-def cap_size():
-    resource.setrlimit(resource.RLIMIT_FSIZE, (1, 1))
-    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 
 subprocess.check_output([cli, 'toolchain', 'install', str(a), str(stock), str(stock_store), str(project)])
 subprocess.check_output([cli, 'toolchain', 'update', str(b), str(instrumented), str(std_store), str(project)])
@@ -98,12 +95,15 @@ before_list = json.loads(subprocess.check_output([cli, 'toolchain', 'list', proj
 if before_doc != before or before_list != before:
     raise SystemExit('before mismatch')
 
+control = Path(project) / '.vialcheck'
+old_mode = control.stat().st_mode & 0o777
+control.chmod(0o500)
 try:
-    subprocess.check_output([cli, 'toolchain', 'update', str(b), str(instrumented), str(std_store), str(project)], preexec_fn=cap_size)
-    raise SystemExit('expected fault')
-except subprocess.CalledProcessError as e:
-    if e.returncode != 8:
-        raise SystemExit('expected exit 8')
+    result = subprocess.run([cli, 'toolchain', 'update', str(b), str(instrumented), str(std_store), project], capture_output=True, timeout=120)
+    if result.returncode != 8:
+        raise SystemExit(f'expected preserved lock on failed publication: {result}')
+finally:
+    control.chmod(old_mode)
 
 if (Path(project) / '.vialcheck' / 'active.json').read_bytes() != before_bytes:
     raise SystemExit('active.json changed')

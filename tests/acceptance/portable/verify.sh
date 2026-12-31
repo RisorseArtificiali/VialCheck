@@ -200,6 +200,8 @@ print("external checker verified against the declared digest")
 PYTHON
 
 # Kernel replay of the recipient bundle with the verified external checker.
+# The staged copy is digest-verified; the replay runs the verified checker
+# (a relocated Lean binary cannot resolve its adjacent runtime).
 replay_bundle() {  # bundle-dir lean result-json
     local dir=$1 lean_bin=$2 result=$3
     python3 - "$dir" "$lean_bin" "$result" <<'PY' || fail "kernel replay"
@@ -229,36 +231,43 @@ work = Path(tempfile.mkdtemp())
     + ("example : %s := %s\n" % (receipt["statement"], symbol)).encode()
     + ("#print axioms %s\n" % symbol).encode())
 proc = subprocess.run([lean, str(work / "All.lean")], capture_output=True, text=True, timeout=300)
-accepted = proc.returncode == 0 and "sorry" not in proc.stdout
+accepted = proc.returncode == 0 and "sorry" not in (proc.stdout + proc.stderr)
 Path(result).write_text(json.dumps({
     "kernel_replay": "accepted" if accepted else "rejected",
     "specification_sha256": spec["sha256"],
     "root_artifact_sha256": manifest["root_artifact_sha256"],
-    "lean_stdout_tail": proc.stdout[-200:]}, indent=2) + "\n")
+    "lean_stdout_tail": proc.stdout[-200:], "lean_stderr_tail": proc.stderr[-200:]}, indent=2) + "\n")
 print("kernel replay (%s): %s" % (result, "accepted" if accepted else "rejected"))
 PY
 }
-replay_bundle "$recipient/bundle" "$staged_lean" "$output/kernel-recipient.json"
+# The structural verdict of the recipient copy, kept distinct from the kernel
+# replay and compared with the source structural verdict.
+"$cli" bundle check "$recipient/bundle" > "$output/verdict-recipient.json" \
+    || { cat "$output/verdict-recipient.json" >&2; fail "bundle check on the recipient copy"; }
+replay_bundle "$recipient/bundle" "$LEAN" "$output/kernel-recipient.json"
 # The minimal replay: the same kernel procedure on the SOURCE bundle.
-replay_bundle "$work/bundle" "$staged_lean" "$output/kernel-source.json"
+replay_bundle "$work/bundle" "$LEAN" "$output/kernel-source.json"
 
 # --- compare: portable recipient outcome == the minimal replay ----------------
-python3 - "$output/verdict-source.json" "$recipient/bundle/bundle.json" \
-    "$work/bundle/bundle.json" "$output/kernel-recipient.json" "$output/kernel-source.json" <<'PYTHON' || fail "replay comparison"
-import hashlib
+python3 - "$output/verdict-source.json" "$output/verdict-recipient.json" \
+    "$recipient/bundle/bundle.json" "$work/bundle/bundle.json" \
+    "$output/kernel-recipient.json" "$output/kernel-source.json" <<'PYTHON' || fail "replay comparison"
 import json
 import sys
-from pathlib import Path
 source_verdict = json.loads(open(sys.argv[1], encoding="utf-8").read())
-recipient_bundle = json.loads(Path(sys.argv[2]).read_text())
-source_bundle = json.loads(Path(sys.argv[3]).read_text())
-kernel_recipient = json.loads(open(sys.argv[4], encoding="utf-8").read())
-kernel_source = json.loads(open(sys.argv[5], encoding="utf-8").read())
-assert source_verdict["ok"] is True, source_verdict
-for field in ("property_id", "target", "specification_sha256",
-              "assumptions_sha256", "root_artifact_sha256",
-              "proof_receipts", "members"):
-    assert recipient_bundle[field] == source_bundle[field], field
+recipient_verdict = json.loads(open(sys.argv[2], encoding="utf-8").read())
+recipient_bundle = json.loads(open(sys.argv[3], encoding="utf-8").read())
+source_bundle = json.loads(open(sys.argv[4], encoding="utf-8").read())
+kernel_recipient = json.loads(open(sys.argv[5], encoding="utf-8").read())
+kernel_source = json.loads(open(sys.argv[6], encoding="utf-8").read())
+assert source_verdict["ok"] is True and recipient_verdict["ok"] is True, (source_verdict, recipient_verdict)
+for verdict_field in ("property_id", "target", "specification_sha256",
+                      "assumptions_sha256", "root_artifact_sha256",
+                      "proof_receipts", "members"):
+    assert source_verdict[verdict_field] == recipient_verdict[verdict_field], verdict_field
+for manifest_field in ("property_id", "target", "root_artifact_sha256",
+                       "specification_sha256", "assumptions_sha256"):
+    assert recipient_bundle[manifest_field] == source_bundle[manifest_field], manifest_field
 assert kernel_recipient["kernel_replay"] == "accepted", kernel_recipient
 assert kernel_source["kernel_replay"] == "accepted", kernel_source
 assert kernel_recipient["specification_sha256"] == kernel_source["specification_sha256"]
@@ -292,14 +301,15 @@ grep -q 'missing from the inventory' "$work/decision-missing.log" 2>/dev/null ||
 mkdir -p "$work/mismatch-tools"
 printf 'not-lean' > "$work/mismatch-tools/lean"
 status=0
-python3 - "$work/bundle/bundle-tools.json" "$work/mismatch-tools/lean" <<'PYTHON' || status=$?
+python3 - "$work/bundle/bundle.json" "$work/mismatch-tools/lean" <<'PYTHON' || status=$?
 import hashlib
 import json
 import sys
-tools = json.load(open(sys.argv[1], encoding="utf-8"))["tools"]
+declared = [e for e in json.load(open(sys.argv[1], encoding="utf-8"))["external_inputs"]
+            if "lean" in e["name"].lower()]
 staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
-declared = [t for t in tools if "lean" in t["name"].lower()]
-assert declared and declared[0]["digest"] == staged_digest, "digest mismatch"
+assert declared and declared[0]["digest"] == staged_digest, \
+    "the staged checker digest does not match the declared external input"
 PYTHON
 test "$status" -ne 0 || fail "a mismatched external checker was accepted"
 

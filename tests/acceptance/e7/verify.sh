@@ -182,8 +182,11 @@ print("burden:", json.dumps(metrics))
 PY
 
 # 2.2-26: an ambiguous numeric domain is rejected; a rule mixing domains is
-# rejected as inconsistent.
+# rejected as inconsistent; a ledger mixing domains is rejected at the
+# ledger level in either field order.
 translate missing-domain "$FIXTURES/rules-missing-domain.json" "$out/none" reject "ambiguous numeric domain for field 'available'"
 translate mixed-domain "$FIXTURES/rules-mixed-domain.json" "$out/none" reject "inconsistent domain in rule 'conservation'"
+translate mixed-ledger-nat-first "$FIXTURES/rules-mixed-ledger-nat-first.json" "$out/none" reject "inconsistent domain in ledger 'Ledger'"
+translate mixed-ledger-u32-first "$FIXTURES/rules-mixed-ledger-u32-first.json" "$out/none" reject "inconsistent domain in ledger 'Ledger'"
 
 echo "E7 STUDY VERIFIED"

@@ -196,6 +196,18 @@ fn validate(fixture: Fixture) -> str {
             return "unsupported rule kind '${rule.kind}'";
         }
     }
+    // The study keeps one numeric domain per ledger. Rule-level diagnostics
+    // above stay more specific; a ledger whose fields do not share one
+    // domain is rejected here regardless of field order, because the range
+    // obligations and statement meaning would otherwise depend on it.
+    let ledger_domain = "";
+    for field in fixture.ledger.fields {
+        if ledger_domain == "" {
+            ledger_domain = field.domain.clone();
+        } else if ledger_domain != field.domain {
+            return "inconsistent domain in ledger '${fixture.ledger.name}'";
+        }
+    }
     return "";
 }
 

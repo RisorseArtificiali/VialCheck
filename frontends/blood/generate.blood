@@ -1,0 +1,615 @@
+namespace generate_cli;
+
+// Generate, shrink and save differential regressions for the budget-debit
+// toy fixture (VialCheck issue 42).
+//
+// The generator reuses the Blood seeded test generator (std.Tape) through a
+// versioned scenario interface. One fixed seed drives every case, so a
+// supported run reproduces the same cases on every build. The generated
+// suite exposes a seeded boundary defect: an exact-budget debit of a funded
+// wallet loses the debit on the original build. The shrinker reduces the
+// first failing case under the original failure predicate while keeping
+// every candidate inside the dependent generator bound. The reduced case is
+// saved with the draws that reproduce it, replays after restart, and passes
+// on the corrected build. See docs/reference/generate.md.
+
+pub const INTERFACE: str = "vialcheck.generate.scenarios";
+pub const REDUCTION_INTERFACE: str = "vialcheck.generate.regression";
+pub const PREDICATE: str = "budget-debit-divergence-v1";
+pub const GENERATOR_NAME: str = "budget-debit";
+pub const AVAILABLE_MAX: u64 = 10u64;
+pub const MAX_CASES: u64 = 512u64;
+pub const MAX_SEED: u64 = 9223372036854775807u64;
+pub const SUCCESS_TAG: u64 = 4294967296u64;
+
+// The seeded fault of this issue. The corrected build flips this constant to
+// false and nothing else; tests/acceptance/generate/verify.sh checks that
+// the two builds differ by exactly this line.
+pub const SEEDED_EXACT_BUDGET_FAULT: bool = true;
+
+@derive(std.Json)
+pub struct GenDomain {
+    pub available_max: u64,
+    pub cost_rule: str,
+}
+
+@derive(std.Json)
+pub struct GenGenerator {
+    pub name: str,
+    pub version: u32,
+}
+
+@derive(std.Json)
+pub struct GenInitialState {
+    pub value: u64,
+}
+
+@derive(std.Json)
+pub struct EffectReply {
+    pub service: str,
+    pub operation: str,
+    pub arguments: Vec<u64>,
+    pub reply: u64,
+}
+
+@derive(std.Json)
+pub struct GenStep {
+    pub input: Vec<u64>,
+    pub replies: Vec<EffectReply>,
+}
+
+@derive(std.Json)
+pub struct GenScenario {
+    pub version: u32,
+    pub id: str,
+    pub preconditions: Vec<str>,
+    pub initial_state: GenInitialState,
+    pub steps: Vec<GenStep>,
+    pub expected_value: u64,
+}
+
+@derive(std.Json)
+pub struct GenerateReport {
+    pub version: u32,
+    pub interface: str,
+    pub seed: u64,
+    pub domain: GenDomain,
+    pub generator: GenGenerator,
+    pub scenarios: Vec<GenScenario>,
+    pub draws: Vec<u64>,
+}
+
+@derive(std.Json)
+pub struct ReducedReport {
+    pub version: u32,
+    pub interface: str,
+    pub predicate: str,
+    pub origin_seed: u64,
+    pub domain: GenDomain,
+    pub case: GenScenario,
+    pub shrunk_from: vialcheck_scenarios_shrink.GenPoint,
+    pub reductions: Vec<vialcheck_scenarios_shrink.GenPoint>,
+    pub draws: Vec<u64>,
+}
+
+@derive(std.Json)
+pub struct Detail {
+    pub case_id: str,
+    pub step: u64,
+    pub path: str,
+    pub expected: u64,
+    pub observed: u64,
+    pub message: str,
+}
+
+@derive(std.Json)
+pub struct Envelope {
+    pub ok: bool,
+    pub command: str,
+    pub status: str,
+    pub fault_seeded: bool,
+    pub detail: std.Option<Detail>,
+}
+
+pub fn main() -> u8 {
+    let args = provide { std.sys.SystemEnv } { std.os.args() };
+    return provide { std.sys.SystemFs, std.os.Libc, std.sys.SystemEnv } { run(args) };
+}
+
+fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.len() < 1u64 {
+        return invalid("usage", "usage_error", "expected a command: generate, check, shrink or replay");
+    }
+    let command = args[0u64].clone();
+    if command == "generate" {
+        return cmd_generate(args);
+    }
+    if command == "check" {
+        return cmd_check(args);
+    }
+    if command == "shrink" {
+        return cmd_shrink(args);
+    }
+    if command == "replay" {
+        return cmd_replay(args);
+    }
+    return invalid("usage", "usage_error", "unknown command");
+}
+
+// --- Approved and observed budget semantics -------------------------------
+
+// The approved budget-debit semantics. A debit within the balance removes
+// the cost and reports the remainder tagged with SUCCESS_TAG. A debit above
+// the balance is refused and reports the untouched balance.
+pub fn approved_debit(available: u64, cost: u64) -> u64 {
+    if cost <= available {
+        return SUCCESS_TAG + (available - cost);
+    }
+    return available;
+}
+
+// The observed semantics of the build under test. On the original build the
+// seeded fault drops an exact-budget debit of a funded wallet; the corrected
+// build matches the approved semantics.
+pub fn observed_debit(available: u64, cost: u64) -> u64 {
+    if SEEDED_EXACT_BUDGET_FAULT && cost == available && available > 0u64 {
+        return SUCCESS_TAG + available;
+    }
+    return approved_debit(available, cost);
+}
+
+// --- generate --------------------------------------------------------------
+
+fn cmd_generate(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let seed_text = "";
+    let cases_text = "";
+    let out = "";
+    let index = 1u64;
+    while index + 1u64 < args.len() {
+        let flag = args[index].clone();
+        let value = args[index + 1u64].clone();
+        if value.len() == 0u64 || value.starts_with("-") {
+            return usage("generate");
+        }
+        if flag == "--seed" {
+            seed_text = value.clone();
+        } else if flag == "--cases" {
+            cases_text = value.clone();
+        } else if flag == "--out" {
+            out = value.clone();
+        } else {
+            return usage("generate");
+        }
+        index = index + 2u64;
+    }
+    if index < args.len() {
+        return usage("generate");
+    }
+    if seed_text.len() == 0u64 || cases_text.len() == 0u64 || out.len() == 0u64 {
+        return usage("generate");
+    }
+    let seed = parse_bounded(seed_text, MAX_SEED) ?? return usage("generate");
+    let cases = parse_bounded(cases_text, MAX_CASES) ?? return usage("generate");
+    if cases < 1u64 {
+        return usage("generate");
+    }
+    let report = build_report(seed, cases);
+    if !write_file(out, std.json.encode(report)) {
+        return invalid("generate", "write_failed", "cannot write the report");
+    }
+    emit_ok("generate", "generated");
+    return 0u8;
+}
+
+fn build_report(seed: u64, cases: u64) -> GenerateReport {
+    let tape = std.tape.fresh(seed);
+    let scenarios: Vec<GenScenario> = [];
+    let index: u64 = 0u64;
+    while index < cases {
+        // The dependent generator bound: cost is drawn inside 0..available.
+        let available = tape.uint_span(0u64, AVAILABLE_MAX);
+        let cost = tape.uint_span(0u64, available);
+        scenarios.push(GenScenario {
+            version: 1u32,
+            id: case_id(index + 1u64),
+            preconditions: ["available <= 10", "cost <= available"],
+            initial_state: GenInitialState { value: available },
+            steps: [GenStep { input: [cost], replies: [] }],
+            expected_value: approved_debit(available, cost),
+        });
+        index = index + 1u64;
+    }
+    GenerateReport {
+        version: 1u32,
+        interface: INTERFACE,
+        seed: seed,
+        domain: GenDomain { available_max: AVAILABLE_MAX, cost_rule: "cost <= available" },
+        generator: GenGenerator { name: GENERATOR_NAME, version: 1u32 },
+        scenarios: scenarios,
+        draws: tape.draws.clone(),
+    }
+}
+
+// --- check -----------------------------------------------------------------
+
+fn cmd_check(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let report_path = "";
+    let index = 1u64;
+    while index + 1u64 < args.len() {
+        let flag = args[index].clone();
+        let value = args[index + 1u64].clone();
+        if value.len() == 0u64 || value.starts_with("-") {
+            return usage("check");
+        }
+        if flag == "--report" {
+            report_path = value.clone();
+        } else {
+            return usage("check");
+        }
+        index = index + 2u64;
+    }
+    if index < args.len() || report_path.len() == 0u64 {
+        return usage("check");
+    }
+    let text = std.sys.Fs.read_text(report_path) ?? return invalid("check", "unreadable_report", "cannot read the report");
+    let report = std.json.decode<GenerateReport>(text) ?? return invalid("check", "invalid_report", "the report is not valid JSON for the scenario interface");
+    let status = report_status(report.clone());
+    if status != "" {
+        return invalid("check", status.clone(), "the report does not satisfy the scenario interface");
+    }
+    for case in report.scenarios {
+        let available = case.initial_state.value;
+        let cost = case.steps[0u64].input[0u64];
+        let observed = observed_debit(available, cost);
+        if observed != case.expected_value {
+            emit(Envelope {
+                ok: false,
+                command: "check",
+                status: "divergence",
+                fault_seeded: SEEDED_EXACT_BUDGET_FAULT,
+                detail: std.Option.Some(Detail {
+                    case_id: case.id.clone(),
+                    step: 1u64,
+                    path: "/result/value",
+                    expected: case.expected_value,
+                    observed: observed,
+                    message: "",
+                }),
+            });
+            return 1u8;
+        }
+    }
+    emit_ok("check", "match");
+    return 0u8;
+}
+
+// --- shrink ----------------------------------------------------------------
+
+fn cmd_shrink(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let report_path = "";
+    let wanted_id = "";
+    let out = "";
+    let index = 1u64;
+    while index + 1u64 < args.len() {
+        let flag = args[index].clone();
+        let value = args[index + 1u64].clone();
+        if value.len() == 0u64 || value.starts_with("-") {
+            return usage("shrink");
+        }
+        if flag == "--report" {
+            report_path = value.clone();
+        } else if flag == "--case" {
+            wanted_id = value.clone();
+        } else if flag == "--out" {
+            out = value.clone();
+        } else {
+            return usage("shrink");
+        }
+        index = index + 2u64;
+    }
+    if index < args.len() || report_path.len() == 0u64 || out.len() == 0u64 {
+        return usage("shrink");
+    }
+    let text = std.sys.Fs.read_text(report_path) ?? return invalid("shrink", "unreadable_report", "cannot read the report");
+    let report = std.json.decode<GenerateReport>(text) ?? return invalid("shrink", "invalid_report", "the report is not valid JSON for the scenario interface");
+    let status = report_status(report.clone());
+    if status != "" {
+        return invalid("shrink", status.clone(), "the report does not satisfy the scenario interface");
+    }
+    let domain = report.domain.clone();
+    let origin_seed = report.seed;
+    let target = failing_target(report, wanted_id) ?? return invalid("shrink", "no_failing_case", "no generated case diverges on this build");
+    let target_available = target.initial_state.value;
+    let target_cost = target.steps[0u64].input[0u64];
+    let target_id = target.id.clone();
+    let target_preconditions = target.preconditions.clone();
+
+    // The original failure predicate, evaluated over the whole domain on
+    // this build: a point fails when the observed result diverges from the
+    // approved result. The grid is rectangular in available-major order so
+    // the shrinker indexes it as available * (available_max + 1) + cost;
+    // points outside the dependent bound stay false and are never consulted.
+    let fails: Vec<bool> = [];
+    let available = 0u64;
+    while available <= AVAILABLE_MAX {
+        let cost = 0u64;
+        while cost <= AVAILABLE_MAX {
+            fails.push(cost <= available && observed_debit(available, cost) != approved_debit(available, cost));
+            cost = cost + 1u64;
+        }
+        available = available + 1u64;
+    }
+    let outcome = vialcheck_scenarios_shrink.shrink_on_grid(target_available, target_cost, fails, AVAILABLE_MAX);
+    let witness_available = outcome.available;
+    let witness_cost = outcome.cost;
+    let trail = outcome.reductions;
+    let reduced = ReducedReport {
+        version: 1u32,
+        interface: REDUCTION_INTERFACE,
+        predicate: PREDICATE,
+        origin_seed: origin_seed,
+        domain: domain,
+        case: GenScenario {
+            version: 1u32,
+            id: "${target_id}-reduced",
+            preconditions: target_preconditions,
+            initial_state: GenInitialState { value: witness_available },
+            steps: [GenStep { input: [witness_cost], replies: [] }],
+            expected_value: approved_debit(witness_available, witness_cost),
+        },
+        shrunk_from: vialcheck_scenarios_shrink.GenPoint { available: target_available, cost: target_cost },
+        reductions: trail,
+        draws: [witness_available, witness_cost],
+    };
+    if !write_file(out, std.json.encode(reduced)) {
+        return invalid("shrink", "write_failed", "cannot write the reduced case");
+    }
+    emit_ok("shrink", "reduced");
+    return 0u8;
+}
+
+fn failing_target(report: GenerateReport, wanted_id: str) -> std.Option<GenScenario> {
+    for case in report.scenarios {
+        let available = case.initial_state.value;
+        let cost = case.steps[0u64].input[0u64];
+        let failing = observed_debit(available, cost) != case.expected_value;
+        if wanted_id.len() > 0u64 {
+            if case.id == wanted_id && failing {
+                return std.Option.Some(case.clone());
+            }
+        } else if failing {
+            return std.Option.Some(case.clone());
+        }
+    }
+    return std.Option.None;
+}
+
+// --- replay ----------------------------------------------------------------
+
+fn cmd_replay(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let case_path = "";
+    let index = 1u64;
+    while index + 1u64 < args.len() {
+        let flag = args[index].clone();
+        let value = args[index + 1u64].clone();
+        if value.len() == 0u64 || value.starts_with("-") {
+            return usage("replay");
+        }
+        if flag == "--case" {
+            case_path = value.clone();
+        } else {
+            return usage("replay");
+        }
+        index = index + 2u64;
+    }
+    if index < args.len() || case_path.len() == 0u64 {
+        return usage("replay");
+    }
+    let text = std.sys.Fs.read_text(case_path) ?? return invalid("replay", "unreadable_case", "cannot read the reduced case");
+    let reduced = std.json.decode<ReducedReport>(text) ?? return invalid("replay", "invalid_case", "the reduced case is not valid JSON for the regression interface");
+    if reduced.version != 1u32 {
+        return invalid("replay", "unsupported_version", "the reduced case names a foreign interface version");
+    }
+    if reduced.interface != REDUCTION_INTERFACE {
+        return invalid("replay", "unsupported_interface", "the reduced case names a foreign interface");
+    }
+    if reduced.predicate != PREDICATE {
+        return invalid("replay", "unknown_predicate", "the reduced case names a predicate this build cannot evaluate");
+    }
+    if reduced.domain.available_max != AVAILABLE_MAX || reduced.domain.cost_rule != "cost <= available" {
+        return invalid("replay", "outside_domain", "the reduced case names a foreign generation domain");
+    }
+    if reduced.draws.len() != 2u64 {
+        return invalid("replay", "invalid_case", "the reduced case must carry the two draws that reproduce it");
+    }
+    let case = reduced.case.clone();
+    let case_check = case_status(case.clone());
+    if case_check != "" {
+        return invalid("replay", case_check.clone(), "the reduced case does not satisfy the scenario interface");
+    }
+    let available = case.initial_state.value;
+    let cost = case.steps[0u64].input[0u64];
+    let case_id = case.id.clone();
+
+    // The recorded draws must reproduce the case through the same generator
+    // mapping before the case is evaluated.
+    let tape = std.Tape.replaying(reduced.draws.clone());
+    let derived_available = tape.uint_span(0u64, AVAILABLE_MAX);
+    let derived_cost = tape.uint_span(0u64, derived_available);
+    let mismatch = match std.tape.check_exact(tape) {
+        std.Option.Some(_) => true,
+        std.Option.None => false,
+    };
+    if mismatch || derived_available != available || derived_cost != cost {
+        return invalid("replay", "draw_replay_mismatch", "the recorded draws do not reproduce the case");
+    }
+    let observed = observed_debit(available, cost);
+    if observed != case.expected_value {
+        emit(Envelope {
+            ok: false,
+            command: "replay",
+            status: "divergence",
+            fault_seeded: SEEDED_EXACT_BUDGET_FAULT,
+            detail: std.Option.Some(Detail {
+                case_id: case_id,
+                step: 1u64,
+                path: "/result/value",
+                expected: case.expected_value,
+                observed: observed,
+                message: "",
+            }),
+        });
+        return 1u8;
+    }
+    emit_ok("replay", "match");
+    return 0u8;
+}
+
+// --- Interface validation --------------------------------------------------
+
+fn report_status(report: GenerateReport) -> str {
+    if report.version != 1u32 {
+        return "unsupported_version";
+    }
+    if report.interface != INTERFACE {
+        return "unsupported_interface";
+    }
+    if report.domain.available_max != AVAILABLE_MAX || report.domain.cost_rule != "cost <= available" {
+        return "outside_domain";
+    }
+    if report.generator.name != GENERATOR_NAME || report.generator.version != 1u32 {
+        return "unsupported_interface";
+    }
+    if report.scenarios.len() < 1u64 {
+        return "invalid_report";
+    }
+    if report.draws.len() != report.scenarios.len() * 2u64 {
+        return "invalid_report";
+    }
+    for case in report.scenarios {
+        let status = case_status(case.clone());
+        if status != "" {
+            return status;
+        }
+    }
+    return "";
+}
+
+fn case_status(case: GenScenario) -> str {
+    if case.version != 1u32 {
+        return "unsupported_version";
+    }
+    if case.id.len() == 0u64 {
+        return "invalid_case";
+    }
+    let available = case.initial_state.value;
+    if available > AVAILABLE_MAX {
+        return "outside_domain";
+    }
+    if case.steps.len() != 1u64 {
+        return "invalid_case";
+    }
+    let step = case.steps[0u64];
+    if step.input.len() != 1u64 {
+        return "invalid_case";
+    }
+    if step.replies.len() != 0u64 {
+        return "invalid_case";
+    }
+    let cost = step.input[0u64];
+    if cost > available {
+        return "outside_domain";
+    }
+    if case.expected_value != approved_debit(available, cost) {
+        return "unapproved_expectation";
+    }
+    return "";
+}
+
+// --- Helpers ---------------------------------------------------------------
+
+// Parse a decimal u64 inside a bound. Anything else is rejected so usage
+// errors stay distinct from evaluation results.
+fn parse_bounded(text: str, bound: u64) -> std.Option<u64> {
+    if text.len() == 0u64 {
+        return std.Option.None;
+    }
+    let value: u64 = 0u64;
+    let index: u64 = 0u64;
+    while index < text.len() {
+        let digit = text.byte(index);
+        if digit < '0' || digit > '9' {
+            return std.Option.None;
+        }
+        let digit_value = digit.to_u64() - 48u64;
+        if value > (bound - digit_value) / 10u64 {
+            return std.Option.None;
+        }
+        value = value * 10u64 + digit_value;
+        index = index + 1u64;
+    }
+    if value > bound {
+        return std.Option.None;
+    }
+    return std.Option.Some(value);
+}
+
+fn case_id(index: u64) -> str {
+    return "generate-budget-${pad3(index)}";
+}
+
+fn pad3(n: u64) -> str {
+    let s = digits(n);
+    if s.len() >= 3u64 {
+        return s;
+    }
+    if s.len() == 2u64 {
+        return "0${s}";
+    }
+    return "00${s}";
+}
+
+fn digits(n: u64) -> str {
+    return std.bigint.BigInt.to_str(std.bigint.BigInt.from_u64(n));
+}
+
+fn write_file(path: str, text: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.write(path, std.bytes.of_str(text)) ?? return false;
+    return true;
+}
+
+fn emit(env: Envelope) needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(env)}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn emit_ok(command: str, status: str) needs { std.os.Libc } {
+    emit(Envelope {
+        ok: true,
+        command: command.clone(),
+        status: status.clone(),
+        fault_seeded: SEEDED_EXACT_BUDGET_FAULT,
+        detail: std.Option.None,
+    });
+}
+
+fn invalid(command: str, status: str, message: str) -> u8 needs { std.os.Libc } {
+    emit(Envelope {
+        ok: false,
+        command: command.clone(),
+        status: status.clone(),
+        fault_seeded: SEEDED_EXACT_BUDGET_FAULT,
+        detail: std.Option.Some(Detail {
+            case_id: "",
+            step: 0u64,
+            path: "",
+            expected: 0u64,
+            observed: 0u64,
+            message: message.clone(),
+        }),
+    });
+    return 2u8;
+}
+
+fn usage(command: str) -> u8 needs { std.os.Libc } {
+    return invalid(command, "usage_error", "invalid or missing option");
+}

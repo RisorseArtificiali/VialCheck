@@ -1,0 +1,438 @@
+namespace vialcheck_cache_store;
+
+// Content-addressed cache for complete artifact results and individual
+// checked proofs. Entries are immutable: the key is derived from the claim
+// (captured inputs, tool identities and proof dependencies) plus the cache
+// logic version. Producers stage validated outputs and publish them with an
+// atomic rename, so a corrupt, partial or racing publication never yields a
+// hit. See docs/reference/cache.md and schemas/cache-v1.json.
+
+pub const LOGIC_VERSION: u32 = 1u32;
+pub const KIND_ARTIFACT: str = "artifact";
+pub const KIND_OBLIGATION: str = "obligation";
+
+@derive(std.Json)
+pub struct Entry {
+    pub schema_version: u32,
+    pub kind: str,
+    pub key: str,
+    pub payload_sha256: str,
+    pub scope: std.json.Value,
+}
+
+@derive(std.Json)
+pub struct ArtifactClaim {
+    pub identity: str,
+    pub compiler_digest: str,
+    pub store_digest: str,
+    pub compatibility: str,
+    pub profile: str,
+    pub capture_profile: str,
+}
+
+@derive(std.Json)
+pub struct ObligationClaim {
+    pub report_sha256: str,
+    pub specification_sha256: str,
+    pub goal_id: str,
+    pub statement: str,
+    pub proof_symbol: str,
+    pub mode: str,
+    pub assistance: str,
+    pub proof_sha256: str,
+    pub lean_sha256: str,
+    pub wall_ms: u32,
+    pub memory_mib: u32,
+    pub heartbeats: u32,
+}
+
+@derive(std.Json)
+pub struct ArtifactPayload {
+    pub schema_version: u32,
+    pub kind: str,
+    pub claim: ArtifactClaim,
+    pub report: std.json.Value,
+}
+
+@derive(std.Json)
+pub struct ObligationPayload {
+    pub schema_version: u32,
+    pub kind: str,
+    pub claim: ObligationClaim,
+    pub receipt: std.json.Value,
+}
+
+@derive(std.Json)
+pub struct ReportEntry {
+    pub key: str,
+    pub kind: str,
+    pub valid: bool,
+    pub payload_sha256: str,
+    pub scope: std.json.Value,
+}
+
+@derive(std.Json, Copy)
+pub struct ReportCounts {
+    pub artifact: u32,
+    pub obligation: u32,
+    pub invalid: u32,
+}
+
+@derive(std.Json)
+pub struct Report {
+    pub schema_version: u32,
+    pub project: str,
+    pub entries: Vec<ReportEntry>,
+    pub counts: ReportCounts,
+}
+
+pub struct Outcome {
+    pub ok: bool,
+    pub hit: bool,
+    pub key: str,
+    pub payload: str,
+    pub diagnostic: str,
+}
+
+struct Loaded {
+    entry: Entry,
+    payload: str,
+}
+
+@derive(std.Json)
+struct UsageDiagnostic {
+    schema_version: u32,
+    ok: bool,
+    diagnostic: str,
+}
+
+fn usage_failure() -> u8 needs { std.os.Libc } {
+    let text = std.json.encode(UsageDiagnostic {
+        schema_version: 1u32,
+        ok: false,
+        diagnostic: "usage: vialcheck cache report [--project PATH]",
+    });
+    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
+    return 2u8;
+}
+
+pub fn command_run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.len() < 2u64 || args[1] != "report" {
+        return usage_failure();
+    }
+    let project = ".";
+    let index: u64 = 2u64;
+    while index < args.len() {
+        if args[index] != "--project" {
+            return usage_failure();
+        }
+        if index + 1u64 >= args.len() {
+            return usage_failure();
+        }
+        let value = args[index + 1u64];
+        if value.is_empty() || value.starts_with("--") {
+            return usage_failure();
+        }
+        project = value;
+        index += 2u64;
+    }
+    let rep = report(project);
+    let _ = try { std.os.print("${std.json.encode(rep)}\n")? } catch { std.os.Errno { .. } => () };
+    return 0u8;
+}
+
+pub fn file_sha256(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+fn entries_root(project: str) -> Option<str> needs { std.sys.Fs } {
+    let root = std.sys.Fs.resolve(project) ?? return Option.None;
+    return Option.Some { value: "${root}/.vialcheck/cache/entries" };
+}
+
+fn entry_dir(project: str, key: str) -> Option<str> needs { std.sys.Fs } {
+    let root = entries_root(project) ?? return Option.None;
+    return Option.Some { value: "${root}/${key}" };
+}
+
+fn outcome_hit(key: str, payload: str) -> Outcome {
+    Outcome { ok: true, hit: true, key: key.clone(), payload: payload.clone(), diagnostic: "" }
+}
+
+fn outcome_published(key: str, payload: str) -> Outcome {
+    Outcome { ok: true, hit: false, key: key.clone(), payload: payload.clone(), diagnostic: "" }
+}
+
+fn outcome_failure(key: str, diagnostic: str) -> Outcome {
+    Outcome { ok: false, hit: false, key: key.clone(), payload: "", diagnostic: diagnostic.clone() }
+}
+
+// Invalidate a corrupt or partial entry: it can never yield a hit, and the
+// next producer must be able to republish the key.
+fn invalidate_entry(project: str, key: str) needs { std.sys.Fs } {
+    match entry_dir(project, key) {
+        Option.Some { value: dir } => {
+            if std.sys.Fs.exists(dir) ?? false {
+                std.sys.Fs.remove_tree(dir) ?? ();
+            }
+        },
+        Option.None => {},
+    }
+}
+
+fn load_entry(dir: str, kind: str, key: str) -> Option<Loaded> needs { std.sys.Fs } {
+    let entry_text = std.sys.Fs.read_text_os(std.path.OsPath.from_str("${dir}/entry.json")) ?? return Option.None;
+    let entry = std.json.decode<Entry>(entry_text) ?? return Option.None;
+    if entry.schema_version != 1u32 { return Option.None; }
+    if entry.kind != kind { return Option.None; }
+    if entry.key != key { return Option.None; }
+    let payload_bytes = std.sys.Fs.read("${dir}/payload.json") ?? return Option.None;
+    let digest = std.enc.hex_32(std.crypto.sha256(payload_bytes.view_of()));
+    if digest != entry.payload_sha256 { return Option.None; }
+    let payload = std.bytes.to_str(payload_bytes.view_of()) ?? return Option.None;
+    return Option.Some { value: Loaded { entry: entry, payload: payload } };
+}
+
+// A directory that exists but does not load is corrupt or partial: remove it
+// so the next producer can republish the key.
+pub fn lookup(project: str, kind: str, key: str) -> Option<Loaded> needs { std.sys.Fs } {
+    match entry_dir(project, key) {
+        Option.Some { value: dir } => {
+            match load_entry(dir, kind, key) {
+                Option.Some { value: found } => return Option.Some { value: found },
+                Option.None => {
+                    if std.sys.Fs.exists(dir) ?? false {
+                        std.sys.Fs.remove_tree(dir) ?? ();
+                    }
+                    return Option.None;
+                },
+            }
+        },
+        Option.None => return Option.None,
+    }
+}
+
+pub fn publish(project: str, kind: str, key: str, payload: str, move scope: std.json.Value) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+    match lookup(project, kind, key) {
+        Option.Some { value: found } => return outcome_hit(key, found.payload),
+        Option.None => {},
+    }
+    let root = entries_root(project) ?? return outcome_failure(key, "project path could not be resolved");
+    std.sys.Fs.make_dir_all(root) ?? return outcome_failure(key, "cannot create the cache directory");
+    let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut mktemp_cmd, "-d");
+    std.sys.arg(mut mktemp_cmd, "${root}/.stage.XXXXXX");
+    let mktemp_result = std.sys.Process.run_status(mktemp_cmd) ?? return outcome_failure(key, "cannot allocate cache staging");
+    let staged = match mktemp_result.status {
+        std.sys.Exit.Code { code } => {
+            if code != 0u8 { return outcome_failure(key, "cannot allocate cache staging"); }
+            mktemp_result.stdout.trim()
+        },
+        _ => return outcome_failure(key, "cannot allocate cache staging"),
+    };
+    if staged == "" { return outcome_failure(key, "cannot allocate cache staging"); }
+    defer {
+        if std.sys.Fs.exists(staged) ?? false {
+            std.sys.Fs.remove_tree(staged) ?? ();
+        }
+    }
+    let payload_bytes = std.bytes.of_str(payload);
+    std.sys.Fs.write_atomic("${staged}/payload.json", payload_bytes.view_of()) ?? return outcome_failure(key, "cannot write the staged payload");
+    let digest = std.enc.hex_32(std.crypto.sha256(payload_bytes.view_of()));
+    let entry = Entry {
+        schema_version: 1u32,
+        kind: kind.clone(),
+        key: key.clone(),
+        payload_sha256: digest,
+        scope: scope,
+    };
+    let entry_bytes = std.bytes.of_str(std.json.encode(entry));
+    std.sys.Fs.write_atomic("${staged}/entry.json", entry_bytes.view_of()) ?? return outcome_failure(key, "cannot write the staged entry");
+    match load_entry(staged, kind, key) {
+        Option.Some { value: validated } => {
+            let _ = validated;
+        },
+        Option.None => return outcome_failure(key, "the staged entry failed validation"),
+    }
+    let destination = "${root}/${key}";
+    std.sys.Fs.rename(staged, destination) ?? {
+        // A competing producer won the key, or the destination is corrupt.
+        match lookup(project, kind, key) {
+            Option.Some { value: found } => return outcome_hit(key, found.payload),
+            Option.None => {},
+        }
+        std.sys.Fs.rename(staged, destination) ?? {
+            match lookup(project, kind, key) {
+                Option.Some { value: found } => return outcome_hit(key, found.payload),
+                Option.None => {},
+            }
+            return outcome_failure(key, "cannot publish the cache entry");
+        };
+        return outcome_published(key, payload);
+    };
+    return outcome_published(key, payload);
+}
+
+// Keys are derived from the canonical claim encoding plus the logic version.
+// The template fixes the field order, so equal claims always produce equal
+// keys.
+pub fn artifact_key(claim: ArtifactClaim) -> str {
+    let claim_text = std.json.encode(claim);
+    let bytes = std.bytes.of_str("{\"logic_version\":${LOGIC_VERSION},\"kind\":\"${KIND_ARTIFACT}\",\"claim\":${claim_text}}");
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+pub fn obligation_key(claim: ObligationClaim) -> str {
+    let claim_text = std.json.encode(claim);
+    let bytes = std.bytes.of_str("{\"logic_version\":${LOGIC_VERSION},\"kind\":\"${KIND_OBLIGATION}\",\"claim\":${claim_text}}");
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+// A retained payload serves the claim only when its scope matches exactly.
+pub fn artifact_lookup(project: str, claim: ArtifactClaim) -> Option<ArtifactPayload> needs { std.sys.Fs } {
+    let key = artifact_key(claim);
+    match lookup(project, KIND_ARTIFACT, key) {
+        Option.Some { value: found } => {
+            let payload = std.json.decode<ArtifactPayload>(found.payload) ?? {
+                invalidate_entry(project, key);
+                return Option.None;
+            };
+            if payload.schema_version != 1u32 || payload.kind != KIND_ARTIFACT {
+                invalidate_entry(project, key);
+                return Option.None;
+            }
+            if std.json.encode(payload.claim) != std.json.encode(claim) {
+                invalidate_entry(project, key);
+                return Option.None;
+            }
+            return Option.Some { value: payload };
+        },
+        Option.None => return Option.None,
+    }
+}
+
+pub fn artifact_publish(project: str, claim: ArtifactClaim, report_value: std.json.Value) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let claim_text = std.json.encode(claim);
+    let key = artifact_key(claim);
+    let payload_text = "{\"schema_version\":1,\"kind\":\"${KIND_ARTIFACT}\",\"claim\":${claim_text},\"report\":${std.json.encode(report_value)}}";
+    let scope = std.json.decode<std.json.Value>(claim_text) ?? std.json.Value.Null;
+    let outcome = publish(project, KIND_ARTIFACT.clone(), key, payload_text, scope);
+    return outcome.ok;
+}
+
+pub fn obligation_lookup(project: str, claim: ObligationClaim) -> Option<ObligationPayload> needs { std.sys.Fs } {
+    let key = obligation_key(claim);
+    match lookup(project, KIND_OBLIGATION, key) {
+        Option.Some { value: found } => {
+            let payload = std.json.decode<ObligationPayload>(found.payload) ?? {
+                invalidate_entry(project, key);
+                return Option.None;
+            };
+            if payload.schema_version != 1u32 || payload.kind != KIND_OBLIGATION {
+                invalidate_entry(project, key);
+                return Option.None;
+            }
+            if std.json.encode(payload.claim) != std.json.encode(claim) {
+                invalidate_entry(project, key);
+                return Option.None;
+            }
+            return Option.Some { value: payload };
+        },
+        Option.None => return Option.None,
+    }
+}
+
+pub fn obligation_publish(project: str, claim: ObligationClaim, receipt_value: std.json.Value) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let claim_text = std.json.encode(claim);
+    let key = obligation_key(claim);
+    let payload_text = "{\"schema_version\":1,\"kind\":\"${KIND_OBLIGATION}\",\"claim\":${claim_text},\"receipt\":${std.json.encode(receipt_value)}}";
+    let scope = std.json.decode<std.json.Value>(claim_text) ?? std.json.Value.Null;
+    let outcome = publish(project, KIND_OBLIGATION.clone(), key, payload_text, scope);
+    return outcome.ok;
+}
+
+fn classify(dir: str, name: str) -> ReportEntry needs { std.sys.Fs } {
+    let unknown = ReportEntry {
+        key: name.clone(),
+        kind: "unknown",
+        valid: false,
+        payload_sha256: "",
+        scope: std.json.Value.Null,
+    };
+    let entry_text = std.sys.Fs.read_text_os(std.path.OsPath.from_str("${dir}/entry.json")) ?? return unknown;
+    let entry = std.json.decode<Entry>(entry_text) ?? return unknown;
+    let payload_bytes = std.sys.Fs.read("${dir}/payload.json") ?? {
+        return ReportEntry {
+            key: entry.key.clone(),
+            kind: entry.kind.clone(),
+            valid: false,
+            payload_sha256: entry.payload_sha256.clone(),
+            scope: entry.scope,
+        };
+    };
+    let digest = std.enc.hex_32(std.crypto.sha256(payload_bytes.view_of()));
+    let valid = digest == entry.payload_sha256;
+    return ReportEntry {
+        key: entry.key.clone(),
+        kind: entry.kind.clone(),
+        valid: valid,
+        payload_sha256: entry.payload_sha256.clone(),
+        scope: entry.scope,
+    };
+}
+
+pub fn report(project: str) -> Report needs { std.sys.Fs } {
+    let entries: Vec<ReportEntry> = [];
+    let artifact_count: u32 = 0u32;
+    let obligation_count: u32 = 0u32;
+    let invalid_count: u32 = 0u32;
+    let resolved = std.sys.Fs.resolve(project) ?? "";
+    match entries_root(project) {
+        Option.Some { value: dir } => {
+            let listing = std.sys.Fs.list_lossless(dir) ?? {
+                return Report {
+                    schema_version: 1u32,
+                    project: resolved,
+                    entries: entries,
+                    counts: ReportCounts { artifact: artifact_count, obligation: obligation_count, invalid: invalid_count },
+                };
+            };
+            if listing.invalid.len() != 0u64 {
+                return Report {
+                    schema_version: 1u32,
+                    project: resolved,
+                    entries: entries,
+                    counts: ReportCounts { artifact: artifact_count, obligation: obligation_count, invalid: invalid_count },
+                };
+            }
+            for item in listing.entries {
+                let name = item.name;
+                if name.starts_with(".") {
+                    continue;
+                }
+                let path = "${dir}/${name}";
+                let st = std.sys.Fs.stat(path) ?? continue;
+                if !(st.kind is std.sys.FileKind.Dir) {
+                    continue;
+                }
+                let classified = classify(path, name);
+                if classified.valid && classified.kind == KIND_ARTIFACT {
+                    artifact_count += 1u32;
+                } else if classified.valid && classified.kind == KIND_OBLIGATION {
+                    obligation_count += 1u32;
+                } else {
+                    invalid_count += 1u32;
+                }
+                entries.push(classified);
+            }
+        },
+        Option.None => {},
+    }
+    return Report {
+        schema_version: 1u32,
+        project: resolved,
+        entries: entries,
+        counts: ReportCounts { artifact: artifact_count, obligation: obligation_count, invalid: invalid_count },
+    };
+}

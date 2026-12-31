@@ -1,0 +1,213 @@
+namespace vialcheck_infer_command;
+
+@derive(std.Json)
+struct Request {
+    version: u32,
+    capture_directory: str,
+    source_directory: str,
+    compiler: str,
+    package: str,
+    export_name: str,
+    use_source_order: bool,
+}
+
+@derive(std.Json)
+struct Capture {
+    profile: str,
+    compiler_revision: str,
+    compiler_sha256: str,
+    source_sha256: str,
+    bir_sha256: str,
+    wasm_sha256: str,
+}
+
+@derive(std.Json)
+struct Binding {
+    profile: str,
+    capture_sha256: str,
+    source_sha256: str,
+    compiler_sha256: str,
+    bir_sha256: str,
+    wasm_sha256: str,
+    export_name: str,
+}
+
+@derive(std.Json)
+struct Patch {
+    version: u32,
+    binding: Binding,
+    link_id: str,
+    candidate_id: str,
+}
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    ok: bool,
+    status: str,
+    diagnostic: str,
+    binding: Binding,
+    compiler_revision: str,
+    source_line: u64,
+    source_column: u64,
+    bir_definition_id: u32,
+    wasm_selector: str,
+    wasm_memory_layout: str,
+    bir_fields: Vec<vialcheck_infer.BirField>,
+    links: Vec<vialcheck_infer.Link>,
+    validated_link: str,
+    validated_candidate: str,
+    release_eligible: bool,
+}
+
+@derive(std.Json)
+struct Failure {
+    version: u32,
+    ok: bool,
+    status: str,
+    diagnostic: str,
+    release_eligible: bool,
+}
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn invalid(message: str) -> u8 needs { std.os.Libc } {
+    emit(std.json.encode(Failure { version: 1u32, ok: false, status: "invalid", diagnostic: message.clone(), release_eligible: false }));
+    return 2u8;
+}
+
+fn directory(root: str, relative: str) -> Option<str> needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) {
+        return Option.None;
+    }
+    let path = std.sys.Fs.resolve("${root}/${relative}") ?? return Option.None;
+    if path != root && !path.starts_with("${root}/") { return Option.None; }
+    return Option.Some { value: path };
+}
+
+fn digest(capture: str, name: str) -> str needs { std.sys.Fs } {
+    let path = std.sys.Fs.resolve("${capture}/${name}") ?? return "";
+    if !path.starts_with("${capture}/") { return ""; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let data = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(data.view_of()));
+}
+
+fn inspect_bir(compiler: str, path: str, exported: str) -> Option<vialcheck_infer.BirLayout> needs { std.sys.Process } {
+    let command = std.sys.command(compiler);
+    command.timeout_ns = 30000000000u64;
+    std.sys.arg(mut command, "--vialcheck-bir-layout");
+    std.sys.arg(mut command, path);
+    std.sys.arg(mut command, exported);
+    let response = std.sys.Process.run_status(command) ?? return Option.None;
+    let code = match response.status { std.sys.Exit.Code { code } => code, _ => 1u8, };
+    if code != 0u8 { return Option.None; }
+    let layout = std.json.decode<vialcheck_infer.BirLayout>(response.stdout) ?? return Option.None;
+    if layout.version != 1u32 || layout.target != "wasm32-unknown-unknown" || layout.export_name != exported {
+        return Option.None;
+    }
+    return Option.Some { value: layout };
+}
+
+fn validate_patch(root: str, name: str, mut report: Report) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let input = vialcheck_spec_project_input.read(root, name);
+    if !input.ok { return invalid(input.diagnostic); }
+    let patch = std.json.decode<Patch>(input.text) ?? return invalid("invalid repair patch");
+    if patch.version != 1u32 { return invalid("unsupported repair patch version"); }
+    let reason = "repair does not select an unresolved link candidate";
+    if std.json.encode(patch.binding) != std.json.encode(report.binding) {
+        reason = "repair is stale for the current capture or source";
+    } else {
+        for link in report.links {
+            if link.id == patch.link_id && link.status == "unresolved" {
+                for candidate in link.candidates {
+                    if candidate.id == patch.candidate_id {
+                        report.status = "repair-validated";
+                        report.validated_link = link.id.clone();
+                        report.validated_candidate = candidate.id.clone();
+                        emit(std.json.encode(report));
+                        return 0u8;
+                    }
+                }
+            }
+        }
+    }
+    report.ok = false;
+    report.status = "repair-rejected";
+    report.diagnostic = reason;
+    emit(std.json.encode(report));
+    return 1u8;
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    if args.len() < 4u64 { return invalid("usage: vialcheck mapping inspect|unresolved PROJECT REQUEST or mapping validate PROJECT REQUEST PATCH"); }
+    let action = args[1u64].clone();
+    if (action == "validate" && args.len() != 5u64) ||
+        ((action == "inspect" || action == "unresolved") && args.len() != 4u64) ||
+        (action != "inspect" && action != "unresolved" && action != "validate") {
+        return invalid("invalid mapping command or arguments");
+    }
+
+    let root = std.sys.Fs.resolve(args[2u64]) ?? return invalid("project directory cannot be resolved");
+    let input = vialcheck_spec_project_input.read(root, args[3u64]);
+    if !input.ok { return invalid(input.diagnostic); }
+    let request = std.json.decode<Request>(input.text) ?? return invalid("invalid mapping request");
+    if request.version != 1u32 || !request.compiler.starts_with("/") || request.package.is_empty() {
+        return invalid("mapping requires version 1, an absolute compiler path and a package name");
+    }
+    for ch in request.package.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+            !(ch >= '0' && ch <= '9') && ch != '_' { return invalid("invalid package name"); }
+    }
+    let capture_dir = directory(root, request.capture_directory) ?? return invalid("invalid capture directory");
+    let source_dir = directory(root, request.source_directory) ?? return invalid("invalid source directory");
+    let capture = vialcheck_spec_project_input.read(root, "${request.capture_directory}/capture.json");
+    if !capture.ok { return invalid(capture.diagnostic); }
+    let record = std.json.decode<Capture>(capture.text) ?? return invalid("invalid capture record");
+    let verified = vialcheck_artifact_pair.validate(capture_dir, request.compiler, source_dir, record.profile, "");
+    if !verified.ok { return invalid(verified.diagnostic); }
+    let source = vialcheck_spec_project_input.read(root, "${request.source_directory}/${request.package}.blood");
+    if !source.ok { return invalid(source.diagnostic); }
+    if source.sha256 != record.source_sha256 { return invalid("source differs from capture"); }
+    let specification = vialcheck_infer_source.parse(source.text, request.export_name);
+    if !specification.ok { return invalid(specification.diagnostic); }
+    if digest(capture_dir, "consume.bir") != record.bir_sha256 || digest(capture_dir, "consume.wasm") != record.wasm_sha256 {
+        return invalid("artifact bytes differ from capture");
+    }
+
+    let bir = inspect_bir(request.compiler, "${capture_dir}/consume.bir", request.export_name) ??
+        return invalid("BIR export layout unavailable from capture compiler");
+    let wasm = vialcheck_infer_wasm.inspect("wasm-tools", "${capture_dir}/consume.wasm", request.export_name);
+    if !wasm.ok { return invalid(wasm.diagnostic); }
+    if digest(capture_dir, "consume.bir") != record.bir_sha256 || digest(capture_dir, "consume.wasm") != record.wasm_sha256 ||
+        digest(capture_dir, "capture.json") != capture.sha256 {
+        return invalid("build evidence changed during inspection");
+    }
+
+    let recovered = vialcheck_infer.recover(specification, bir, wasm, request.use_source_order);
+    let links: Vec<vialcheck_infer.Link> = [];
+    for link in recovered {
+        if action != "unresolved" || link.status == "unresolved" {
+            links.push(link.clone());
+        }
+    }
+    let report = Report {
+        version: 1u32, ok: true, status: if action == "unresolved" { "unresolved" } else { "inspected" }, diagnostic: "",
+        binding: Binding {
+            profile: record.profile, capture_sha256: capture.sha256,
+            source_sha256: source.sha256, compiler_sha256: record.compiler_sha256,
+            bir_sha256: record.bir_sha256, wasm_sha256: record.wasm_sha256, export_name: request.export_name,
+        },
+        compiler_revision: record.compiler_revision, source_line: specification.line, source_column: specification.column,
+        bir_definition_id: bir.definition_id, wasm_selector: wasm.selector,
+        wasm_memory_layout: "unresolved-without-source-location-evidence",
+        bir_fields: bir.fields, links: links, validated_link: "", validated_candidate: "",
+        release_eligible: false,
+    };
+    if action == "validate" { return validate_patch(root, args[4u64], mut report); }
+    emit(std.json.encode(report));
+    return 0u8;
+}

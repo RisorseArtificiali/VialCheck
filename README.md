@@ -86,6 +86,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Generate and check editable Lean drafts](docs/reference/spec.md)
 - [Import and replay Blood unit tests](docs/reference/import.md)
 - [Check Lean ledger mappings](docs/reference/map.md)
+- [Review and approve a Lean specification](docs/reference/approval.md)
 
 ## Governance
 

@@ -1,12 +1,5 @@
 namespace vialcheck_mapping_command;
 
-struct Input {
-    ok: bool,
-    text: str,
-    sha256: str,
-    diagnostic: str,
-}
-
 @derive(std.Json)
 struct MapResult {
     ok: bool,
@@ -18,30 +11,6 @@ struct MapResult {
     generated_lean: str,
     proved_links: Vec<str>,
     assumed_operations: Vec<vialcheck_mapping.OperationLink>,
-}
-
-fn invalid_input(message: str) -> Input {
-    Input { ok: false, text: "", sha256: "", diagnostic: message.clone() }
-}
-
-fn read_input(root: str, relative: str) -> Input needs { std.sys.Fs } {
-    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) {
-        return invalid_input("input must be a project-relative file");
-    }
-    let resolved = std.sys.Fs.resolve("${root}/${relative}") ??
-        return invalid_input("input path could not be resolved");
-    if !resolved.starts_with("${root}/") {
-        return invalid_input("input path escapes the project");
-    }
-    let metadata = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(resolved)) ??
-        return invalid_input("input metadata could not be read");
-    if !(metadata.kind is std.sys.FileKind.File) {
-        return invalid_input("input is not a regular file");
-    }
-    let bytes = std.sys.Fs.read(resolved) ?? return invalid_input("input could not be read");
-    let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
-    let text = std.bytes.to_str(bytes.view_of()) ?? return invalid_input("input is not UTF-8");
-    Input { ok: true, text: text.clone(), sha256: digest, diagnostic: "" }
 }
 
 fn emit(report: MapResult, code: u8) -> u8 needs { std.os.Libc } {
@@ -60,9 +29,9 @@ fn invalid(message: str) -> u8 needs { std.os.Libc } {
 
 pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
     let root = std.sys.Fs.resolve(options.project) ?? return invalid("project path could not be resolved");
-    let mapping_input = read_input(root, options.source);
+    let mapping_input = vialcheck_spec_project_input.read(root, options.source);
     if !mapping_input.ok { return invalid(mapping_input.diagnostic); }
-    let explicit_input = read_input(root, options.explicit);
+    let explicit_input = vialcheck_spec_project_input.read(root, options.explicit);
     if !explicit_input.ok { return invalid(explicit_input.diagnostic); }
     let checked = vialcheck_mapping.check(mapping_input.text);
     if !checked.ok { return invalid(checked.diagnostic); }

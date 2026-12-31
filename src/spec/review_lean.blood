@@ -1,0 +1,46 @@
+namespace vialcheck_spec_review_lean;
+
+pub struct Check {
+    pub ok: bool,
+    pub diagnostic: str,
+}
+
+fn failure(message: str) -> Check {
+    Check { ok: false, diagnostic: message.clone() }
+}
+
+pub fn verify(lean: str, specification: str, evidence: str) -> Check needs { std.sys.Fs, std.sys.Process } {
+    let allocator = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut allocator, "-d");
+    let allocated = std.sys.Process.run_status(allocator) ?? return failure("could not create review directory");
+    let allocation_status = match allocated.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    let directory = allocated.stdout.trim();
+    if allocation_status != 0u8 || directory.is_empty() {
+        return failure("could not create review directory");
+    }
+    defer { std.sys.Fs.remove_tree(directory) ?? (); }
+
+    let combined = "${specification}\n${evidence}\n";
+    let bytes = std.bytes.of_str(combined);
+    std.sys.Fs.write_atomic("${directory}/Review.lean", bytes.view_of()) ?? return failure("could not write review module");
+    let cmd = std.sys.command(lean);
+    cmd.cwd = directory.clone();
+    std.sys.arg(mut cmd, "-DwarningAsError=true");
+    std.sys.arg(mut cmd, "-o");
+    std.sys.arg(mut cmd, "Review.olean");
+    std.sys.arg(mut cmd, "Review.lean");
+    let output = std.sys.Process.run_status(cmd) ?? return failure("could not start Lean");
+    let code = match output.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 {
+        return failure("Lean review failed: ${output.stdout}\n${output.stderr}");
+    }
+    let compiled = std.sys.Fs.read("${directory}/Review.olean") ?? return failure("Lean did not produce Review.olean");
+    if compiled.len() == 0u64 { return failure("Lean produced an empty review module"); }
+    return Check { ok: true, diagnostic: "" };
+}

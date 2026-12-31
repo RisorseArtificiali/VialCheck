@@ -1,0 +1,32 @@
+namespace vialcheck_spec_project_input;
+
+pub struct Input {
+    pub ok: bool,
+    pub text: str,
+    pub sha256: str,
+    pub diagnostic: str,
+}
+
+fn invalid_input(message: str) -> Input {
+    Input { ok: false, text: "", sha256: "", diagnostic: message.clone() }
+}
+
+pub fn read(root: str, relative: str) -> Input needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) {
+        return invalid_input("input must be a project-relative file");
+    }
+    let resolved = std.sys.Fs.resolve("${root}/${relative}") ??
+        return invalid_input("input path could not be resolved");
+    if !resolved.starts_with("${root}/") {
+        return invalid_input("input path escapes the project");
+    }
+    let metadata = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(resolved)) ??
+        return invalid_input("input metadata could not be read");
+    if !(metadata.kind is std.sys.FileKind.File) {
+        return invalid_input("input is not a regular file");
+    }
+    let bytes = std.sys.Fs.read(resolved) ?? return invalid_input("input could not be read");
+    let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+    let text = std.bytes.to_str(bytes.view_of()) ?? return invalid_input("input is not UTF-8");
+    Input { ok: true, text: text.clone(), sha256: digest, diagnostic: "" }
+}

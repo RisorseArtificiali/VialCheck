@@ -1,0 +1,44 @@
+namespace vialcheck_spec_review_text;
+
+@derive(std.Json)
+pub struct Presentation {
+    pub examples: Vec<str>,
+    pub edge_cases: Vec<str>,
+    pub vacuity_notes: Vec<str>,
+    pub added_assumptions: Vec<str>,
+    pub removed_assumptions: Vec<str>,
+}
+
+fn absent_lines(left: Vec<str>, right: Vec<str>) -> Vec<str> {
+    let absent: Vec<str> = [];
+    for line in left {
+        if line.trim().is_empty() { continue; }
+        let found = false;
+        for previous in right {
+            if previous == line { found = true; break; }
+        }
+        if !found { absent.push(line.clone()); }
+    }
+    return absent;
+}
+
+pub fn describe(assumptions: str, previous: str, evidence: str) -> Presentation {
+    let examples: Vec<str> = [];
+    let edge_cases: Vec<str> = [];
+    let vacuity_notes: Vec<str> = [];
+    for raw in evidence.split("\n") {
+        let line = raw.trim();
+        if line.starts_with("-- Example: ") { examples.push(line.clone()); }
+        if line.starts_with("-- Edge case: ") { edge_cases.push(line.clone()); }
+        if line.starts_with("-- Vacuity: ") { vacuity_notes.push(line.clone()); }
+    }
+    let current_lines = assumptions.split("\n");
+    let previous_lines = previous.split("\n");
+    return Presentation {
+        examples: examples,
+        edge_cases: edge_cases,
+        vacuity_notes: vacuity_notes,
+        added_assumptions: absent_lines(current_lines, previous_lines),
+        removed_assumptions: absent_lines(previous_lines, current_lines),
+    };
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Specification approval v1",
+  "type": "object",
+  "required": [
+    "version",
+    "property_id",
+    "specification_sha256",
+    "assumptions_sha256",
+    "approved_by",
+    "decision_ref"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "property_id": { "type": "string", "pattern": "\\S" },
+    "specification_sha256": { "$ref": "#/$defs/sha256" },
+    "assumptions_sha256": { "$ref": "#/$defs/sha256" },
+    "approved_by": { "type": "string", "pattern": "\\S" },
+    "decision_ref": { "type": "string", "pattern": "\\S" },
+    "candidate_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "approved_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

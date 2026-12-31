@@ -1,0 +1,2 @@
+P1: The earlier proposal admits a positive refund.
+P2: The bounds are inconsistent.

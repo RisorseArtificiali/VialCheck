@@ -1,0 +1,94 @@
+namespace vialcheck_spec_approval;
+
+@derive(std.Json)
+pub struct Approval {
+    version: u32,
+    property_id: str,
+    specification_sha256: str,
+    assumptions_sha256: str,
+    approved_by: str,
+    decision_ref: str,
+}
+
+@derive(std.Json)
+pub struct Decision {
+    pub ok: bool,
+    pub release_eligible: bool,
+    pub status: str,
+    pub property_id: str,
+    pub specification_sha256: str,
+    pub assumptions_sha256: str,
+    pub approved_by: str,
+    pub decision_ref: str,
+    pub diagnostic: str,
+}
+
+fn valid_digest(value: str) -> bool {
+    if value.len() != 64u64 { return false; }
+    let i: u64 = 0u64;
+    while i < 64u64 {
+        let digit = value.byte(i);
+        if !((digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f')) {
+            return false;
+        }
+        i += 1u64;
+    }
+    return true;
+}
+
+fn receipt(
+    ok: bool,
+    release_eligible: bool,
+    status: str,
+    property_id: str,
+    specification_sha256: str,
+    assumptions_sha256: str,
+    approved_by: str,
+    decision_ref: str,
+    diagnostic: str
+) -> Decision {
+    return Decision {
+        ok: ok,
+        release_eligible: release_eligible,
+        status: status.clone(),
+        property_id: property_id.clone(),
+        specification_sha256: specification_sha256.clone(),
+        assumptions_sha256: assumptions_sha256.clone(),
+        approved_by: approved_by.clone(),
+        decision_ref: decision_ref.clone(),
+        diagnostic: diagnostic.clone(),
+    };
+}
+
+pub fn assess(property_id: str, specification_sha256: str, assumptions_sha256: str, approval_json: str, has_approval: bool, profile: str) -> Decision {
+    let development = profile == "development";
+    let release = profile == "release";
+    let request_valid = !property_id.trim().is_empty() && (development || release) && valid_digest(specification_sha256) && valid_digest(assumptions_sha256);
+    if !request_valid {
+        return receipt(false, false, "invalid", property_id, specification_sha256, assumptions_sha256, "", "", "invalid request");
+    }
+
+    if !has_approval {
+        return receipt(development, false, "provisional", property_id, specification_sha256, assumptions_sha256, "", "", "approval record missing");
+    }
+
+    let decoded = std.json.decode<Approval>(approval_json) ?? return receipt(false, false, "invalid", property_id, specification_sha256, assumptions_sha256, "", "", "invalid approval record");
+    let record_valid = decoded.version == 1 && decoded.property_id == property_id && valid_digest(decoded.specification_sha256) && valid_digest(decoded.assumptions_sha256) && !decoded.approved_by.trim().is_empty() && !decoded.decision_ref.trim().is_empty();
+    if !record_valid {
+        return receipt(false, false, "invalid", property_id, specification_sha256, assumptions_sha256, "", "", "invalid approval record");
+    }
+
+    if decoded.specification_sha256 != specification_sha256 || decoded.assumptions_sha256 != assumptions_sha256 {
+        let changed = if decoded.specification_sha256 != specification_sha256 && decoded.assumptions_sha256 != assumptions_sha256 {
+            "specification_sha256 and assumptions_sha256"
+        } else if decoded.specification_sha256 != specification_sha256 {
+            "specification_sha256"
+        } else {
+            "assumptions_sha256"
+        };
+        let diagnostic = "approval no longer matches: ${changed}";
+        return receipt(development, false, "provisional", property_id, specification_sha256, assumptions_sha256, decoded.approved_by.clone(), decoded.decision_ref.clone(), diagnostic);
+    }
+
+    return receipt(true, true, "approved", property_id, specification_sha256, assumptions_sha256, decoded.approved_by.clone(), decoded.decision_ref.clone(), "approval matches");
+}

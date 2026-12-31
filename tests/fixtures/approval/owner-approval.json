@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "property_id": "rollback",
+  "specification_sha256": "01ec0bbdbdfbea7fb80f2a2fabfe54152fce796423b1ae0cd8ff43d9b5315877",
+  "assumptions_sha256": "395e5be1f691ad2272c6e4295ba6621217df36cb5947d51e009a2031f119ade9",
+  "approved_by": "maeste",
+  "decision_ref": "VialCheck issue #18 owner approval at candidate b3e1f8e42ddfcf6d31fa49426f64cdad4bd35db7",
+  "candidate_commit": "b3e1f8e42ddfcf6d31fa49426f64cdad4bd35db7",
+  "approved_at": "2026-12-31T07:31:27Z"
+}

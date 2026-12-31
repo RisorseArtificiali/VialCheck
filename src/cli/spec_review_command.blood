@@ -1,0 +1,74 @@
+namespace vialcheck_spec_review_command;
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    ok: bool,
+    status: str,
+    property_id: str,
+    origin: str,
+    specification_sha256: str,
+    assumptions_sha256: str,
+    prior_assumptions_sha256: str,
+    evidence_sha256: str,
+    evidence_source: str,
+    presentation: vialcheck_spec_review_text.Presentation,
+    diagnostic: str,
+}
+
+fn emit(report: Report, code: u8) -> u8 needs { std.os.Libc } {
+    let encoded = std.json.encode(report);
+    let _ = try { std.os.print("${encoded}\n")? } catch { std.os.Errno { .. } => () };
+    return code;
+}
+
+fn invalid(options: vialcheck_spec_options.SpecOptions, message: str) -> u8 needs { std.os.Libc } {
+    return emit(Report {
+        version: 1u32, ok: false, status: "invalid",
+        property_id: options.property_id.clone(), origin: options.origin.clone(),
+        specification_sha256: "", assumptions_sha256: "", prior_assumptions_sha256: "",
+        evidence_sha256: "", evidence_source: "", presentation: vialcheck_spec_review_text.describe("", "", ""),
+        diagnostic: message.clone(),
+    }, 2u8);
+}
+
+pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    if options.origin != "human" && options.origin != "agent" {
+        return invalid(options, "origin must be human or agent");
+    }
+
+    let root = std.sys.Fs.resolve(options.project) ?? return invalid(options, "project path could not be resolved");
+    let specification = vialcheck_spec_project_input.read(root, options.source);
+    if !specification.ok { return invalid(options, specification.diagnostic); }
+    let assumptions = vialcheck_spec_project_input.read(root, options.assumptions_file);
+    if !assumptions.ok { return invalid(options, assumptions.diagnostic); }
+    let evidence = vialcheck_spec_project_input.read(root, options.review_evidence);
+    if !evidence.ok { return invalid(options, evidence.diagnostic); }
+    if evidence.text.trim().is_empty() { return invalid(options, "review evidence is empty"); }
+
+    let previous_text = "";
+    let previous_sha256 = "";
+    if !options.prior_assumptions.is_empty() {
+        let previous = vialcheck_spec_project_input.read(root, options.prior_assumptions);
+        if !previous.ok { return invalid(options, previous.diagnostic); }
+        previous_text = previous.text.clone();
+        previous_sha256 = previous.sha256.clone();
+    }
+
+    let presentation = vialcheck_spec_review_text.describe(assumptions.text, previous_text, evidence.text);
+    let checked = vialcheck_spec_review_lean.verify(options.lean, specification.text, evidence.text);
+    return emit(Report {
+        version: 1u32,
+        ok: checked.ok,
+        status: if checked.ok { "review_checked" } else { "review_rejected" },
+        property_id: options.property_id.clone(),
+        origin: options.origin.clone(),
+        specification_sha256: specification.sha256.clone(),
+        assumptions_sha256: assumptions.sha256.clone(),
+        prior_assumptions_sha256: previous_sha256.clone(),
+        evidence_sha256: evidence.sha256.clone(),
+        evidence_source: evidence.text.clone(),
+        presentation: presentation,
+        diagnostic: checked.diagnostic.clone(),
+    }, if checked.ok { 0u8 } else { 1u8 });
+}

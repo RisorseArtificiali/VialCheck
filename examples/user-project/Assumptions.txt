@@ -1,0 +1,4 @@
+The caller supplies the previous inventory total and requested increment as unsigned 32-bit values.
+On a successful update, the storage recorder returns the proposed total and increases its count of write requests by one.
+The packed observation contains the resulting total in the lower 32 bits and the number of write requests in the upper 32 bits.
+The storage recorder checks the request contract. Persistence by an external storage implementation is a separate assumption.

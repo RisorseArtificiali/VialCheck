@@ -87,6 +87,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Import and replay Blood unit tests](docs/reference/import.md)
 - [Check Lean ledger mappings](docs/reference/map.md)
 - [Inspect artifact correspondence](docs/reference/infer.md)
+- [Qualify a user project](docs/reference/userproof.md)
 - [Review and approve a Lean specification](docs/reference/approval.md)
 - [Generate proof obligations](docs/reference/goals.md)
 - [Check a proof obligation](docs/reference/tactics.md)

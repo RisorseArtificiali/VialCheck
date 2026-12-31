@@ -29,6 +29,8 @@ cp "$SCRIPT_DIR/package.lock" "$STAGE/package.lock"
 cp "$SCRIPT_DIR/frontends/blood/capture.blood" "$STAGE"/
 cp "$SCRIPT_DIR/frontends/blood/capture_contract.blood" "$STAGE"/
 cp "$SCRIPT_DIR/frontends/blood/project.blood" "$STAGE"/
+cp "$SCRIPT_DIR/frontends/blood/assess_lex.blood" "$STAGE/"
+cp "$SCRIPT_DIR/frontends/blood/import.blood" "$STAGE/"
 B64="$(base64 < "$SCRIPT_DIR/frontends/blood/validate_capture.py" | tr -d "\n")"
 cat > "$STAGE/capture_validation_source.blood" <<EOF
 namespace vialcheck_capture_validation_source;

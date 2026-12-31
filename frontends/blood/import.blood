@@ -1,0 +1,573 @@
+namespace vialcheck_blood_import;
+
+@derive(std.Json)
+pub struct SourceLocation {
+    pub path: str,
+    pub line: u64,
+    pub column: u64,
+}
+
+@derive(std.Json)
+pub struct InitialState {
+    pub value: u64,
+}
+
+@derive(std.Json)
+pub struct EffectReply {
+    pub service: str,
+    pub operation: str,
+    pub arguments: Vec<u64>,
+    pub reply: u64,
+}
+
+@derive(std.Json)
+pub struct ScenarioStep {
+    pub input: Vec<u64>,
+    pub replies: Vec<EffectReply>,
+}
+
+@derive(std.Json)
+pub struct Scenario {
+    pub version: u32,
+    pub id: str,
+    pub source: SourceLocation,
+    pub preconditions: Vec<str>,
+    pub initial_state: InitialState,
+    pub steps: Vec<ScenarioStep>,
+    pub expected_value: u64,
+}
+
+@derive(std.Json)
+pub struct Exclusion {
+    pub id: str,
+    pub source: SourceLocation,
+    pub reason: str,
+}
+
+@derive(std.Json)
+pub struct ImportReport {
+    pub version: u32,
+    pub scenarios: Vec<Scenario>,
+    pub exclusions: Vec<Exclusion>,
+}
+
+pub struct TestBlock {
+    pub id: str,
+    pub line: u64,
+    pub column: u64,
+    pub body_start: u64,
+    pub body_end: u64,
+}
+
+pub fn test_blocks(tokens: Vec<vialcheck_assess_lex.Token>) -> Vec<TestBlock> {
+    let blocks: Vec<TestBlock> = [];
+    let i: u64 = 0u64;
+    while i < tokens.len() {
+        let test_token = tokens[i];
+        let is_identifier = test_token.kind == "identifier";
+        let is_test = is_identifier && test_token.text == "test";
+        if is_test && i + 2u64 < tokens.len() {
+            let name_token = tokens[i + 1u64];
+            let open_token = tokens[i + 2u64];
+            let is_string = name_token.kind == "string";
+            let is_punctuation = open_token.kind == "punctuation";
+            let is_open = is_punctuation && open_token.text == "{";
+            let text = name_token.text.clone();
+            let has_quotes = text.len() >= 2u64 && text.byte(0u64) == '"' && text.byte(text.len() - 1u64) == '"';
+            if is_string && has_quotes && is_open {
+                let decoded = std.json.decode<str>(text) ?? text;
+                let id = decoded;
+                let body_start = i + 3u64;
+                let depth: u64 = 1u64;
+                let cursor: u64 = body_start;
+                let closing: u64 = tokens.len();
+                while cursor < tokens.len() {
+                    let token = tokens[cursor];
+                    if token.kind == "punctuation" {
+                        if token.text == "{" {
+                            depth = depth + 1u64;
+                        } else if token.text == "}" {
+                            depth = depth - 1u64;
+                            if depth == 0u64 {
+                                closing = cursor;
+                                break;
+                            }
+                        }
+                    }
+                    cursor = cursor + 1u64;
+                }
+                if closing < tokens.len() {
+                    blocks.push(TestBlock {
+                        id: id,
+                        line: test_token.line,
+                        column: test_token.column,
+                        body_start: body_start,
+                        body_end: closing,
+                    });
+                }
+                i = closing + 1u64;
+                continue;
+            }
+        }
+        if test_token.kind == "punctuation" && test_token.text == "{" {
+            let depth: u64 = 1u64;
+            let cursor: u64 = i + 1u64;
+            while cursor < tokens.len() && depth > 0u64 {
+                let token = tokens[cursor];
+                if token.kind == "punctuation" {
+                    if token.text == "{" {
+                        depth = depth + 1u64;
+                    } else if token.text == "}" {
+                        depth = depth - 1u64;
+                    }
+                }
+                cursor = cursor + 1u64;
+            }
+            i = cursor;
+            continue;
+        }
+        i = i + 1u64;
+    }
+    blocks
+}
+
+pub struct U32Literal {
+    pub ok: bool,
+    value: u64,
+    next: u64,
+}
+
+pub fn read_u32(tokens: Vec<vialcheck_assess_lex.Token>, start: u64, limit: u64) -> U32Literal {
+    if start >= limit || start >= tokens.len() {
+        return U32Literal { ok: false, value: 0u64, next: start };
+    }
+    if limit - start < 2u64 || tokens.len() - start < 2u64 {
+        return U32Literal { ok: false, value: 0u64, next: start };
+    }
+    let first = tokens[start];
+    let second = tokens[start + 1u64];
+    if first.kind != "number" || second.kind != "identifier" || second.text != "u32" {
+        return U32Literal { ok: false, value: 0u64, next: start };
+    }
+    if first.line != second.line || second.column != first.column + first.text.len() {
+        return U32Literal { ok: false, value: 0u64, next: start };
+    }
+    let text = first.text;
+    if text.len() == 0u64 {
+        return U32Literal { ok: false, value: 0u64, next: start };
+    }
+    let value: u64 = 0u64;
+    let index: u64 = 0u64;
+    while index < text.len() {
+        let digit = text.byte(index);
+        if digit < '0' || digit > '9' {
+            return U32Literal { ok: false, value: 0u64, next: start };
+        }
+        value = value * 10u64 + digit.to_u64() - 48u64;
+        if value > 4294967295u64 {
+            return U32Literal { ok: false, value: 0u64, next: start };
+        }
+        index = index + 1u64;
+    }
+    U32Literal { ok: true, value: value, next: start + 2u64 }
+}
+
+pub struct RecordedScalarFixture {
+    pub service: str,
+    pub layer: str,
+    pub operation: str,
+    pub match_argument: u64,
+    pub match_reply: u64,
+    pub default_reply: u64,
+}
+
+pub fn recorded_fixtures(tokens: Vec<vialcheck_assess_lex.Token>) -> Vec<RecordedScalarFixture> {
+    let fixtures: Vec<RecordedScalarFixture> = [];
+    let i: u64 = 0u64;
+    let depth: u64 = 0u64;
+    while i < tokens.len() {
+        let token = tokens[i];
+        if depth == 0u64 && token.kind == "identifier" && token.text == "layer" && i + 1u64 < tokens.len() {
+            let service_token = tokens[i + 1u64];
+            if service_token.kind == "identifier" && i + 6u64 < tokens.len() {
+                let dot_token = tokens[i + 2u64];
+                let layer_token = tokens[i + 3u64];
+                let colon_token = tokens[i + 4u64];
+                let service_again_token = tokens[i + 5u64];
+                let open_token = tokens[i + 6u64];
+                if dot_token.kind == "punctuation" && dot_token.text == "." &&
+                    layer_token.kind == "identifier" && colon_token.kind == "punctuation" &&
+                    colon_token.text == ":" && service_again_token.kind == "identifier" &&
+                    service_again_token.text == service_token.text &&
+                    open_token.kind == "punctuation" && open_token.text == "{" {
+                    let body_start: u64 = i + 7u64;
+                    if body_start + 28u64 < tokens.len() {
+                        let fn_token = tokens[body_start];
+                        let operation_token = tokens[body_start + 1u64];
+                        let open_paren_token = tokens[body_start + 2u64];
+                        let param_token = tokens[body_start + 3u64];
+                        let param_colon_token = tokens[body_start + 4u64];
+                        let param_type_token = tokens[body_start + 5u64];
+                        let close_paren_token = tokens[body_start + 6u64];
+                        let arrow_dash_token = tokens[body_start + 7u64];
+                        let arrow_token = tokens[body_start + 8u64];
+                        let return_type_token = tokens[body_start + 9u64];
+                        let method_open_token = tokens[body_start + 10u64];
+                        let if_token = tokens[body_start + 11u64];
+                        let param_again_token = tokens[body_start + 12u64];
+                        let equal_token = tokens[body_start + 13u64];
+                        let equal_again_token = tokens[body_start + 14u64];
+                        let shape_matches = fn_token.kind == "identifier" && fn_token.text == "fn" &&
+                            operation_token.kind == "identifier" &&
+                            open_paren_token.kind == "punctuation" && open_paren_token.text == "(" &&
+                            param_token.kind == "identifier" &&
+                            param_colon_token.kind == "punctuation" && param_colon_token.text == ":" &&
+                            param_type_token.kind == "identifier" && param_type_token.text == "u32" &&
+                            close_paren_token.kind == "punctuation" && close_paren_token.text == ")" &&
+                            arrow_dash_token.kind == "punctuation" && arrow_dash_token.text == "-" &&
+                            arrow_token.kind == "punctuation" && arrow_token.text == ">" &&
+                            return_type_token.kind == "identifier" && return_type_token.text == "u32" &&
+                            method_open_token.kind == "punctuation" && method_open_token.text == "{" &&
+                            if_token.kind == "identifier" && if_token.text == "if" &&
+                            param_again_token.kind == "identifier" &&
+                            param_again_token.text == param_token.text &&
+                            equal_token.kind == "punctuation" && equal_token.text == "=" &&
+                            equal_again_token.kind == "punctuation" && equal_again_token.text == "=";
+                        if shape_matches {
+                            let match_literal = read_u32(tokens, body_start + 15u64, tokens.len());
+                            let if_open_token = tokens[body_start + 17u64];
+                            let hit_return_token = tokens[body_start + 18u64];
+                            let hit_literal = read_u32(tokens, body_start + 19u64, tokens.len());
+                            let hit_semicolon_token = tokens[body_start + 21u64];
+                            let hit_close_token = tokens[body_start + 22u64];
+                            let default_return_token = tokens[body_start + 23u64];
+                            let default_literal = read_u32(tokens, body_start + 24u64, tokens.len());
+                            let default_semicolon_token = tokens[body_start + 26u64];
+                            let method_close_token = tokens[body_start + 27u64];
+                            let layer_close_token = tokens[body_start + 28u64];
+                            if match_literal.ok &&
+                                if_open_token.kind == "punctuation" && if_open_token.text == "{" &&
+                                hit_return_token.kind == "identifier" && hit_return_token.text == "return" &&
+                                hit_literal.ok &&
+                                hit_semicolon_token.kind == "punctuation" && hit_semicolon_token.text == ";" &&
+                                hit_close_token.kind == "punctuation" && hit_close_token.text == "}" &&
+                                default_return_token.kind == "identifier" && default_return_token.text == "return" &&
+                                default_literal.ok &&
+                                default_semicolon_token.kind == "punctuation" && default_semicolon_token.text == ";" &&
+                                method_close_token.kind == "punctuation" && method_close_token.text == "}" &&
+                                layer_close_token.kind == "punctuation" && layer_close_token.text == "}" {
+                                fixtures.push(RecordedScalarFixture {
+                                    service: service_token.text.clone(),
+                                    layer: layer_token.text.clone(),
+                                    operation: operation_token.text.clone(),
+                                    match_argument: match_literal.value,
+                                    match_reply: hit_literal.value,
+                                    default_reply: default_literal.value,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if token.kind == "punctuation" {
+            if token.text == "{" {
+                depth = depth + 1u64;
+            } else if token.text == "}" && depth > 0u64 {
+                depth = depth - 1u64;
+            }
+        }
+        i = i + 1u64;
+    }
+    fixtures
+}
+
+pub struct ScalarTestCall {
+    pub ok: bool,
+    pub binding: str,
+    pub service: str,
+    pub layer: str,
+    pub operation: str,
+    pub argument: u64,
+    pub next: u64,
+}
+
+pub fn read_scalar_test_call(tokens: Vec<vialcheck_assess_lex.Token>, start: u64, limit: u64) -> ScalarTestCall {
+    if start >= limit {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+    if start >= tokens.len() {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+    if limit - start < 21u64 || tokens.len() - start < 21u64 {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+
+    let expected = ["let", "", ":", "u32", "=", "provide", "{", "", ".", "", "}", "{", "", ".", "", "(", "", "u32", ")", "}", ";"];
+    for offset in 0u64..21u64 {
+        if offset != 1u64 && offset != 7u64 && offset != 9u64 && offset != 12u64 && offset != 14u64 && offset != 16u64 {
+            if tokens[start + offset].text != expected[offset] {
+                return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+            }
+        }
+    }
+
+    let binding_token = tokens[start + 1u64];
+    let service_token = tokens[start + 7u64];
+    let layer_token = tokens[start + 9u64];
+    let service_end_token = tokens[start + 12u64];
+    let operation_token = tokens[start + 14u64];
+    if binding_token.kind != "identifier" || service_token.kind != "identifier" || layer_token.kind != "identifier" || service_end_token.kind != "identifier" || operation_token.kind != "identifier" {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+    if service_token.text != service_end_token.text {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+
+    let literal = read_u32(tokens, start + 16u64, limit);
+    if !literal.ok || literal.next != start + 18u64 {
+        return ScalarTestCall { ok: false, binding: "", service: "", layer: "", operation: "", argument: 0u64, next: start };
+    }
+
+    return ScalarTestCall {
+        ok: true,
+        binding: binding_token.text.clone(),
+        service: service_token.text.clone(),
+        layer: layer_token.text.clone(),
+        operation: operation_token.text.clone(),
+        argument: literal.value,
+        next: start + 21u64,
+    };
+}
+
+pub struct InitialTestState {
+    pub ok: bool,
+    pub binding: str,
+    pub value: u64,
+    pub next: u64,
+}
+
+pub fn read_initial_test_state(
+    tokens: Vec<vialcheck_assess_lex.Token>,
+    start: u64,
+    limit: u64
+) -> InitialTestState {
+    let pattern: Vec<str> = ["let", "", ":", "u32", "=", "", "u32", ";"];
+    if start >= limit || start >= tokens.len() || limit - start < 8u64 || tokens.len() - start < 8u64 {
+        return InitialTestState { ok: false, binding: "", value: 0, next: start };
+    }
+
+    for offset in 0u64..8u64 {
+        let expected: str = pattern[offset];
+        if expected != "" && tokens[start + offset].text != expected {
+            return InitialTestState { ok: false, binding: "", value: 0, next: start };
+        }
+    }
+
+    if tokens[start + 1].kind != "identifier" {
+        return InitialTestState { ok: false, binding: "", value: 0, next: start };
+    }
+
+    let parsed = read_u32(tokens, start + 5, limit);
+    if !parsed.ok || parsed.next != start + 7 {
+        return InitialTestState { ok: false, binding: "", value: 0, next: start };
+    }
+
+    InitialTestState {
+        ok: true,
+        binding: tokens[start + 1].text.clone(),
+        value: parsed.value,
+        next: start + 8,
+    }
+}
+
+pub fn read_test_expectation(
+    tokens: Vec<vialcheck_assess_lex.Token>,
+    start: u64,
+    limit: u64,
+    state: str,
+    first: str,
+    second: str
+) -> U32Literal {
+    let pattern: Vec<str> = [
+        "assert", "consume", "(", "consume", "(", state.clone(), ",", first.clone(),
+        ")", ".", "to_u32", "(", ")", ",", second.clone(), ")", ".", "to_u32", "(", ")",
+        "=", "=", "", "u32", ";",
+    ];
+
+    if start >= limit || start >= tokens.len() || limit - start != 25u64 || tokens.len() - start < 25u64 {
+        return U32Literal { ok: false, value: 0, next: start };
+    }
+
+    for offset in 0u64..25u64 {
+        let expected: str = pattern[offset];
+        if expected != "" && tokens[start + offset].text != expected {
+            return U32Literal { ok: false, value: 0, next: start };
+        }
+    }
+
+    let left: vialcheck_assess_lex.Token = tokens[start + 20];
+    let right: vialcheck_assess_lex.Token = tokens[start + 21];
+    if left.line != right.line || left.column + 1 != right.column {
+        return U32Literal { ok: false, value: 0, next: start };
+    }
+
+    let parsed = read_u32(tokens, start + 22, limit);
+    if !parsed.ok || parsed.next != start + 24u64 {
+        return U32Literal { ok: false, value: 0, next: start };
+    }
+
+    U32Literal { ok: true, value: parsed.value, next: limit }
+}
+pub fn recorded_step(call: ScalarTestCall, fixtures: Vec<RecordedScalarFixture>) -> std.Option<ScenarioStep> {
+    if !call.ok {
+        return std.Option.None;
+    }
+
+    let matches: u64 = 0u64;
+    let observed: u64 = 0u64;
+    for fixture in fixtures {
+        if fixture.service == call.service
+            && fixture.layer == call.layer
+            && fixture.operation == call.operation
+        {
+            matches = matches + 1u64;
+            observed = if call.argument == fixture.match_argument {
+                fixture.match_reply
+            } else {
+                fixture.default_reply
+            };
+        }
+    }
+
+    if matches != 1u64 {
+        return std.Option.None;
+    }
+
+    std.Option.Some(ScenarioStep {
+        input: [call.argument],
+        replies: [EffectReply {
+            service: call.service.clone(),
+            operation: call.operation.clone(),
+            arguments: [call.argument],
+            reply: observed,
+        }],
+    })
+}
+pub fn lower_test(tokens: Vec<vialcheck_assess_lex.Token>, fixtures: Vec<RecordedScalarFixture>, block: TestBlock, path: str) -> std.Option<Scenario> {
+    let initial = read_initial_test_state(tokens, block.body_start, block.body_end);
+    if !initial.ok {
+        return std.Option.None;
+    }
+    let first = read_scalar_test_call(tokens, initial.next, block.body_end);
+    if !first.ok {
+        return std.Option.None;
+    }
+    let second = read_scalar_test_call(tokens, first.next, block.body_end);
+    if !second.ok {
+        return std.Option.None;
+    }
+    if initial.binding == first.binding || initial.binding == second.binding || first.binding == second.binding {
+        return std.Option.None;
+    }
+    let first_step = recorded_step(first, fixtures) ?? return std.Option.None;
+    let second_step = recorded_step(second, fixtures) ?? return std.Option.None;
+    let expected = read_test_expectation(tokens, second.next, block.body_end, initial.binding, first.binding, second.binding);
+    if !expected.ok {
+        return std.Option.None;
+    }
+    std.Option.Some(Scenario {
+        version: 1u32,
+        id: block.id.clone(),
+        source: SourceLocation {
+            path: path.clone(),
+            line: block.line,
+            column: block.column,
+        },
+        preconditions: ["u32 state", "u32 request argument", "u32 fixture reply"],
+        initial_state: InitialState { value: initial.value },
+        steps: [first_step, second_step],
+        expected_value: expected.value,
+    })
+}
+fn exclusion_reason(tokens:Vec<vialcheck_assess_lex.Token>, start:u64, limit:u64)->str {
+    let body_index = start;
+    while body_index + 1 < limit {
+        if tokens[body_index].text == "provide" {
+            let brace_index = body_index + 1;
+            while brace_index < limit && tokens[brace_index].text != "{" {
+                brace_index += 1;
+            }
+            if brace_index < limit {
+                let identifier_index = brace_index + 1;
+                if identifier_index < limit {
+                    let identifier = tokens[identifier_index].text.clone();
+                    let file_index: u64 = 0u64;
+                    while file_index + 1u64 < tokens.len() {
+                        if file_index + 2u64 < tokens.len() && tokens[file_index].text == "extern" && tokens[file_index + 1u64].text == "service" && tokens[file_index + 2u64].text == identifier {
+                            return "recorded fixture unavailable";
+                        }
+                        file_index += 1u64;
+                    }
+                }
+            }
+        }
+        body_index += 1;
+    }
+    "unsupported test statement or fixture"
+}
+
+pub fn import_tests(source: str, path: str) -> ImportReport {
+    let tokens = vialcheck_assess_lex.tokenize(source);
+    let blocks = test_blocks(tokens);
+    let fixtures = recorded_fixtures(tokens);
+    let scenarios: Vec<Scenario> = [];
+    let exclusions: Vec<Exclusion> = [];
+    let block_index = 0;
+    while block_index < blocks.len() {
+        let block = blocks[block_index].clone();
+        let id = block.id.clone();
+        let matching_ids: u64 = 0u64;
+        let count_index = 0;
+        while count_index < blocks.len() {
+            if blocks[count_index].id == id {
+                matching_ids += 1u64;
+            }
+            count_index += 1;
+        }
+        if id.is_empty() || matching_ids != 1u64 {
+            exclusions.push(Exclusion {
+                id: id.clone(),
+                source: SourceLocation {
+                    path: path.clone(),
+                    line: block.line,
+                    column: block.column,
+                },
+                reason: "empty or duplicate id",
+            });
+        } else {
+            match lower_test(tokens.clone(), fixtures.clone(), block.clone(), path.clone()) {
+                std.Option.Some(case_value) => {
+                    scenarios.push(case_value);
+                },
+                std.Option.None => {
+                    exclusions.push(Exclusion {
+                        id: id.clone(),
+                        source: SourceLocation {
+                            path: path.clone(),
+                            line: block.line,
+                            column: block.column,
+                        },
+                        reason: exclusion_reason(tokens.clone(), block.body_start, block.body_end),
+                    });
+                },
+            }
+        }
+        block_index += 1;
+    }
+    ImportReport {
+        version: 1,
+        scenarios: scenarios,
+        exclusions: exclusions,
+    }
+}

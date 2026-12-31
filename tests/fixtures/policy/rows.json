@@ -58,6 +58,22 @@
       }
     },
     {
+      "name": "bir-rejected-proof",
+      "observations": {"runtime_ok": true, "bir_proof": "rejected_proof", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:rejected_proof"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:rejected_proof"]}
+      }
+    },
+    {
+      "name": "wasm-rejected-proof",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "rejected_proof", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:rejected_proof"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:rejected_proof"]}
+      }
+    },
+    {
       "name": "spec-provisional",
       "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": false, "contract_assumed": false, "coverage_known": true},
       "expected": {

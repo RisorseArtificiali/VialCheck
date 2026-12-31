@@ -14,9 +14,13 @@ Observations (version 1):
 
 - `runtime_ok`: the runtime observation matched; a mismatch is a conflicting
   observation that is retained as a cause.
-- `bir_proof`: `proved`, `refuted` or `missing`.
+- `bir_proof`: `proved`, `refuted`, `missing` or `rejected_proof` (the
+  receipt records that the attempted proof was rejected).
 - `wasm_goal`: `proved`, `timeout` (the check was skipped by a timeout),
-  `unresolved` (an open goal), `missing` or `refuted`.
+  `unresolved` (an open goal), `missing`, `refuted` or `rejected_proof`.
+  `missing` and `rejected_proof` are distinct: the first means no receipt
+  exists, the second means the receipt exists with the established rejected
+  status.
 - `specification_approved`: false means a provisional specification.
 - `contract_assumed`: true means the dependency is assumed rather than
   tested.
@@ -25,9 +29,10 @@ Observations (version 1):
 Decisions:
 
 - Certification is **blocked** — under every policy — when the BIR proof or
-  the WASM goal is refuted or missing, or when the specification is
+  the WASM goal is refuted, missing or rejected, or when the specification is
   provisional. A refutation can never issue full certification, and a policy
-  cannot promote a missing proof.
+  cannot promote a missing or rejected proof. The cause names the target and
+  the state, for example `wasm-goal:rejected_proof`.
 - The **development** policy passes when the runtime matched, the BIR proof
   is proved, and the WASM goal is proved, unresolved or timed out. An
   unresolved or timed-out WASM goal is retained as a cause and certification
@@ -56,7 +61,7 @@ expected result, including each negative control, matches.
 
 ```sh
 echo '{"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "unresolved", "specification_approved": true, "contract_assumed": true, "coverage_known": true}' > /tmp/obs.json
-policy-runner /tmp/obs.json development
+vialcheck policy decide /tmp/obs.json development
 # {"schema_version":1,"policy":"development",...,"verdict":"pass","certification":"incomplete","causes":["wasm-goal:unresolved","contract-assumed"]}
 ```
 

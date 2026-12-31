@@ -21,12 +21,13 @@ pub struct Decision {
 }
 
 fn known_bir_state(state: str) -> bool {
-    return state == "proved" || state == "refuted" || state == "missing";
+    return state == "proved" || state == "refuted" || state == "missing" ||
+        state == "rejected_proof";
 }
 
 fn known_wasm_state(state: str) -> bool {
     return state == "proved" || state == "timeout" || state == "unresolved" ||
-        state == "missing" || state == "refuted";
+        state == "missing" || state == "refuted" || state == "rejected_proof";
 }
 
 pub fn valid_observations(obs: Observations) -> bool {
@@ -35,7 +36,9 @@ pub fn valid_observations(obs: Observations) -> bool {
 
 fn blocks_certification(obs: Observations) -> bool {
     return obs.bir_proof == "refuted" || obs.bir_proof == "missing" ||
+        obs.bir_proof == "rejected_proof" ||
         obs.wasm_goal == "refuted" || obs.wasm_goal == "missing" ||
+        obs.wasm_goal == "rejected_proof" ||
         !obs.specification_approved;
 }
 

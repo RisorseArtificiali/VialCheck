@@ -9,51 +9,44 @@ output=$(cd -- "$output" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# Stage the pure policy evaluator and its runner as a flat blood package and
-# build the decision-table CLI.
-mkdir -p "$work/stage"
-cp "$root/src/policy/evaluate.blood" "$work/stage/evaluate.blood"
-cp "$root/src/policy/runner.blood" "$work/stage/runner.blood"
-cp "$root/package.blood" "$work/stage/package.blood"
-cp "$root/package.lock" "$work/stage/package.lock"
-(cd "$work/stage" && blood pkg fetch)
-(cd "$work/stage" && blood --all-errors build --dev vialcheck_policy_runner.main -o "$work/policy-runner")
-runner="$work/policy-runner"
-
 # The wired vialcheck CLI, built through the standard staging so the pure
-# policy module and the policy command are part of the product build.
+# policy module and the policy command are part of the product build. The
+# normal built command drives every case and grid decision.
 (cd "$root" && sh build.sh "$work/bin")
 cli="$work/bin/vialcheck"
 test -x "$cli"
 
 # The reviewed decision table: curated rows with exact expected decisions for
 # both policies, from tests/fixtures/policy/rows.json.
-python3 - "$runner" "$root/tests/fixtures/policy/rows.json" "$output" "$cli" <<'PYTHON'
+python3 - "$root/tests/fixtures/policy/rows.json" "$output" "$cli" <<'PYTHON'
 import itertools
 import json
 import subprocess
 import sys
 
-runner, rows_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
-cli = sys.argv[4]
+rows_path, out_dir = sys.argv[1], sys.argv[2]
+cli = sys.argv[3]
 fixture = json.load(open(rows_path, encoding="utf-8"))
 
 DIMENSIONS = {
     "runtime_ok": [True, False],
-    "bir_proof": ["proved", "refuted", "missing"],
-    "wasm_goal": ["proved", "timeout", "unresolved", "missing", "refuted"],
+    "bir_proof": ["proved", "refuted", "missing", "rejected_proof"],
+    "wasm_goal": ["proved", "timeout", "unresolved", "missing", "refuted", "rejected_proof"],
     "specification_approved": [True, False],
     "contract_assumed": [True, False],
     "coverage_known": [True, False],
 }
 POLICIES = ["development", "release"]
 
+obs_file = f"{out_dir}/observations.json"
+
 def run(policy, observations):
-    payload = json.dumps(observations)
-    proc = subprocess.run([runner, "/dev/stdin", policy], input=payload,
+    with open(obs_file, "w", encoding="utf-8") as handle:
+        json.dump(observations, handle)
+    proc = subprocess.run([cli, "policy", "decide", obs_file, policy],
                           capture_output=True, text=True)
     if proc.returncode not in (0, 1):
-        raise SystemExit(f"runner failed on {policy} {observations}: {proc.stderr}")
+        raise SystemExit(f"policy decide failed on {policy} {observations}: {proc.stderr}")
     return json.loads(proc.stdout)
 
 def causes_for(obs):
@@ -116,8 +109,8 @@ for combo in grid:
                       f"{obs} -> {d}")
         # 2.6-02: refutation, missing proof or unapproved premise blocks full
         # certification under both policies.
-        if (obs["bir_proof"] in ("refuted", "missing")
-                or obs["wasm_goal"] in ("refuted", "missing")
+        if (obs["bir_proof"] in ("refuted", "missing", "rejected_proof")
+                or obs["wasm_goal"] in ("refuted", "missing", "rejected_proof")
                 or not obs["specification_approved"]):
             counts["blocked"] += 1
             check("2.6-02 blocked", d["certification"] == "blocked" and d["verdict"] == "fail",
@@ -142,6 +135,16 @@ obs = fixture["rows"][0]["observations"]
 first = run("development", obs)
 second = run("development", obs)
 check("determinism", first == second, f"{first} vs {second}")
+
+# malformed observations stay distinct from established states: an unknown
+# proof state is rejected as invalid input rather than decided.
+with open(obs_file, "w", encoding="utf-8") as handle:
+    json.dump({"runtime_ok": True, "bir_proof": "kind-of-proved",
+               "wasm_goal": "proved", "specification_approved": True,
+               "contract_assumed": False, "coverage_known": True}, handle)
+proc = subprocess.run([cli, "policy", "decide", obs_file, "development"],
+                      capture_output=True, text=True)
+check("malformed-invalid", proc.returncode == 2, f"exit {proc.returncode}")
 
 # CLI view: the vialcheck policy command renders the same decision document
 # with the verdict as the exit status, for pass and blocked evidence alike.

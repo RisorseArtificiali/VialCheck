@@ -17,10 +17,10 @@
       "properties": {
         "runtime_ok": { "type": "boolean" },
         "bir_proof": {
-          "enum": ["proved", "refuted", "missing"]
+          "enum": ["proved", "refuted", "missing", "rejected_proof"]
         },
         "wasm_goal": {
-          "enum": ["proved", "timeout", "unresolved", "missing", "refuted"]
+          "enum": ["proved", "timeout", "unresolved", "missing", "refuted", "rejected_proof"]
         },
         "specification_approved": { "type": "boolean" },
         "contract_assumed": { "type": "boolean" },

@@ -71,13 +71,15 @@ fn resolve_tool(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
 fn obligation_claim(
     report_sha256: str,
     specification_sha256: str,
+    scope_sha256: str,
     options: vialcheck_proof_options.Options,
     proof_sha256: str,
     lean_sha256: str,
 ) -> vialcheck_cache_store.ObligationClaim {
     return vialcheck_cache_store.ObligationClaim {
-        report_sha256: report_sha256.clone(),
+        assumptions_sha256: report_sha256.clone(),
         specification_sha256: specification_sha256.clone(),
+        scope_sha256: scope_sha256.clone(),
         goal_id: options.goal.clone(),
         statement: options.statement.clone(),
         proof_symbol: options.proof_symbol.clone(),
@@ -128,14 +130,17 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.En
         }
         let lean_path = resolve_tool(lean);
         if lean_path != "" {
-            let claim = obligation_claim(report.sha256, specification_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
-            match vialcheck_cache_store.obligation_lookup(root, claim) {
-                Option.Some { value: payload } => {
-                    let text = std.json.encode(payload.receipt);
-                    emit("${text}\n");
-                    return 0u8;
-                },
-                Option.None => {},
+            let closure = vialcheck_cache_dependencies.scope_for_report(report.text, options.goal);
+            if !options.no_cache && closure.known {
+                let claim = obligation_claim(vialcheck_cache_dependencies.report_assumptions(report.text), specification_sha256, closure.scope_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
+                match vialcheck_cache_store.obligation_lookup(root, claim) {
+                    Option.Some { value: payload } => {
+                        let text = std.json.encode(payload.receipt);
+                        emit("${text}\n");
+                        return 0u8;
+                    },
+                    Option.None => {},
+                }
             }
         }
     }
@@ -184,12 +189,14 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.En
     if receipt.version != 1u32 || receipt.status.is_empty() || receipt.ok != (exit_code == 0u8) || exit_code > 2u8 {
         return failure("infrastructure_error", "inconsistent Lean driver result");
     }
-    if options.action == "check" && exit_code == 0u8 {
+    if options.action == "check" && exit_code == 0u8 && !options.no_cache {
         let lean_path = resolve_tool(lean);
         if lean_path != "" {
-            let claim = obligation_claim(report.sha256, specification_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
+            let closure = vialcheck_cache_dependencies.scope_for_report(report.text, options.goal);
+            let claim = obligation_claim(vialcheck_cache_dependencies.report_assumptions(report.text), specification_sha256, closure.scope_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
             let receipt_value = std.json.decode<std.json.Value>(output.stdout) ?? std.json.Value.Null;
-            let _ = vialcheck_cache_store.obligation_publish(root, claim, receipt_value);
+            let closure_value = std.json.decode<std.json.Value>(std.json.encode(closure.entries)) ?? std.json.Value.Null;
+            let _ = vialcheck_cache_store.obligation_publish(root, claim, receipt_value, closure_value);
         }
     }
     emit(output.stdout);

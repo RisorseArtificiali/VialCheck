@@ -17,13 +17,14 @@ pub struct Options {
     pub wall_ms: u32,
     pub memory_mib: u32,
     pub heartbeats: u32,
+    pub no_cache: bool,
 }
 
 fn invalid(message: str) -> Options {
     Options {
         ok: false, diagnostic: message.clone(), action: "", project: "", report: "", goal: "",
         specification: "", statement: "", proof: "", proof_symbol: "", mode: "", assistance: "",
-        lean: "", wall_ms: 0u32, memory_mib: 0u32, heartbeats: 0u32,
+        lean: "", wall_ms: 0u32, memory_mib: 0u32, heartbeats: 0u32, no_cache: false,
     }
 }
 
@@ -47,9 +48,11 @@ pub fn parse(args: Vec<str>) -> Options {
     let wall_ms = 8000u32;
     let memory_mib = 4096u32;
     let heartbeats = 250000u32;
+    let no_cache = false;
     let index: u64 = 2u64;
     while index < args.len() {
         let flag = args[index].clone();
+        if flag == "--no-cache" { no_cache = true; index += 1u64; continue; }
         if index + 1u64 >= args.len() { return invalid("missing proof option value"); }
         let value = args[index + 1u64].clone();
         if value.is_empty() || value.starts_with("--") { return invalid("invalid proof option value"); }
@@ -80,6 +83,6 @@ pub fn parse(args: Vec<str>) -> Options {
         ok: true, diagnostic: "", action: action, project: project, report: report, goal: goal,
         specification: specification, statement: statement, proof: proof, proof_symbol: proof_symbol,
         mode: mode, assistance: assistance, lean: lean, wall_ms: wall_ms, memory_mib: memory_mib,
-        heartbeats: heartbeats,
+        heartbeats: heartbeats, no_cache: no_cache,
     };
 }

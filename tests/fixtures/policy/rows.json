@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "name": "dev-unresolved-wasm",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "unresolved", "specification_approved": true, "contract_assumed": true, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "pass", "certification": "incomplete", "causes": ["wasm-goal:unresolved", "contract-assumed"]},
+        "release": {"verdict": "fail", "certification": "incomplete", "causes": ["wasm-goal:unresolved", "contract-assumed"]}
+      }
+    },
+    {
+      "name": "dev-timeout-wasm",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "timeout", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "pass", "certification": "incomplete", "causes": ["wasm-goal:timeout"]},
+        "release": {"verdict": "fail", "certification": "incomplete", "causes": ["wasm-goal:timeout"]}
+      }
+    },
+    {
+      "name": "all-green",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "pass", "certification": "incomplete", "causes": []},
+        "release": {"verdict": "pass", "certification": "complete", "causes": []}
+      }
+    },
+    {
+      "name": "bir-refuted",
+      "observations": {"runtime_ok": true, "bir_proof": "refuted", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:refuted"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:refuted"]}
+      }
+    },
+    {
+      "name": "wasm-refuted",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "refuted", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:refuted"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:refuted"]}
+      }
+    },
+    {
+      "name": "bir-missing",
+      "observations": {"runtime_ok": true, "bir_proof": "missing", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:missing"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["bir-proof:missing"]}
+      }
+    },
+    {
+      "name": "wasm-missing",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "missing", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:missing"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["wasm-goal:missing"]}
+      }
+    },
+    {
+      "name": "spec-provisional",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": false, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["specification-provisional"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["specification-provisional"]}
+      }
+    },
+    {
+      "name": "contract-assumed-release",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": true, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "pass", "certification": "incomplete", "causes": ["contract-assumed"]},
+        "release": {"verdict": "fail", "certification": "incomplete", "causes": ["contract-assumed"]}
+      }
+    },
+    {
+      "name": "runtime-mismatch",
+      "observations": {"runtime_ok": false, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": true},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "incomplete", "causes": ["runtime-mismatch"]},
+        "release": {"verdict": "fail", "certification": "incomplete", "causes": ["runtime-mismatch"]}
+      }
+    },
+    {
+      "name": "coverage-unavailable",
+      "observations": {"runtime_ok": true, "bir_proof": "proved", "wasm_goal": "proved", "specification_approved": true, "contract_assumed": false, "coverage_known": false},
+      "expected": {
+        "development": {"verdict": "pass", "certification": "incomplete", "causes": ["coverage-unavailable"]},
+        "release": {"verdict": "fail", "certification": "incomplete", "causes": ["coverage-unavailable"]}
+      }
+    },
+    {
+      "name": "all-negative",
+      "observations": {"runtime_ok": false, "bir_proof": "refuted", "wasm_goal": "missing", "specification_approved": false, "contract_assumed": true, "coverage_known": false},
+      "expected": {
+        "development": {"verdict": "fail", "certification": "blocked", "causes": ["runtime-mismatch", "bir-proof:refuted", "wasm-goal:missing", "specification-provisional", "contract-assumed", "coverage-unavailable"]},
+        "release": {"verdict": "fail", "certification": "blocked", "causes": ["runtime-mismatch", "bir-proof:refuted", "wasm-goal:missing", "specification-provisional", "contract-assumed", "coverage-unavailable"]}
+      }
+    }
+  ]
+}

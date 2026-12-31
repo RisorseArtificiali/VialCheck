@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck policy decision",
+  "description": "Version 1 decision of the pure verification, policy and certification decision table.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy", "observations", "verdict", "certification", "causes"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "policy": {
+      "enum": ["development", "release"]
+    },
+    "observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_ok", "bir_proof", "wasm_goal", "specification_approved", "contract_assumed", "coverage_known"],
+      "properties": {
+        "runtime_ok": { "type": "boolean" },
+        "bir_proof": {
+          "enum": ["proved", "refuted", "missing"]
+        },
+        "wasm_goal": {
+          "enum": ["proved", "timeout", "unresolved", "missing", "refuted"]
+        },
+        "specification_approved": { "type": "boolean" },
+        "contract_assumed": { "type": "boolean" },
+        "coverage_known": { "type": "boolean" }
+      }
+    },
+    "verdict": {
+      "enum": ["pass", "fail"]
+    },
+    "certification": {
+      "enum": ["complete", "incomplete", "blocked"]
+    },
+    "causes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

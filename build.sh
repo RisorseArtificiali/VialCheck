@@ -18,6 +18,9 @@ done
 for f in "$SCRIPT_DIR"/src/verification/*.blood; do
   cp "$f" "$STAGE/"
 done
+for f in "$SCRIPT_DIR"/src/bundle/*.blood; do
+  cp "$f" "$STAGE/"
+done
 for f in "$SCRIPT_DIR"/src/spec/*.blood; do
   cp "$f" "$STAGE/"
 done

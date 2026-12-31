@@ -1,0 +1,458 @@
+namespace vialcheck_bundle;
+
+// Minimal proof bundle and independent replay (issue 49). `bundle create`
+// binds one property's evidence to exact bytes: the trust graph, the root
+// artifact, every selected node's evidence file (specification, proof
+// receipts, controls, tool records) and identified external tools by
+// digest. Attestation and policy fields are RESERVED: this command records
+// evidence, it never signs anything and never makes a certification
+// decision — the policy evaluator (issue 47) consumes observations, and a
+// policy cannot promote a missing proof. `bundle check` re-verifies the
+// binding on the recipient side from the bundle alone; the true independent
+// replay (rebuild the checker from documented sources, obtain Lean outside
+// the producer checkout, replay the kernel on the bundled specification and
+// proof) is documented in docs/user-guide/independent-verification.md.
+
+pub const INTERFACE: str = "vialcheck.bundle.v1";
+
+@derive(std.Json)
+pub struct Member {
+    pub path: str,          // producer project-relative source path
+    pub stored: str,        // bundle-relative stored copy
+    pub role: str,          // trust-graph | artifact | specification | proof-receipt | evidence | tool-record
+    pub node: str,          // trust node id ("" for the graph and the root)
+    pub sha256: str,
+}
+
+@derive(std.Json)
+pub struct ExternalTool {
+    pub name: str,
+    pub digest: str,
+    pub note: str,          // how the recipient independently obtains it
+}
+
+@derive(std.Json)
+pub struct BundleManifest {
+    pub version: u32,
+    pub interface: str,
+    pub property_id: str,
+    pub target: str,
+    pub root_artifact: str,
+    pub root_artifact_sha256: str,
+    pub specification_sha256: str,
+    pub assumptions_sha256: str,
+    pub members: Vec<Member>,
+    pub external_tools: Vec<ExternalTool>,
+    pub attestations: Vec<str>,      // RESERVED: always empty from this tool
+    pub policy_input: str,           // RESERVED: always "" from this tool
+}
+
+@derive(std.Json)
+pub struct CheckMember {
+    pub stored: str,
+    pub role: str,
+    pub node: str,
+    pub sha256: str,
+    pub source_ok: bool,             // the producer-side file still matches, when readable
+}
+
+@derive(std.Json)
+pub struct CheckReport {
+    pub version: u32,
+    pub interface: str,
+    pub ok: bool,
+    pub property_id: str,
+    pub target: str,
+    pub specification_sha256: str,
+    pub assumptions_sha256: str,
+    pub root_artifact_sha256: str,
+    pub members: Vec<CheckMember>,
+    pub proof_receipts: Vec<str>,    // node ids of proved receipts that bound
+    pub attestations_present: bool,  // always false from evidence alone
+    pub policy_input: str,           // always "" — no decision is made here
+    pub diagnostic: str,
+}
+
+@derive(std.Json)
+struct Failure {
+    version: u32,
+    interface: str,
+    ok: bool,
+    diagnostic: str,
+}
+
+fn emit(value: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${value}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn invalid(reason: str) -> u8 needs { std.os.Libc } {
+    emit(std.json.encode(Failure { version: 1u32, interface: INTERFACE.clone(), ok: false, diagnostic: reason.clone() }));
+    return 2u8;
+}
+
+// Digest a project-contained file (same containment rules as the trust
+// command: project-relative, no escape, regular file).
+fn project_digest(project: str, relative: str) -> str needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) { return ""; }
+    let path = std.sys.Fs.resolve("${project}/${relative}") ?? return "";
+    if !path.starts_with("${project}/") { return ""; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let content = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(content.view_of()));
+}
+
+// Digest an identified external tool (absolute or project-relative path).
+fn external_digest(project: str, path: str) -> str needs { std.sys.Fs } {
+    let resolved = "";
+    if std.path.OsPath.is_absolute(std.path.OsPath.from_str(path)) {
+        resolved = std.sys.Fs.resolve(path) ?? return "";
+    } else {
+        resolved = std.sys.Fs.resolve("${project}/${path}") ?? return "";
+    }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(resolved)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let content = std.sys.Fs.read(resolved) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(content.view_of()));
+}
+
+fn read_project_file(project: str, relative: str) -> Option<std.Vec<u8>> needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) { return Option.None; }
+    let path = std.sys.Fs.resolve("${project}/${relative}") ?? return Option.None;
+    if !path.starts_with("${project}/") { return Option.None; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Option.None;
+    if !(status.kind is std.sys.FileKind.File) { return Option.None; }
+    return Option.Some { value: std.sys.Fs.read(path) ?? return Option.None };
+}
+
+// Proof receipt view for integrity checks (mirrors the trust command).
+@derive(std.Json)
+struct ProofGoal {
+    property_id: str,
+    target: str,
+    target_digest: str,
+}
+
+@derive(std.Json)
+struct Audit {
+    kind: str,
+    axioms: Vec<str>,
+}
+
+@derive(std.Json)
+struct Outcome {
+    audit: Option<Audit>,
+}
+
+@derive(std.Json)
+struct Proof {
+    version: u32,
+    status: str,
+    goal: ProofGoal,
+    specification_sha256: str,
+    outcome: Outcome,
+}
+
+// External tool manifest supplied by the producer (bundle-tools.json):
+// tools are IDENTIFIED, digested and recorded; their bytes are not copied.
+@derive(std.Json)
+struct ToolInput {
+    name: str,
+    path: str,
+    note: str,
+}
+
+@derive(std.Json)
+struct ToolsFile {
+    tools: Vec<ToolInput>,
+}
+
+fn sanitize(id: str) -> str {
+    let kept: Vec<u8> = [];
+    let index = 0u64;
+    while index < id.len() {
+        let b = id.byte(index);
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '-' {
+            kept.push(b);
+        } else {
+            kept.push(95u8);
+        }
+        index += 1u64;
+    }
+    return std.bytes.to_str(kept.view_of()) ?? id;
+}
+
+fn basename(path: str) -> str {
+    let start = 0u64;
+    let index = path.len();
+    while index > 0u64 {
+        index -= 1u64;
+        if path.byte(index) == 47u64 {
+            start = index + 1u64;
+            break;
+        }
+    }
+    if start >= path.len() { return ""; }
+    let tail: Vec<u8> = [];
+    let i = start;
+    while i < path.len() {
+        tail.push(path.byte(i));
+        i += 1u64;
+    }
+    return std.bytes.to_str(tail.view_of()) ?? "";
+}
+
+fn role_for_kind(kind: str) -> str {
+    if kind == "specification" { return "specification"; }
+    if kind == "proof" { return "proof-receipt"; }
+    if kind == "tool" { return "tool-record"; }
+    return "evidence";
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    // args[0] is the "bundle" dispatch word; the subcommand follows.
+    if args.len() < 2u64 {
+        return invalid("usage: vialcheck bundle create PROJECT GRAPH PROPERTY TARGET OUT | vialcheck bundle check BUNDLE_DIR");
+    }
+    let command = args[1u64].clone();
+    if command == "create" {
+        if args.len() != 7u64 { return invalid("usage: vialcheck bundle create PROJECT GRAPH PROPERTY TARGET OUT"); }
+        return cmd_create(args[2u64].clone(), args[3u64].clone(), args[4u64].clone(), args[5u64].clone(), args[6u64].clone());
+    }
+    if command == "check" {
+        if args.len() != 3u64 { return invalid("usage: vialcheck bundle check BUNDLE_DIR"); }
+        return cmd_check(args[2u64].clone());
+    }
+    return invalid("unknown bundle command");
+}
+
+// --- create ------------------------------------------------------------------
+
+fn cmd_create(project_arg: str, graph: str, property_id: str, target: str, out_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let project = std.sys.Fs.resolve(project_arg) ?? return invalid("project directory cannot be resolved");
+    let out_dir = std.sys.Fs.resolve(out_arg) ?? return invalid("bundle output directory cannot be resolved");
+
+    let input = vialcheck_spec_project_input.read(project, graph);
+    if !input.ok { return invalid(input.diagnostic); }
+    let manifest = std.json.decode<vialcheck_trust.Manifest>(input.text) ?? return invalid("invalid trust graph document");
+    if !vialcheck_trust.validate(manifest.clone()).is_empty() {
+        return invalid("the trust graph does not satisfy the version 1 interface");
+    }
+    let selection = vialcheck_trust.select(manifest, property_id, target) ?? return invalid("property and target have no trust root");
+    let root = selection.root;
+
+    // Exact-byte verification of every member BEFORE anything is packaged.
+    if project_digest(project, root.artifact) != root.artifact_sha256 {
+        return invalid("trust root artifact digest differs from the current file");
+    }
+    let members: Vec<Member> = [];
+    members.push(Member {
+        path: graph.clone(), stored: "members/trust-graph__${basename(graph)}",
+        role: "trust-graph", node: "", sha256: input.sha256.clone(),
+    });
+    members.push(Member {
+        path: root.artifact.clone(), stored: "members/root-artifact__${basename(root.artifact)}",
+        role: "artifact", node: root.node.clone(), sha256: root.artifact_sha256.clone(),
+    });
+
+    let specification_sha = "";
+    let assumptions_sha = "";
+    let receipts: Vec<str> = [];
+    for entry in selection.nodes {
+        let node = entry.node;
+        if node.evidence.is_empty() { continue; }
+        let digest = project_digest(project, node.evidence);
+        if digest == "" { return invalid("evidence file cannot be read for ${node.id}"); }
+        if digest != node.evidence_sha256 {
+            return invalid("trust evidence digest differs for ${node.id}");
+        }
+        if node.kind == "specification" {
+            if specification_sha != "" && specification_sha != digest {
+                return invalid("more than one specification digest in the selected graph");
+            }
+            specification_sha = digest.clone();
+        }
+        if node.kind == "contract" && assumptions_sha == "" {
+            assumptions_sha = digest.clone();
+        }
+        if node.kind == "proof" && node.status == "proved" {
+            let evidence = vialcheck_spec_project_input.read(project, node.evidence);
+            if !evidence.ok || evidence.sha256 != node.evidence_sha256 { return invalid("proof evidence changed for ${node.id}"); }
+            let proof = std.json.decode<Proof>(evidence.text) ?? return invalid("invalid proof receipt for ${node.id}");
+            if proof.version != 1u32 || proof.status != "proved" ||
+                proof.goal.property_id != root.property_id || proof.goal.target != root.target ||
+                proof.goal.target_digest != root.artifact_sha256 {
+                return invalid("proof receipt is not a checked proof for this property and artifact: ${node.id}");
+            }
+            if proof.specification_sha256 != specification_sha {
+                return invalid("proof receipt specification does not match the bound specification: ${node.id}");
+            }
+            let audit = proof.outcome.audit ?? return invalid("proof receipt is missing its axiom audit: ${node.id}");
+            if audit.kind != "proof" { return invalid("proof receipt did not record a proof audit: ${node.id}"); }
+            receipts.push(node.id.clone());
+        }
+        members.push(Member {
+            path: node.evidence.clone(),
+            stored: "members/${sanitize(node.id)}__${basename(node.evidence)}",
+            role: role_for_kind(node.kind), node: node.id.clone(), sha256: digest.clone(),
+        });
+    }
+    if receipts.is_empty() { return invalid("the selected graph proves nothing for this property and target"); }
+
+    // Copy every member into the bundle (exact bytes).
+    std.sys.Fs.make_dir_all("${out_dir}/members") ?? return invalid("cannot create the bundle directory");
+    for member in members {
+        let content = read_project_file(project, member.path) ?? return invalid("cannot read member ${member.path}");
+        std.sys.Fs.write_atomic("${out_dir}/${member.stored}", content.view_of()) ?? return invalid("cannot write bundle member ${member.stored}");
+    }
+
+    // Identified external tools: digest only, never copied.
+    let tools: Vec<ExternalTool> = [];
+    let tools_input = vialcheck_spec_project_input.read(project, "bundle-tools.json");
+    if tools_input.ok {
+        let declared = std.json.decode<ToolsFile>(tools_input.text) ?? return invalid("invalid bundle-tools.json");
+        for tool in declared.tools {
+            let digest = external_digest(project, tool.path);
+            if digest == "" { return invalid("external tool cannot be read: ${tool.name}"); }
+            tools.push(ExternalTool { name: tool.name.clone(), digest: digest, note: tool.note.clone() });
+        }
+    }
+
+    let bundle = BundleManifest {
+        version: 1u32,
+        interface: INTERFACE,
+        property_id: root.property_id,
+        target: root.target,
+        root_artifact: root.artifact,
+        root_artifact_sha256: root.artifact_sha256,
+        specification_sha256: specification_sha,
+        assumptions_sha256: assumptions_sha,
+        members: members,
+        external_tools: tools,
+        attestations: [],           // reserved
+        policy_input: "",           // reserved
+    };
+    let encoded = std.json.encode(bundle);
+    std.sys.Fs.write_atomic("${out_dir}/bundle.json", std.bytes.of_str(encoded).view_of()) ?? return invalid("cannot write the bundle manifest");
+    emit(encoded);
+    return 0u8;
+}
+
+// --- check -------------------------------------------------------------------
+
+fn bundled_digest(bundle_dir: str, stored: str) -> str needs { std.sys.Fs } {
+    if stored.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(stored)) { return ""; }
+    let path = std.sys.Fs.resolve("${bundle_dir}/${stored}") ?? return "";
+    if !path.starts_with("${bundle_dir}/") { return ""; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let content = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(content.view_of()));
+}
+
+fn read_bundled(bundle_dir: str, stored: str) -> Option<std.Vec<u8>> needs { std.sys.Fs } {
+    if stored.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(stored)) { return Option.None; }
+    let path = std.sys.Fs.resolve("${bundle_dir}/${stored}") ?? return Option.None;
+    if !path.starts_with("${bundle_dir}/") { return Option.None; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Option.None;
+    if !(status.kind is std.sys.FileKind.File) { return Option.None; }
+    return Option.Some { value: std.sys.Fs.read(path) ?? return Option.None };
+}
+
+fn cmd_check(bundle_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let bundle_dir = std.sys.Fs.resolve(bundle_arg) ?? return invalid("bundle directory cannot be resolved");
+
+    let manifest_bytes = read_bundled(bundle_dir, "bundle.json") ?? return invalid("cannot read the bundle manifest");
+    let bundle = std.json.decode<BundleManifest>(std.bytes.to_str(manifest_bytes.view_of()) ?? return invalid("bundle manifest is not UTF-8"))
+        ?? return invalid("invalid bundle manifest");
+    if bundle.version != 1u32 || bundle.interface != INTERFACE {
+        return invalid("unsupported bundle version or interface");
+    }
+    if !bundle.attestations.is_empty() || bundle.policy_input != "" {
+        return invalid("attestation and policy fields are reserved and must be empty from evidence");
+    }
+
+    // Exact-byte binding: every stored member must match its recorded digest.
+    let checked: Vec<CheckMember> = [];
+    let graph_stored = "";
+    for member in bundle.members {
+        if member.role == "trust-graph" { graph_stored = member.stored.clone(); }
+        let digest = bundled_digest(bundle_dir, member.stored);
+        if digest == "" {
+            return invalid("bundle member is missing or unreadable: ${member.stored}");
+        }
+        if digest != member.sha256 {
+            return invalid("bundle member digest mismatch: ${member.stored} (role ${member.role})");
+        }
+        checked.push(CheckMember {
+            stored: member.stored.clone(), role: member.role.clone(), node: member.node.clone(),
+            sha256: digest, source_ok: false,
+        });
+    }
+    if graph_stored == "" { return invalid("the bundle has no trust-graph member"); }
+
+    // The bundled graph must still validate and bind to the same root.
+    let graph_bytes = read_bundled(bundle_dir, graph_stored) ?? return invalid("cannot read the bundled trust graph");
+    let graph = std.json.decode<vialcheck_trust.Manifest>(std.bytes.to_str(graph_bytes.view_of()) ?? return invalid("bundled trust graph is not UTF-8"))
+        ?? return invalid("invalid bundled trust graph");
+    let problem = vialcheck_trust.validate(graph.clone());
+    if !problem.is_empty() { return invalid("bundled trust graph: ${problem}"); }
+    let selection = vialcheck_trust.select(graph, bundle.property_id, bundle.target) ?? return invalid("bundled graph has no root for the bundled property and target");
+    if selection.root.artifact_sha256 != bundle.root_artifact_sha256 {
+        return invalid("bundled root artifact digest differs from the manifest");
+    }
+
+    // Every selected node's evidence must be a bound member with the same digest.
+    let receipts: Vec<str> = [];
+    for entry in selection.nodes {
+        let node = entry.node;
+        if node.evidence.is_empty() { continue; }
+        let bound = false;
+        for member in bundle.members {
+            if member.node == node.id && member.role == role_for_kind(node.kind) && member.sha256 == node.evidence_sha256 {
+                bound = true;
+            }
+        }
+        if !bound { return invalid("trust node ${node.id} has no exact-byte member in the bundle"); }
+        if node.kind == "proof" && node.status == "proved" {
+            receipts.push(node.id.clone());
+        }
+    }
+    if receipts.is_empty() { return invalid("the bundle proves nothing for this property and target"); }
+
+    // Receipts must still be checked receipts for the bundled root and spec.
+    for member in bundle.members {
+        if member.role != "proof-receipt" { continue; }
+        let bytes = read_bundled(bundle_dir, member.stored) ?? return invalid("cannot read receipt ${member.stored}");
+        let proof = std.json.decode<Proof>(std.bytes.to_str(bytes.view_of()) ?? return invalid("receipt is not UTF-8"))
+            ?? return invalid("invalid proof receipt: ${member.stored}");
+        if proof.version != 1u32 || proof.status != "proved" ||
+            proof.goal.property_id != bundle.property_id || proof.goal.target != bundle.target ||
+            proof.goal.target_digest != bundle.root_artifact_sha256 {
+            return invalid("receipt is not a checked proof for the bundled property and artifact: ${member.node}");
+        }
+        if proof.specification_sha256 != bundle.specification_sha256 {
+            return invalid("receipt specification does not match the bundled specification: ${member.node}");
+        }
+        let audit = proof.outcome.audit ?? return invalid("receipt is missing its axiom audit: ${member.node}");
+        if audit.kind != "proof" { return invalid("receipt did not record a proof audit: ${member.node}"); }
+    }
+
+    let report = CheckReport {
+        version: 1u32,
+        interface: INTERFACE,
+        ok: true,
+        property_id: bundle.property_id,
+        target: bundle.target,
+        specification_sha256: bundle.specification_sha256,
+        assumptions_sha256: bundle.assumptions_sha256,
+        root_artifact_sha256: bundle.root_artifact_sha256,
+        members: checked,
+        proof_receipts: receipts,
+        attestations_present: false,
+        policy_input: "",
+        diagnostic: "every member binds to exact bytes; receipts re-verified",
+    };
+    emit(std.json.encode(report));
+    return 0u8;
+}

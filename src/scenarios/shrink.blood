@@ -1,0 +1,75 @@
+namespace vialcheck_scenarios_shrink;
+
+// Bound-preserving reduction of a failing budget-debit case (issue 42).
+//
+// The caller supplies the failure predicate extensionally as one entry per
+// domain point: fails[available * (available_max + 1) + cost] is true when
+// that case still exhibits the original divergence on the build under test.
+// The reducer consults only points inside the domain, so it never admits an
+// input outside the dependent generator bound (cost <= available), and it
+// only ever accepts a reduction that retains the same divergence. Every
+// accepted reduction is recorded so the reduced witness stays traceable to
+// the case that produced it.
+
+@derive(std.Json)
+pub struct GenPoint {
+    pub available: u64,
+    pub cost: u64,
+}
+
+pub struct ShrinkOutcome {
+    pub available: u64,
+    pub cost: u64,
+    pub reductions: Vec<GenPoint>,
+}
+
+pub fn shrink_on_grid(available: u64, cost: u64, fails: Vec<bool>, available_max: u64) -> ShrinkOutcome {
+    let av = available;
+    let co = cost;
+    let trail: Vec<GenPoint> = [];
+    let budget = available + cost + 1u64;
+    let steps = 0u64;
+    while steps < budget {
+        steps = steps + 1u64;
+        let reduced = false;
+        // Candidate 1: a smaller funded wallet, with the cost clamped to the
+        // dependent bound of the smaller wallet.
+        if av > 0u64 {
+            let next_available = av - 1u64;
+            let next_cost = if co > next_available { next_available } else { co };
+            if retains_failure(next_available, next_cost, fails, available_max) {
+                trail.push(GenPoint { available: next_available, cost: next_cost });
+                av = next_available;
+                co = next_cost;
+                reduced = true;
+            }
+        }
+        // Candidate 2: a smaller cost against the same wallet.
+        if !reduced && co > 0u64 {
+            let next_cost = co - 1u64;
+            if retains_failure(av, next_cost, fails, available_max) {
+                trail.push(GenPoint { available: av, cost: next_cost });
+                co = next_cost;
+                reduced = true;
+            }
+        }
+        if !reduced {
+            break;
+        }
+    }
+    ShrinkOutcome { available: av, cost: co, reductions: trail }
+}
+
+fn retains_failure(available: u64, cost: u64, fails: Vec<bool>, available_max: u64) -> bool {
+    if available > available_max {
+        return false;
+    }
+    if cost > available {
+        return false;
+    }
+    let index = available * (available_max + 1u64) + cost;
+    if index >= fails.len() {
+        return false;
+    }
+    return fails[index];
+}

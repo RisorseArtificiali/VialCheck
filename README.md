@@ -85,6 +85,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 - [Generate and check editable Lean drafts](docs/reference/spec.md)
 - [Import and replay Blood unit tests](docs/reference/import.md)
+- [Generate, shrink and save differential regressions](docs/reference/generate.md)
 - [Check Lean ledger mappings](docs/reference/map.md)
 - [Inspect artifact correspondence](docs/reference/infer.md)
 - [Qualify a user project](docs/reference/userproof.md)

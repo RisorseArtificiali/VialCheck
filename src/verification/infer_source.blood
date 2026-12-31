@@ -1,0 +1,75 @@
+namespace vialcheck_infer_source;
+
+pub struct Parameter {
+    pub name: str,
+    pub scalar: str,
+}
+
+pub struct Signature {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub name: str,
+    pub parameters: Vec<Parameter>,
+    pub result: str,
+    pub line: u64,
+    pub column: u64,
+}
+
+fn invalid(message: str) -> Signature {
+    Signature { ok: false, diagnostic: message.clone(), name: "", parameters: [], result: "", line: 0u64, column: 0u64 }
+}
+
+fn scalar(value: str) -> bool {
+    return value == "i32" || value == "u32" || value == "i64" || value == "u64" || value == "f32" || value == "f64";
+}
+
+pub fn parse(source: str, exported: str) -> Signature {
+    let tokens = vialcheck_assess_lex.tokenize(source);
+    let literal = std.json.encode(exported);
+    let start: Option<u64> = Option.None;
+    let index = 0u64;
+    while index + 4u64 < tokens.len() {
+        if tokens[index].text == "@" && tokens[index + 1u64].text == "export" &&
+            tokens[index + 2u64].text == "(" && tokens[index + 3u64].text == literal &&
+            tokens[index + 4u64].text == ")" {
+            if !start.is_none() { return invalid("more than one matching export annotation"); }
+            start = Option.Some { value: index + 5u64 };
+        }
+        index = index + 1u64;
+    }
+    let first = start ?? return invalid("matching Blood export annotation is absent");
+    if first + 3u64 >= tokens.len() || tokens[first].text != "pub" ||
+        tokens[first + 1u64].text != "fn" || tokens[first + 2u64].kind != "identifier" ||
+        tokens[first + 3u64].text != "(" {
+        return invalid("unsupported exported Blood declaration");
+    }
+
+    let position = tokens[first + 2u64];
+    let cursor = first + 4u64;
+    let parameters: Vec<Parameter> = [];
+    while cursor < tokens.len() && tokens[cursor].text != ")" {
+        if cursor + 3u64 >= tokens.len() || tokens[cursor].kind != "identifier" ||
+            tokens[cursor + 1u64].text != ":" || !scalar(tokens[cursor + 2u64].text) {
+            return invalid("unsupported Blood parameter");
+        }
+        let name = tokens[cursor].text.clone();
+        let kind = tokens[cursor + 2u64].text.clone();
+        for previous in parameters {
+            if previous.name == name { return invalid("duplicate Blood parameter name"); }
+        }
+        parameters.push(Parameter { name: name, scalar: kind });
+        cursor = cursor + 3u64;
+        if tokens[cursor].text == ")" { break; }
+        if tokens[cursor].text != "," { return invalid("expected Blood parameter separator"); }
+        cursor = cursor + 1u64;
+    }
+    if cursor + 4u64 >= tokens.len() || tokens[cursor].text != ")" ||
+        tokens[cursor + 1u64].text != "-" || tokens[cursor + 2u64].text != ">" ||
+        !scalar(tokens[cursor + 3u64].text) || tokens[cursor + 4u64].text != "{" {
+        return invalid("unsupported Blood result signature");
+    }
+    return Signature {
+        ok: true, diagnostic: "", name: position.text.clone(), parameters: parameters,
+        result: tokens[cursor + 3u64].text.clone(), line: position.line, column: position.column,
+    };
+}

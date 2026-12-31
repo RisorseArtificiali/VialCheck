@@ -124,3 +124,81 @@ fn resolve_callee(module: compiler.BirModule, key: u32) -> Option<u32> {
 fn is_supported(name: str) -> bool {
     name != "CCall" && name != "TargetLinux"
 }
+
+@derive(std.Json)
+struct LayoutParameter {
+    ordinal: u32,
+    slot: u32,
+    scalar: str,
+    wire_name: str,
+}
+
+@derive(std.Json)
+struct LayoutField {
+    structure_id: u32,
+    ordinal: u32,
+    scalar: str,
+    wire_name: str,
+}
+
+@derive(std.Json)
+struct Layout {
+    version: u32,
+    target: str,
+    export_name: str,
+    definition_id: u32,
+    result_scalar: str,
+    parameters: Vec<LayoutParameter>,
+    fields: Vec<LayoutField>,
+}
+
+fn scalar_name(module: compiler.BirModule, ty: u32) -> str {
+    if ty.to_u64() >= module.types.len() {
+        return "unsupported";
+    }
+    let node = module.types[ty];
+    if compiler.node_has_scalar(node, compiler.BirScalar.U32) { return "u32"; }
+    if compiler.node_has_scalar(node, compiler.BirScalar.I32) { return "i32"; }
+    if compiler.node_has_scalar(node, compiler.BirScalar.U64) { return "u64"; }
+    if compiler.node_has_scalar(node, compiler.BirScalar.I64) { return "i64"; }
+    if compiler.node_has_scalar(node, compiler.BirScalar.F32) { return "f32"; }
+    if compiler.node_has_scalar(node, compiler.BirScalar.F64) { return "f64"; }
+    return "unsupported";
+}
+
+pub fn inspect_layout(path: str, exported: str) -> u8 needs { std.os.Libc } {
+    let data = std.bytes.Bytes.new();
+    std.os.read_file(path, mut data) ?? return 2u8;
+    let wire = compiler.read_envelope(data.view_of(), compiler.WIRE_VERSION) ?? return 3u8;
+    if wire.target != "wasm32-unknown-unknown" {
+        return 6u8;
+    }
+    let module = wire.module;
+    let index = find_export(module, exported.clone()) ?? return 12u8;
+    let row = module.functions[index];
+    let parameters: Vec<LayoutParameter> = [];
+    for i in 0u64..row.function.params.len() {
+        let parameter = row.function.params[i];
+        parameters.push(LayoutParameter {
+            ordinal: i.to_u32(), slot: parameter.slot,
+            scalar: scalar_name(module, parameter.ty), wire_name: parameter.name.clone(),
+        });
+    }
+    let fields: Vec<LayoutField> = [];
+    for structure in module.structs {
+        for i in 0u64..structure.fields.len() {
+            let field = structure.fields[i];
+            fields.push(LayoutField {
+                structure_id: structure.def, ordinal: i.to_u32(),
+                scalar: scalar_name(module, field.ty), wire_name: field.name.clone(),
+            });
+        }
+    }
+    let report = Layout {
+        version: 1u32, target: wire.target.clone(), export_name: exported.clone(),
+        definition_id: row.def, result_scalar: scalar_name(module, row.function.return_type),
+        parameters: parameters, fields: fields,
+    };
+    let encoded = std.json.encode(report);
+    return try { std.os.print("${encoded}\n")?; 0u8 } catch { std.os.Errno { .. } => 13u8 };
+}

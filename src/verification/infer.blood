@@ -1,0 +1,110 @@
+namespace vialcheck_infer;
+
+@derive(std.Json)
+pub struct BirParameter {
+    pub ordinal: u32,
+    pub slot: u32,
+    pub scalar: str,
+    pub wire_name: str,
+}
+
+@derive(std.Json)
+pub struct BirField {
+    pub structure_id: u32,
+    pub ordinal: u32,
+    pub scalar: str,
+    pub wire_name: str,
+}
+
+@derive(std.Json)
+pub struct BirLayout {
+    pub version: u32,
+    pub target: str,
+    pub export_name: str,
+    pub definition_id: u32,
+    pub result_scalar: str,
+    pub parameters: Vec<BirParameter>,
+    pub fields: Vec<BirField>,
+}
+
+@derive(std.Json)
+pub struct Candidate {
+    pub id: str,
+    pub ordinal: u32,
+    pub slot: u32,
+    pub scalar: str,
+    pub evidence: str,
+}
+
+@derive(std.Json)
+pub struct Link {
+    pub id: str,
+    pub source_name: str,
+    pub source_scalar: str,
+    pub target: str,
+    pub status: str,
+    pub reason: str,
+    pub candidates: Vec<Candidate>,
+}
+
+fn lowers_to(source: str, wasm: str) -> bool {
+    return match source {
+        "i32" => wasm == "i32", "u32" => wasm == "i32",
+        "i64" => wasm == "i64", "u64" => wasm == "i64",
+        "f32" => wasm == "f32", "f64" => wasm == "f64",
+        _ => false,
+    };
+}
+
+fn positional(source: vialcheck_infer_source.Signature, bir: BirLayout, wasm: vialcheck_infer_wasm.Layout) -> bool {
+    if source.parameters.len() != bir.parameters.len() || source.parameters.len() != wasm.parameters.len() ||
+        source.result != bir.result_scalar || wasm.results.len() != 1u64 || !lowers_to(source.result, wasm.results[0]) {
+        return false;
+    }
+    for i in 0u64..source.parameters.len() {
+        let scalar = source.parameters[i].scalar;
+        if bir.parameters[i].ordinal != i.to_u32() || scalar != bir.parameters[i].scalar || !lowers_to(scalar, wasm.parameters[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn link(parameter: vialcheck_infer_source.Parameter, target: str, ordered: bool, candidates: Vec<Candidate>) -> Link {
+    return Link {
+        id: "parameter:${parameter.name}:${target}", source_name: parameter.name.clone(),
+        source_scalar: parameter.scalar.clone(), target: target.clone(),
+        status: if ordered { "inferred" } else { "unresolved" },
+        reason: if ordered { "same-build-scalar-abi-order" } else { "source-abi-order-unavailable" },
+        candidates: candidates.clone(),
+    };
+}
+
+pub fn recover(source: vialcheck_infer_source.Signature, bir: BirLayout, wasm: vialcheck_infer_wasm.Layout, use_order: bool) -> Vec<Link> {
+    let links: Vec<Link> = [];
+    let ordered = use_order && positional(source, bir, wasm);
+    for i in 0u64..source.parameters.len() {
+        let parameter = source.parameters[i];
+        let bir_candidates: Vec<Candidate> = [];
+        for candidate in bir.parameters {
+            if candidate.scalar == parameter.scalar && (!ordered || candidate.ordinal == i.to_u32()) {
+                bir_candidates.push(Candidate {
+                    id: "bir:slot:${candidate.slot}", ordinal: candidate.ordinal, slot: candidate.slot,
+                    scalar: candidate.scalar.clone(), evidence: "bir-typed-slot",
+                });
+            }
+        }
+        let wasm_candidates: Vec<Candidate> = [];
+        for j in 0u64..wasm.parameters.len() {
+            if lowers_to(parameter.scalar, wasm.parameters[j]) && (!ordered || i == j) {
+                wasm_candidates.push(Candidate {
+                    id: "wasm:param:${j}", ordinal: j.to_u32(), slot: j.to_u32(),
+                    scalar: wasm.parameters[j].clone(), evidence: "wasm-export-abi",
+                });
+            }
+        }
+        links.push(link(parameter, "bir", ordered, bir_candidates));
+        links.push(link(parameter, "wasm", ordered, wasm_candidates));
+    }
+    return links;
+}

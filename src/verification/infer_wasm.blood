@@ -1,0 +1,103 @@
+namespace vialcheck_infer_wasm;
+
+pub struct Layout {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub selector: str,
+    pub parameters: Vec<str>,
+    pub results: Vec<str>,
+}
+
+fn invalid(message: str) -> Layout {
+    Layout { ok: false, diagnostic: message.clone(), selector: "", parameters: [], results: [] }
+}
+
+fn scalar(value: str) -> bool {
+    return value == "i32" || value == "i64" || value == "f32" || value == "f64";
+}
+
+fn read_types(header: str, marker: str) -> Option<Vec<str>> {
+    let chunks = header.split(marker);
+    let output: Vec<str> = [];
+    for i in 1u64..chunks.len() {
+        let sections = chunks[i].split(")");
+        if sections.len() < 2u64 {
+            return Option.None;
+        }
+        let words = sections[0].split(" ");
+        for word in words {
+            if !word.is_empty() && !word.starts_with("$") {
+                if !scalar(word) { return Option.None; }
+                output.push(word.clone());
+            }
+        }
+    }
+    return Option.Some { value: output };
+}
+
+pub fn parse(wat: str, exported: str) -> Layout {
+    if exported.is_empty() {
+        return invalid("export name is empty");
+    }
+    for ch in exported.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+            !(ch >= '0' && ch <= '9') && ch != '_' {
+            return invalid("export name uses an unsupported character");
+        }
+    }
+    let export_prefix = "  (export \"${exported}\" (func ";
+    let selector = "";
+    for line in wat.split("\n") {
+        if line.starts_with(export_prefix) {
+            if !selector.is_empty() || !line.ends_with("))") {
+                return invalid("ambiguous WASM export selector");
+            }
+            selector = line[export_prefix.len()..line.len() - 2u64].clone();
+        }
+    }
+    if selector.is_empty() {
+        return invalid("WASM function export is missing");
+    }
+
+    let header = "";
+    for line in wat.split("\n") {
+        if line.starts_with("  (func ") {
+            let named = "  (func ${selector} ";
+            let numbered = " (;${selector};) ";
+            if (selector.starts_with("$") && line.starts_with(named)) ||
+                (!selector.starts_with("$") && line.contains(numbered)) {
+                if !header.is_empty() { return invalid("ambiguous WASM function header"); }
+                header = line.clone();
+            }
+        }
+    }
+    if header.is_empty() {
+        return invalid("unsupported or imported WASM function layout");
+    }
+    let parameters = read_types(header, "(param ") ?? return invalid("unsupported WASM parameter type");
+    let results = read_types(header, "(result ") ?? return invalid("unsupported WASM result type");
+    return Layout { ok: true, diagnostic: "", selector: selector, parameters: parameters, results: results };
+}
+
+pub fn inspect(tool: str, path: str, exported: str) -> Layout needs { std.sys.Process } {
+    let validation = std.sys.command(tool);
+    validation.timeout_ns = 30000000000u64;
+    std.sys.arg(mut validation, "validate");
+    std.sys.arg(mut validation, path);
+    let validated = std.sys.Process.run_status(validation) ?? return invalid("cannot start WASM validator");
+    let validation_code = match validated.status { std.sys.Exit.Code { code } => code, _ => 1u8, };
+    if validation_code != 0u8 {
+        return invalid("WASM validation failed: ${validated.stderr}");
+    }
+
+    let command = std.sys.command(tool);
+    command.timeout_ns = 30000000000u64;
+    std.sys.arg(mut command, "print");
+    std.sys.arg(mut command, path);
+    let result = std.sys.Process.run_status(command) ?? return invalid("cannot start WASM inspector");
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => 1u8, };
+    if code != 0u8 {
+        return invalid("WASM inspection failed: ${result.stderr}");
+    }
+    return parse(result.stdout, exported);
+}

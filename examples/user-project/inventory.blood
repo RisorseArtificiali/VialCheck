@@ -1,0 +1,26 @@
+namespace inventory;
+
+struct StorageReply {
+    total: u32,
+    writes: u32,
+}
+
+service Storage {
+    fn persist(total: u32, writes: u32) -> StorageReply
+}
+
+layer Storage.Recorder: Storage {
+    fn persist(total: u32, writes: u32) -> StorageReply {
+        StorageReply { total: total, writes: writes + 1u32 }
+    }
+}
+
+@export("consume")
+pub fn consume(previous: u32, increment: u32) -> u64 {
+    if increment > 4294967295u32 - previous {
+        return previous.to_u64();
+    }
+    let total = previous + increment;
+    let reply = provide { Storage.Recorder } { Storage.persist(total, 0u32) };
+    return (reply.writes.to_u64() << 32) | reply.total.to_u64();
+}

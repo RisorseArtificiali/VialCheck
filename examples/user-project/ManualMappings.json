@@ -1,0 +1,6 @@
+[
+  {"link_id": "parameter:previous:bir", "candidate_id": "bir:slot:0"},
+  {"link_id": "parameter:previous:wasm", "candidate_id": "wasm:param:0"},
+  {"link_id": "parameter:increment:bir", "candidate_id": "bir:slot:1"},
+  {"link_id": "parameter:increment:wasm", "candidate_id": "wasm:param:1"}
+]

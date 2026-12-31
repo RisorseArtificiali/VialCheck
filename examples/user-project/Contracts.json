@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "contracts": [
+    {"operation": "inventory.Storage.persist", "contract_id": "storage-recorder"}
+  ]
+}

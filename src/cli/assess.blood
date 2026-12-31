@@ -57,10 +57,9 @@ fn service_names(tokens: Vec<vialcheck_assess_lex.Token>) -> Vec<str> {
     let found: Vec<str> = [];
     let i: u64 = 0u64;
     while i + 2u64 < tokens.len() {
-        if tokens[i].text == "extern"
-            && tokens[i + 1u64].text == "service"
-            && tokens[i + 2u64].kind == "identifier" {
-            found.push(tokens[i + 2u64].text.clone());
+        if tokens[i].text == "service" && tokens[i + 1u64].kind == "identifier"
+            && tokens[i + 2u64].text == "{" {
+            found.push(tokens[i + 1u64].text.clone());
         }
         i = i + 1u64;
     }

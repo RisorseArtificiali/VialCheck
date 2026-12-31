@@ -1,0 +1,82 @@
+namespace vialcheck_agent_collect;
+
+@derive(std.Json)
+struct Entry {
+    receipt: str,
+    lemmas: Vec<str>,
+    reproducer: vialcheck_agent_result.Reproducer,
+}
+
+@derive(std.Json)
+struct Request {
+    version: u32,
+    entries: Vec<Entry>,
+}
+
+@derive(std.Json)
+struct ProofGoal {
+    id: str,
+    source: vialcheck_agent_result.Position,
+    premises: Vec<str>,
+    dependencies: Vec<str>,
+}
+
+@derive(std.Json)
+struct Residual {
+    data: str,
+}
+
+@derive(std.Json)
+struct Outcome {
+    reason: str,
+    residuals: Vec<Residual>,
+}
+
+@derive(std.Json)
+struct ProofReceipt {
+    version: u32,
+    status: str,
+    goal: ProofGoal,
+    outcome: Outcome,
+}
+
+pub struct Collection {
+    pub diagnostic: str,
+    pub result: vialcheck_agent_result.Result,
+}
+
+fn failure(message: str) -> Collection {
+    Collection {
+        diagnostic: message.clone(),
+        result: vialcheck_agent_result.Result { version: 1u32, revision: "", goals: [] },
+    }
+}
+
+pub fn collect(root: str, manifest: str, revision: str) -> Collection needs { std.sys.Fs } {
+    let descriptor = vialcheck_spec_project_input.read(root, manifest);
+    if !descriptor.ok { return failure(descriptor.diagnostic); }
+    let request = std.json.decode<Request>(descriptor.text) ?? return failure("invalid proof receipt collection");
+    if request.version != 1u32 { return failure("unsupported receipt collection version"); }
+    let goals: Vec<vialcheck_agent_result.Goal> = [];
+    for entry in request.entries {
+        let input = vialcheck_spec_project_input.read(root, entry.receipt);
+        if !input.ok { return failure(input.diagnostic); }
+        let receipt = std.json.decode<ProofReceipt>(input.text) ?? return failure("invalid proof receipt");
+        if receipt.version != 1u32 { return failure("unsupported proof receipt version"); }
+        let last = if receipt.outcome.residuals.len() > 0u64 {
+            receipt.outcome.residuals[0u64].data.clone()
+        } else if receipt.status == "proved" {
+            ""
+        } else {
+            receipt.outcome.reason.clone()
+        };
+        goals.push(vialcheck_agent_result.Goal {
+            id: receipt.goal.id.clone(), status: receipt.status.clone(), reason: receipt.outcome.reason.clone(),
+            source: receipt.goal.source.clone(), premises: receipt.goal.premises.clone(),
+            lemmas: entry.lemmas.clone(), dependencies: receipt.goal.dependencies.clone(),
+            last_failure: last, reproducer: entry.reproducer.clone(),
+        });
+    }
+    let result = vialcheck_agent_result.Result { version: 1u32, revision: revision.clone(), goals: goals };
+    return Collection { diagnostic: vialcheck_agent_result.validate(result), result: result };
+}

@@ -1,0 +1,136 @@
+namespace vialcheck_agent_result;
+
+@derive(std.Json)
+pub struct Result {
+    pub version: u32,
+    pub revision: str,
+    pub goals: Vec<Goal>,
+}
+
+@derive(std.Json)
+pub struct Goal {
+    pub id: str,
+    pub status: str,
+    pub reason: str,
+    pub source: Position,
+    pub premises: Vec<str>,
+    pub lemmas: Vec<str>,
+    pub dependencies: Vec<str>,
+    pub last_failure: str,
+    pub reproducer: Reproducer,
+}
+
+@derive(std.Json)
+pub struct Position {
+    pub path: str,
+    pub line: u64,
+    pub column: u64,
+}
+
+@derive(std.Json)
+pub struct Reproducer {
+    pub program: str,
+    pub arguments: Vec<str>,
+}
+
+pub fn safe_path(path: str) -> bool {
+    if path.is_empty() || path.starts_with("/") || path.contains("\\") ||
+        path.contains("\n") || path.contains("\r") {
+        return false;
+    }
+    for component in path.split("/") {
+        if component.is_empty() || component == ".." || component == "." { return false; }
+    }
+    return true;
+}
+
+fn identifier(value: str) -> bool {
+    if value.is_empty() { return false; }
+    for ch in value.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+            !(ch >= '0' && ch <= '9') && ch != '_' && ch != '-' && ch != '.' && ch != ':' && ch != '/' {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn status_ok(status: str, reason: str) -> bool {
+    return match status {
+        "proved" => reason == "kernel_checked",
+        "refuted" => reason == "counterexample_checked",
+        "open" => reason == "unsolved_goals",
+        "rejected_proof" => reason == "lean_rejected" || reason == "missing_or_wrong_audit",
+        "resource_limit" => reason == "timeout" || reason == "memory_exhaustion" || reason == "max_heartbeats",
+        "infrastructure_error" => identifier(reason),
+        _ => false,
+    };
+}
+
+fn valid_reproducer(goal: Goal) -> bool {
+    let args = goal.reproducer.arguments;
+    if goal.reproducer.program != "vialcheck" || args.len() < 4u64 ||
+        args[0u64] != "proof" || args[1u64] != "check" {
+        return false;
+    }
+    let has_goal = false;
+    let i = 2u64;
+    while i < args.len() {
+        if i + 1u64 >= args.len() { return false; }
+        let flag = args[i].clone();
+        let value = args[i + 1u64].clone();
+        if value.is_empty() || value.starts_with("--") || value.contains("\n") || value.contains("\r") {
+            return false;
+        }
+        if flag == "--goal" {
+            if has_goal || value != goal.id { return false; }
+            has_goal = true;
+        } else if flag == "--project" {
+            if value != "." { return false; }
+        } else if flag == "--report" || flag == "--specification" || flag == "--proof" {
+            if !safe_path(value) { return false; }
+        } else if flag != "--statement" && flag != "--mode" && flag != "--proof-symbol" &&
+            flag != "--assistance" && flag != "--wall-ms" && flag != "--memory-mib" && flag != "--heartbeats" {
+            return false;
+        }
+        i = i + 2u64;
+    }
+    return has_goal;
+}
+
+pub fn validate(result: Result) -> str {
+    if result.version != 1u32 || !identifier(result.revision) {
+        return "expected a version 1 result with a revision";
+    }
+    let seen: Vec<str> = [];
+    for goal in result.goals {
+        if !identifier(goal.id) {
+            return "invalid goal identifier";
+        }
+        for previous in seen {
+            if previous == goal.id { return "duplicate goal identifier"; }
+        }
+        seen.push(goal.id.clone());
+        if !status_ok(goal.status, goal.reason) { return "invalid status and reason combination"; }
+        if goal.source.line == 0u64 || goal.source.column == 0u64 || !safe_path(goal.source.path) {
+            return "invalid project-relative source position";
+        }
+        if !valid_reproducer(goal) { return "invalid goal reproducer"; }
+    }
+    return "";
+}
+
+pub fn next_step(goal: Goal) -> str {
+    return match goal.status {
+        "proved" => "retain the checked proof",
+        "refuted" => "replay the checked counterexample",
+        "open" => "inspect the residual goal and supply a proof",
+        "rejected_proof" => "check the proof type and allowed axioms",
+        "resource_limit" => match goal.reason {
+            "timeout" => "increase the wall time or simplify the proof",
+            "memory_exhaustion" => "reduce proof memory or adjust the memory budget",
+            _ => "increase the heartbeat limit or simplify the tactic search",
+        },
+        _ => "check the Lean toolchain and diagnostic",
+    };
+}

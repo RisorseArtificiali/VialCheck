@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck minimal proof bundle version 1",
+  "description": "Exact-byte binding of one property's evidence: the trust graph, the root artifact, every selected node's evidence, and identified external tools. Attestation and policy fields are reserved and empty from the evidence tool.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "interface", "property_id", "target", "root_artifact", "root_artifact_sha256", "specification_sha256", "assumptions_sha256", "members", "external_tools", "attestations", "policy_input"],
+  "properties": {
+    "version": { "const": 1 },
+    "interface": { "const": "vialcheck.bundle.v1" },
+    "property_id": { "type": "string", "minLength": 1 },
+    "target": { "type": "string", "minLength": 1 },
+    "root_artifact": { "type": "string", "minLength": 1 },
+    "root_artifact_sha256": { "$ref": "#/$defs/digest" },
+    "specification_sha256": { "anyOf": [{ "$ref": "#/$defs/digest" }, { "const": "" }] },
+    "assumptions_sha256": { "anyOf": [{ "$ref": "#/$defs/digest" }, { "const": "" }] },
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "stored", "role", "node", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "stored": { "type": "string", "pattern": "^members/[A-Za-z0-9._-]+$" },
+          "role": { "enum": ["trust-graph", "artifact", "specification", "proof-receipt", "evidence", "tool-record"] },
+          "node": { "type": "string" },
+          "sha256": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    "external_tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "digest", "note"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "digest": { "$ref": "#/$defs/digest" },
+          "note": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "attestations": {
+      "type": "array",
+      "maxItems": 0,
+      "description": "Reserved for a future signing step; the evidence tool always emits an empty list."
+    },
+    "policy_input": {
+      "const": "",
+      "description": "Reserved for the policy evaluator (issue 47); the evidence tool never fills it."
+    }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

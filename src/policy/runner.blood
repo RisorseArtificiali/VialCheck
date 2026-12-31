@@ -1,0 +1,36 @@
+namespace vialcheck_policy_runner;
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemEnv } {
+        let args = provide { std.sys.SystemEnv } { std.os.args() };
+        if args.len() != 2u64 {
+            emit("usage: policy-runner OBSERVATIONS.json [development|release]");
+            return 2u8;
+        }
+        let policy = args[1u64].clone();
+        if policy != "development" && policy != "release" {
+            emit("usage: policy-runner OBSERVATIONS.json [development|release]");
+            return 2u8;
+        }
+        let text = std.sys.Fs.read_text(args[0u64].clone()) ?? {
+            emit("input-unreadable");
+            return 2u8;
+        };
+        let obs: vialcheck_policy.Observations = try { std.json.decode(text)? } catch { e => {
+            emit("input-malformed");
+            return 2u8;
+        } };
+        if !vialcheck_policy.valid_observations(obs) {
+            emit("input-invalid");
+            return 2u8;
+        }
+        let decision = vialcheck_policy.evaluate(obs, policy);
+        emit(std.json.encode(decision));
+        if decision.verdict == "pass" { return 0u8; }
+        return 1u8;
+    }
+}

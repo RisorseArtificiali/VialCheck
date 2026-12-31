@@ -1,0 +1,324 @@
+namespace vialcheck_bundle_portable;
+
+// Portable proof bundles (issue 50) on top of the issue 49 bundle format.
+// `bundle portable pack` copies an existing evidence bundle into a portable
+// directory with an exact digest inventory, an explicit exclusion record and
+// the declared external inputs, which stay externally resolved: their bytes
+// are never copied. Restricted material is only ever recorded as excluded,
+// never copied. `bundle portable check` re-verifies the portable directory
+// defensively: unsafe manifest paths, missing mandatory files and digest
+// mismatches are refused with distinct diagnostics. The minimal bundle
+// verdict itself is reproduced by running `bundle check` against the
+// portable directory (it carries bundle.json and members unchanged), which
+// the recipient does outside the producer checkout.
+
+pub const INTERFACE: str = "vialcheck.bundle.portable.v1";
+
+@derive(std.Json)
+pub struct Exclusion {
+    pub path: str,
+    pub reason: str,
+    pub present: bool,     // whether the path existed in the source bundle
+}
+
+@derive(std.Json)
+pub struct Included {
+    pub stored: str,
+    pub role: str,
+    pub sha256: str,
+}
+
+@derive(std.Json)
+pub struct PortableManifest {
+    pub version: u32,
+    pub interface: str,
+    pub property_id: str,
+    pub target: str,
+    pub source_bundle_sha256: str,
+    pub producer_revision: str,
+    pub included: Vec<Included>,
+    pub excluded: Vec<Exclusion>,
+    pub external_inputs: Vec<vialcheck_bundle.ExternalTool>,  // externally resolved
+    pub notices: str,
+}
+
+@derive(std.Json)
+pub struct CheckReport {
+    pub version: u32,
+    pub interface: str,
+    pub ok: bool,
+    pub property_id: str,
+    pub target: str,
+    pub included_count: u64,
+    pub excluded_count: u64,
+    pub external_count: u64,
+    pub diagnostic: str,
+}
+
+@derive(std.Json)
+struct Failure {
+    version: u32,
+    interface: str,
+    ok: bool,
+    diagnostic: str,
+}
+
+fn emit(value: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${value}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn invalid(reason: str) -> u8 needs { std.os.Libc } {
+    emit(std.json.encode(Failure { version: 1u32, interface: INTERFACE.clone(), ok: false, diagnostic: reason.clone() }));
+    return 2u8;
+}
+
+// A stored path must stay inside the bundle: relative, no "..", non-empty.
+fn safe_stored(path: str) -> bool {
+    if path.is_empty() { return false; }
+    if std.path.OsPath.is_absolute(std.path.OsPath.from_str(path)) { return false; }
+    let index = 0u64;
+    while index + 1u64 < path.len() {
+        if path.byte(index) == 46u64 && path.byte(index + 1u64) == 46u64 { return false; }
+        index += 1u64;
+    }
+    return true;
+}
+
+fn file_digest(path: str) -> str needs { std.sys.Fs } {
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let content = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(content.view_of()));
+}
+
+fn copy_file(from: str, to: str) -> bool needs { std.sys.Fs } {
+    let content = std.sys.Fs.read(from) ?? return false;
+    std.sys.Fs.write_atomic(to, content.view_of()) ?? return false;
+    return true;
+}
+
+@derive(std.Json)
+struct ExclusionInput {
+    path: str,
+    reason: str,
+}
+
+@derive(std.Json)
+struct ExcludesFile {
+    excludes: Vec<ExclusionInput>,
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    // args[0] is "bundle", args[1] is "portable"; the subcommand follows.
+    if args.len() < 3u64 {
+        return invalid("usage: vialcheck bundle portable pack BUNDLE_DIR EXCLUDES OUT REVISION | vialcheck bundle portable check PORTABLE_DIR");
+    }
+    let command = args[2u64].clone();
+    if command == "pack" {
+        if args.len() != 7u64 { return invalid("usage: vialcheck bundle portable pack BUNDLE_DIR EXCLUDES OUT REVISION"); }
+        return cmd_pack(args[3u64].clone(), args[4u64].clone(), args[5u64].clone(), args[6u64].clone());
+    }
+    if command == "check" {
+        if args.len() != 4u64 { return invalid("usage: vialcheck bundle portable check PORTABLE_DIR"); }
+        return cmd_check(args[3u64].clone());
+    }
+    return invalid("unknown portable command");
+}
+
+// --- pack --------------------------------------------------------------------
+
+fn cmd_pack(bundle_arg: str, excludes_arg: str, out_arg: str, producer_revision: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let bundle_dir = std.sys.Fs.resolve(bundle_arg) ?? return invalid("bundle directory cannot be resolved");
+    let out_dir = std.sys.Fs.resolve(out_arg) ?? return invalid("portable output directory cannot be resolved");
+
+    // Mandatory source manifest: missing means refuse, never guess.
+    let manifest_bytes = std.sys.Fs.read("${bundle_dir}/bundle.json") ?? return invalid("mandatory file missing: bundle.json");
+    let bundle = std.json.decode<vialcheck_bundle.BundleManifest>(std.bytes.to_str(manifest_bytes.view_of()) ?? return invalid("bundle manifest is not UTF-8"))
+        ?? return invalid("invalid bundle manifest");
+    if bundle.version != 1u32 || bundle.interface != vialcheck_bundle.INTERFACE {
+        return invalid("unsupported bundle version or interface");
+    }
+
+    let excludes_text = std.sys.Fs.read(excludes_arg) ?? return invalid("mandatory file missing: bundle-excludes.json");
+    let excludes_file = std.json.decode<ExcludesFile>(std.bytes.to_str(excludes_text.view_of()) ?? return invalid("excludes file is not UTF-8"))
+        ?? return invalid("invalid bundle-excludes.json");
+
+    // Defensive: every source member path must stay inside the bundle.
+    for member in bundle.members {
+        if !safe_stored(member.stored) {
+            return invalid("unsafe path in the source manifest: ${member.stored}");
+        }
+    }
+
+    std.sys.Fs.make_dir_all("${out_dir}/members") ?? return invalid("cannot create the portable directory");
+
+    let included: Vec<Included> = [];
+    let manifest_sha = std.enc.hex_32(std.crypto.sha256(manifest_bytes.view_of()));
+    included.push(Included { stored: "bundle.json".clone(), role: "bundle-manifest".clone(), sha256: manifest_sha.clone() });
+
+    // The source manifest itself is part of the portable record.
+    if !copy_file("${bundle_dir}/bundle.json", "${out_dir}/bundle.json") {
+        return invalid("cannot copy the bundle manifest");
+    }
+
+    // Copy every member with an exact-byte re-digest at pack time.
+    for member in bundle.members {
+        let source = "${bundle_dir}/${member.stored}";
+        let digest = file_digest(source);
+        if digest == "" { return invalid("mandatory file missing: ${member.stored}"); }
+        if digest != member.sha256 {
+            return invalid("digest mismatch: ${member.stored}");
+        }
+        if !copy_file(source, "${out_dir}/${member.stored}") {
+            return invalid("cannot copy member ${member.stored}");
+        }
+        included.push(Included { stored: member.stored.clone(), role: member.role.clone(), sha256: digest });
+    }
+
+    // Explicit exclusions: recorded with their reason, never copied.
+    let excluded: Vec<Exclusion> = [];
+    for entry in excludes_file.excludes {
+        if !safe_stored(entry.path) {
+            return invalid("unsafe path in the exclusion list: ${entry.path}");
+        }
+        let present = file_digest("${bundle_dir}/${entry.path}") != "";
+        excluded.push(Exclusion { path: entry.path.clone(), reason: entry.reason.clone(), present: present });
+    }
+
+    // External inputs stay externally resolved: declared, never copied.
+    let notices = "third-party notices accompany the distribution; the recipient guide distinguishes included, optional and externally resolved inputs (docs/reference/portable.md)";
+
+    let portable = PortableManifest {
+        version: 1u32,
+        interface: INTERFACE,
+        property_id: bundle.property_id.clone(),
+        target: bundle.target.clone(),
+        source_bundle_sha256: manifest_sha,
+        producer_revision: producer_revision.clone(),
+        included: included.clone(),
+        excluded: excluded.clone(),
+        external_inputs: bundle.external_tools.clone(),
+        notices: notices.clone(),
+    };
+    let encoded = std.json.encode(portable);
+    std.sys.Fs.write_atomic("${out_dir}/portable.json", std.bytes.of_str(encoded).view_of()) ?? return invalid("cannot write the portable manifest");
+
+    // Digest inventory: every included file.
+    let sums_text = "";
+    let cursor = 0u64;
+    for entry in included {
+        let digest = file_digest("${out_dir}/${entry.stored}");
+        if digest == "" { return invalid("cannot re-digest ${entry.stored}"); }
+        sums_text = "${sums_text}${digest}  ${entry.stored}\n";
+        cursor += 1u64;
+    }
+    std.sys.Fs.write_atomic("${out_dir}/SHA256SUMS", std.bytes.of_str(sums_text).view_of()) ?? return invalid("cannot write SHA256SUMS");
+    emit(encoded);
+    return 0u8;
+}
+
+// --- check -------------------------------------------------------------------
+
+fn bundled_file_digest(bundle_dir: str, stored: str) -> str needs { std.sys.Fs } {
+    if !safe_stored(stored) { return ""; }
+    let path = std.sys.Fs.resolve("${bundle_dir}/${stored}") ?? return "";
+    if !path.starts_with("${bundle_dir}/") { return ""; }
+    return file_digest(path);
+}
+
+fn cmd_check(portable_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let portable_dir = std.sys.Fs.resolve(portable_arg) ?? return invalid("portable directory cannot be resolved");
+
+    let manifest_bytes = std.sys.Fs.read("${portable_dir}/portable.json") ?? return invalid("mandatory file missing: portable.json");
+    let portable = std.json.decode<PortableManifest>(std.bytes.to_str(manifest_bytes.view_of()) ?? return invalid("portable manifest is not UTF-8"))
+        ?? return invalid("invalid portable manifest");
+    if portable.version != 1u32 || portable.interface != INTERFACE {
+        return invalid("unsupported portable version or interface");
+    }
+
+    // Defensive: unsafe manifest paths are refused, not sanitized.
+    for entry in portable.included {
+        if !safe_stored(entry.stored) {
+            return invalid("unsafe path in the portable manifest: ${entry.stored}");
+        }
+    }
+    for entry in portable.excluded {
+        if !safe_stored(entry.path) {
+            return invalid("unsafe path in the exclusion record: ${entry.path}");
+        }
+    }
+
+    // Every included file must exist and match its recorded digest.
+    for entry in portable.included {
+        let digest = bundled_file_digest(portable_dir, entry.stored);
+        if digest == "" {
+            return invalid("mandatory file missing: ${entry.stored}");
+        }
+        if digest != entry.sha256 {
+            return invalid("digest mismatch: ${entry.stored}");
+        }
+    }
+
+    // The digest inventory must agree with the files on disk.
+    let sums_bytes = std.sys.Fs.read("${portable_dir}/SHA256SUMS") ?? return invalid("mandatory file missing: SHA256SUMS");
+    let sums_text = std.bytes.to_str(sums_bytes.view_of()) ?? return invalid("SHA256SUMS is not UTF-8");
+    let cursor = 0u64;
+    while cursor < sums_text.len() {
+        let line_end = cursor;
+        while line_end < sums_text.len() && sums_text.byte(line_end) != 10u64 { line_end += 1u64; }
+        if line_end > cursor {
+            let scan = cursor;
+            let split = line_end;
+            let found = false;
+            while scan + 1u64 < line_end {
+                if sums_text.byte(scan) == 32u64 && sums_text.byte(scan + 1u64) == 32u64 {
+                    split = scan;
+                    found = true;
+                    break;
+                }
+                scan += 1u64;
+            }
+            if !found { return invalid("malformed digest inventory line"); }
+            let digest_bytes: Vec<u8> = [];
+            let name_bytes: Vec<u8> = [];
+            let i = cursor;
+            while i < split { digest_bytes.push(sums_text.byte(i)); i += 1u64; }
+            let j = split + 2u64;
+            while j < line_end { name_bytes.push(sums_text.byte(j)); j += 1u64; }
+            let recorded = std.bytes.to_str(digest_bytes.view_of()) ?? return invalid("inventory digest is not UTF-8");
+            let name = std.bytes.to_str(name_bytes.view_of()) ?? return invalid("inventory name is not UTF-8");
+            let actual = bundled_file_digest(portable_dir, name);
+            if actual == "" { return invalid("digest inventory names a missing file: ${name}"); }
+            if actual != recorded { return invalid("digest mismatch: ${name}"); }
+        }
+        cursor = line_end + 1u64;
+    }
+
+    // The source bundle manifest must be carried and bound.
+    let bundle_bytes = std.sys.Fs.read("${portable_dir}/bundle.json") ?? return invalid("mandatory file missing: bundle.json");
+    let bundle_sha = std.enc.hex_32(std.crypto.sha256(bundle_bytes.view_of()));
+    if bundle_sha != portable.source_bundle_sha256 {
+        return invalid("source bundle digest mismatch: bundle.json");
+    }
+    let bundle = std.json.decode<vialcheck_bundle.BundleManifest>(std.bytes.to_str(bundle_bytes.view_of()) ?? return invalid("bundle manifest is not UTF-8"))
+        ?? return invalid("invalid bundle manifest");
+    for member in bundle.members {
+        let digest = bundled_file_digest(portable_dir, member.stored);
+        if digest == "" { return invalid("mandatory file missing: ${member.stored}"); }
+        if digest != member.sha256 { return invalid("digest mismatch: ${member.stored}"); }
+    }
+
+    let report = CheckReport {
+        version: 1u32,
+        interface: INTERFACE,
+        ok: true,
+        property_id: portable.property_id.clone(),
+        target: portable.target.clone(),
+        included_count: portable.included.len(),
+        excluded_count: portable.excluded.len(),
+        external_count: portable.external_inputs.len(),
+        diagnostic: "portable layer verified; run bundle check on this directory to reproduce the minimal verdict",
+    };
+    emit(std.json.encode(report));
+    return 0u8;
+}

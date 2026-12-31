@@ -62,10 +62,10 @@ with reserved attestation and policy fields that must be empty.
    breaks step 2 (digest mismatch, member named). A removed proof breaks
    step 2 or 3 (member missing, node unbound). A weaker or kernel-rejected
    theorem passes the digest checks and is caught only by step 4 — always
-   run the replay. On the decision side, a target whose bundle cannot be
-   verified observes a rejected proof and a target without a bound
-   specification observes an unapproved premise — both block certification
-   under every policy.
+   run the replay. A target with no verified proof evidence contributes a
+   missing proof, and a kernel rejection contributes `rejected_proof` for
+   that target. Without a matching owner record, the specification stays
+   provisional even when its bytes are bound. Each case blocks certification.
 
 ## Reference
 

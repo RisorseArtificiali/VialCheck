@@ -200,7 +200,10 @@ project, evaluator, wasmtime, lean, runtime = sys.argv[1:6]
 project = Path(project)
 def run(cmd):
     proc = subprocess.run(cmd, capture_output=True, text=True)
-    return proc.stdout.strip()
+    output = proc.stdout.strip()
+    if proc.returncode != 0 or not output:
+        raise SystemExit(f"runtime probe failed ({proc.returncode}): {proc.stderr.strip()}")
+    return output
 def model(*args):
     return run([lean, "--run", str(project / "Model.lean"), *args])
 report = {"bir": {}, "wasm": {}}
@@ -369,6 +372,14 @@ out, cli = Path(sys.argv[1]), sys.argv[2]
 def load(path):
     return json.loads(Path(path).read_text())
 
+def verified_contracts(bundle, check):
+    assert check["ok"] is True
+    graph_member, = [m for m in check["members"] if m["role"] == "trust-graph"]
+    graph = load(bundle / graph_member["stored"])
+    bound_nodes = {m["node"] for m in check["members"]}
+    return [node["status"] for node in graph["nodes"]
+            if node["kind"] == "contract" and node["id"] in bound_nodes]
+
 def derive(runtime, replay_bir, replay_wasm, approval, required_roots):
     """Derive the six observations from evidence only."""
     # runtime: every runtime probe that could be measured matched the model.
@@ -388,8 +399,10 @@ def derive(runtime, replay_bir, replay_wasm, approval, required_roots):
     specification_approved = approval["decision"]["status"] == "approved"
     # coverage: conservative — every required root must be bundle-checked ok.
     coverage_known = all(required_roots.values()) if required_roots else False
-    # contract: the graph records the correspondence as a manual mapping.
-    contract_assumed = True
+    # Missing or unverified contract evidence remains assumed.
+    contract_assumed = not coverage_known or any(
+        not contracts[target] or any(status != "checked" for status in contracts[target])
+        for target in required_roots)
     return {"runtime_ok": runtime_ok, "bir_proof": bir_proof, "wasm_goal": wasm_goal,
             "specification_approved": specification_approved,
             "contract_assumed": contract_assumed, "coverage_known": coverage_known}
@@ -414,7 +427,10 @@ runtime = load(out / "runtime.json")
 replay_wasm = load(out / "replay-wasm.json")
 replay_bir = load(out / "replay-bir.json")
 approval = load(out / "approval.json")
-checked = {"bir": load(out / "check-bir.json")["ok"], "wasm": load(out / "check.json")["ok"]}
+checks = {"bir": load(out / "check-bir.json"), "wasm": load(out / "check.json")}
+checked = {target: check["ok"] for target, check in checks.items()}
+contracts = {"bir": verified_contracts(out / "bundle-bir", checks["bir"]),
+             "wasm": verified_contracts(out / "bundle", checks["wasm"])}
 
 decisions = {}
 

@@ -45,12 +45,18 @@ with reserved attestation and policy fields that must be empty.
      (`propext`, `Classical.choice`, `Quot.sound`).
 
 5. **Reproduce the target decisions — one per target.** Expect one bundle
-   per target (`bir` and `wasm`); both must trace to the same specification
-   and assumptions digests. From each replayed bundle derive the six
-   observations (runtime match, proof states per target, specification
-   approval, contract tested/assumed, coverage) and hand them to the policy
-   CLI **outside the bundle** — the bundle's reserved `policy_input` stays
-   empty; the decisions are yours, made from evidence.
+   per target (`bir` and `wasm`), each replaying its own expected theorem;
+   both must trace to the same specification and assumptions digests.
+   Derive the six observations from evidence: measure the runtime outputs
+   against the model, take the proof states from the kernel replays
+   (rejected → rejected proof, no evidence for a required target →
+   missing), obtain specification approval from `vialcheck spec
+   check-approval` against the owner record (a missing owner or a drifted
+   record stays provisional), derive coverage from the checked required
+   roots (unknown when a root is absent), and read the contract status from
+   the graph. Hand the observations to the policy CLI **outside the
+   bundle** — the reserved `policy_input` stays empty; the decisions are
+   yours, made from evidence.
 
 6. **Mutation guarantees you can rely on.** A different valid artifact
    breaks step 2 (digest mismatch, member named). A removed proof breaks

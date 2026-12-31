@@ -49,6 +49,20 @@ out of band — is documented in
 and `tests/acceptance/bundle/verify.sh` executes exactly that procedure for
 BOTH targets plus the mutation controls.
 
+## Evidence-derived decisions
+
+Nothing in the decision step is hardcoded. The recipient derives every
+observation: `runtime_ok` from measured evaluator/wasmtime outputs against
+the Lean model, the proof states from the independent kernel replays of the
+two bundles (`accepted` → proved, `rejected` → rejected proof, no replay
+evidence for a required target → missing), `specification_approved` from
+`vialcheck spec check-approval` against an explicit fixture owner record
+(missing owner or drifted digests stay provisional), `coverage_known` from
+the checked required trust roots (conservatively unknown when a root is
+absent), and `contract_assumed` from the graph's recorded correspondence.
+The two target decisions are then made with the actual policy CLI outside
+the bundle and reported as observed — no verdict is forced.
+
 ## Both target decisions
 
 One bundle is produced **per target** (`bir` and `wasm`): each carries its own

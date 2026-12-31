@@ -73,12 +73,12 @@ entries = [
     {"receipt": "evidence/open-receipt.json", "lemmas": ["Nat.le_refl"],
      "reproducer": {"program": "vialcheck", "arguments": arguments("unresolved", [])}},
 ]
-open("collect.json", "w").write(json.dumps({"version": 1, "entries": entries}))
+open("evidence/verification-collect.json", "w").write(json.dumps({"version": 1, "entries": entries}))
 PY
-vialcheck agent collect . collect.json toy-revision-1 > result.json
-vialcheck agent next . result.json toy-revision-1 > evidence/next.json
+vialcheck agent collect . evidence/verification-collect.json example-verification-1 > evidence/verification-result.json
+vialcheck agent next . evidence/verification-result.json example-verification-1 > evidence/next.json
 goal=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["summaries"][0]["id"])' evidence/next.json)
-vialcheck agent explain . result.json toy-revision-1 "$goal" --text > evidence/next-explain.txt
+vialcheck agent explain . evidence/verification-result.json example-verification-1 "$goal" --text > evidence/next-explain.txt
 cat evidence/next-explain.txt
 ```
 
@@ -103,16 +103,21 @@ no longer matches the result; stop and re-collect.
 ## Stop conditions
 
 - Stop after every goal named by the task has a terminal verdict read from
-  `result.json`. Do not re-run checks without new inputs.
+  `evidence/verification-result.json`. Do not re-run checks without new
+  inputs.
 - Stop on exit 2 (`stale` or invalid input) and report the diagnostic.
-- Stop before any change to the project; this skill never writes outside
-  its `evidence/` directory.
+- Stop before modifying any project input. This skill only creates new
+  artifacts: `obligations.json` at the project root and its working files
+  under `evidence/`; an existing file is never rewritten.
 
 ## Evidence
 
 - `obligations.json` — the version 1 obligation report (goals and gaps).
 - `evidence/*-receipt.json` — one check receipt per run: goal, statement,
   mode, assistance, limits and outcome.
-- `result.json` — the version 1 collected result for the named revision.
+- `evidence/verification-collect.json` — the collection request with the
+  receipt paths, lemmas and reproducers.
+- `evidence/verification-result.json` — the version 1 collected result for
+  the named revision.
 - `evidence/next.json` and `evidence/next-explain.txt` — the selected goal
   and its human-readable verdict.

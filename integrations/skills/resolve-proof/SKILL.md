@@ -56,7 +56,12 @@ receipt = json.load(open(sys.argv[1]))
 assert receipt["version"] == 1 and receipt["ok"] and receipt["status"] == "proved", receipt
 assert receipt["outcome"]["reason"] == "kernel_checked", receipt
 assert receipt["mode"] == "manual" and receipt["assistance"] == "human", receipt
-assert receipt["outcome"]["audit"]["axioms"] == ["Quot.sound", "propext"], receipt
+# The proof audit must be present, of kind proof, and may depend only on
+# the documented allowed axioms; the exact set is a Lean toolchain property
+# and is never assumed.
+audit = receipt["outcome"]["audit"]
+assert audit is not None and audit["kind"] == "proof", receipt
+assert set(audit["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}, audit
 PY
 python3 - "$open_goal" "$reg_goal" <<'PY'
 import json, sys
@@ -69,19 +74,22 @@ entries = [
     entry("evidence/landed-receipt.json", reg_goal, "regular", ["--mode", "manual", "--proof", "Manual.lean"]),
     entry("evidence/repair-attempt.json", open_goal, "unresolved", []),
 ]
-open("collect.json", "w").write(json.dumps({"version": 1, "entries": entries}))
+open("evidence/repair-collect.json", "w").write(json.dumps({"version": 1, "entries": entries}))
 PY
-vialcheck agent collect . collect.json toy-revision-1 > result.json
-vialcheck agent explain . result.json toy-revision-1 "$reg_goal" --text > evidence/landed-explain.txt
-vialcheck agent explain . result.json toy-revision-1 "$open_goal" --text > evidence/open-explain.txt
+vialcheck agent collect . evidence/repair-collect.json example-repair-1 > evidence/repair-result.json
+vialcheck agent explain . evidence/repair-result.json example-repair-1 "$reg_goal" --text > evidence/landed-explain.txt
+vialcheck agent explain . evidence/repair-result.json example-repair-1 "$open_goal" --text > evidence/open-explain.txt
 cat evidence/landed-explain.txt evidence/open-explain.txt
 ```
 
 The automatic checker records `assistance: none`. A manual proof records
 the actual assistance: `human` when you wrote it, `agent` when external
-assistance produced it. The audit lists the transitive axioms; only
-`propext`, `Classical.choice` and `Quot.sound` are allowed, and an admitted
-theorem fails the audit.
+assistance produced it. After a proof lands, read its audit: the audited
+term must be of kind `proof`, and its transitive axioms must sit inside
+the allowed set `propext`, `Classical.choice`, `Quot.sound` — the exact
+subset depends on the Lean toolchain and is never assumed. A missing
+audit, a different kind, or any axiom outside the set (an admitted
+theorem) fails this check and the receipt must not be collected.
 
 ## Decisions
 
@@ -98,11 +106,14 @@ theorem fails the audit.
 
 ## Stop conditions
 
-- Stop when the goal is proved (`kernel_checked`) and the receipt is
-  collected, or when the attempt budget is spent with the goal still open.
+- Stop when the goal is proved (`kernel_checked`) with the audit accepted
+  and the receipt collected, or when the attempt budget is spent with the
+  goal still open.
 - Stop on a checked counterexample: the proposition is false; take it to
   review-specification, never to another proof attempt.
 - Stop on exit 2 and report the diagnostic unchanged.
+- Stop before modifying any project input: this skill only creates new
+  artifacts under `evidence/`.
 
 ## Evidence
 
@@ -110,4 +121,8 @@ theorem fails the audit.
 - `evidence/open-candidate.json` — the exported candidate source.
 - `evidence/repair-attempt.json` and `evidence/landed-receipt.json` — the
   actual outcomes with mode, assistance, limits and audit.
+- `evidence/repair-collect.json` — the collection request with the receipt
+  paths, lemmas and reproducers.
+- `evidence/repair-result.json` — the version 1 collected result for the
+  named revision.
 - `evidence/*-explain.txt` — the collected verdicts with next actions.

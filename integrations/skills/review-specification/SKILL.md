@@ -36,7 +36,7 @@ gate then proves that a silently weakened statement cannot pass.
 
 ```sh
 # verbatim: review both proposals, apply the owner gate, prove silent replacement fails
-mkdir -p evidence
+mkdir -p evidence proposals
 lean_bin=$(command -v lean)
 vialcheck spec review --lean "$lean_bin" --project . --source approval/weak_proposal.lean --assumptions approval/weak_premises.txt --evidence approval/weak_review.lean --property rollback --origin agent > evidence/weak-review.json
 python3 - evidence/weak-review.json <<'PY'
@@ -60,13 +60,13 @@ assert review["presentation"]["added_assumptions"] and review["presentation"]["r
 decision = approval["decision"]
 assert decision["status"] == "approved" and decision["release_eligible"] is True, approval
 PY
-sed 's/refund = 0$/refund = 0 ∧ before ≥ 0/' approval/corrected_candidate.lean > approval/relaxed-statement.lean
-cp approval/corrected_premises.txt approval/relaxed-premises.txt
-printf '%s\n' 'P3: Environment is deterministic.' >> approval/relaxed-premises.txt
+sed 's/refund = 0$/refund = 0 ∧ before ≥ 0/' approval/corrected_candidate.lean > proposals/relaxed-statement.lean
+cp approval/corrected_premises.txt proposals/relaxed-premises.txt
+printf '%s\n' 'P3: Environment is deterministic.' >> proposals/relaxed-premises.txt
 set +e
-vialcheck spec check-approval --project . --source approval/relaxed-statement.lean --assumptions approval/corrected_premises.txt --property rollback --approval approval/owner-approval.json --profile release > evidence/gate-statement.json
+vialcheck spec check-approval --project . --source proposals/relaxed-statement.lean --assumptions approval/corrected_premises.txt --property rollback --approval approval/owner-approval.json --profile release > evidence/gate-statement.json
 gate_statement_rc=$?
-vialcheck spec check-approval --project . --source approval/corrected_candidate.lean --assumptions approval/relaxed-premises.txt --property rollback --approval approval/owner-approval.json --profile release > evidence/gate-premise.json
+vialcheck spec check-approval --project . --source approval/corrected_candidate.lean --assumptions proposals/relaxed-premises.txt --property rollback --approval approval/owner-approval.json --profile release > evidence/gate-premise.json
 gate_premise_rc=$?
 vialcheck spec check-approval --project . --source approval/weak_proposal.lean --assumptions approval/weak_premises.txt --property rollback --approval approval/owner-approval.json --profile release > evidence/gate-weak.json
 gate_weak_rc=$?
@@ -92,7 +92,9 @@ the intended property and premises. The owner decision lives in a separate
 approval record that binds the exact SHA-256 of the specification and
 assumptions files; the release profile rejects every digest mismatch with
 exit 1, and the development profile reports the same change as
-`provisional` instead of blocking.
+`provisional` instead of blocking. Generated proposal copies belong under
+`proposals/`; the `approval/` directory holds the project inputs and the
+approved owner record and is never written.
 
 ## Decisions
 
@@ -116,6 +118,9 @@ exit 1, and the development profile reports the same change as
   return the diagnostic unchanged.
 - Stop whenever the next step would be an owner decision: agents do not
   hold approval authority.
+- Stop before modifying any project input: this skill only creates new
+  artifacts under `evidence/` and `proposals/`; the approved record and
+  the files it binds stay byte-for-byte unchanged.
 
 ## Evidence
 
@@ -127,3 +132,6 @@ exit 1, and the development profile reports the same change as
   digests.
 - `evidence/gate-*.json` — the provisional outcomes that prove a changed
   or weak proposal cannot silently replace the accepted property.
+- `proposals/relaxed-statement.lean` and `proposals/relaxed-premises.txt`
+  — the generated proposal copies the gate rejected; the inputs under
+  `approval/` are untouched.

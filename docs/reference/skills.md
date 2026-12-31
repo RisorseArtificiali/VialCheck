@@ -90,8 +90,12 @@ blocking, so development evidence and release evidence stay distinct.
 - Cross-engine replay (BIR, Wasmtime, Endive) and capture need external
   prerequisites and are documented in [import.md](import.md) and
   [parity.md](parity.md); the skills do not embed them.
-- The skills read and write only their `evidence/` directory inside the
-  project; they never modify source, specification or limits.
+- The skills only create new artifacts inside the project and never
+  modify an existing file: `obligations.json` at the project root,
+  collected results, receipts, review and gate JSONs under `evidence/`,
+  and generated proposal copies under `proposals/`. The project inputs —
+  the descriptor, the fixtures and the approved owner record — stay
+  byte-for-byte unchanged, and the public acceptance checks that.
 - Approval authority stays with the owner. The agent records origin and
   returns the presentation; nothing in the skills signs an approval.
 

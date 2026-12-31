@@ -49,12 +49,17 @@ of scope for these skills.
 
 ## Evidence discipline
 
-Keep receipts, collected results and run diffs under the project's
-`evidence/` directory as the skills write them. Every JSON follows a
-versioned schema in the VialCheck checkout; a consumer reconstructs each
-terminal verdict from that JSON without the full project history. Name
-runs with the revision string your harness supplies and reuse it for every
-read.
+The skills only create new artifacts and never rewrite an existing file:
+`obligations.json` at the project root, collected results, receipts and
+run diffs under `evidence/`, and generated proposal copies under
+`proposals/`. Keep them there; every JSON follows a versioned schema in
+the VialCheck checkout, and a consumer reconstructs each terminal verdict
+from that JSON without the full project history. Name each collected run
+with the revision string your harness supplies, give distinguishable runs
+distinguishable names, and reuse a run's revision for every read of its
+result. The project inputs — sources, fixtures and the approved owner
+record — are never written by the workflows; a proposal changes nothing
+until the owner's record binds its digests.
 
 ## Scope of this file
 

@@ -112,36 +112,48 @@ for skill in "${ORDER[@]}"; do
 done
 
 # --- Owner approval gate controls (2.5-11) --------------------------------
+# The controls, like the skills' examples, write their generated proposal
+# copies under proposals/ and leave the approval inputs untouched.
 
-relaxed="$project/approval/control-premises.txt"
+mkdir -p "$project/proposals"
+relaxed="$project/proposals/control-premises.txt"
 cp "$project/approval/corrected_premises.txt" "$relaxed"
 printf '%s\n' 'P3: Environment is deterministic.' >> "$relaxed"
 
 rc=0
-"$cli" spec check-approval --project "$project" --source approval/corrected_candidate.lean --assumptions approval/control-premises.txt --property rollback --approval approval/owner-approval.json --profile release > "$d/controls/nc-dev-release.json" || rc=$?
+"$cli" spec check-approval --project "$project" --source approval/corrected_candidate.lean --assumptions proposals/control-premises.txt --property rollback --approval approval/owner-approval.json --profile release > "$d/controls/nc-dev-release.json" || rc=$?
 test "$rc" -eq 1 || fail "the release gate accepted a silently added premise (exit $rc)"
 
 # Negative control: the development profile reports the same change as
 # provisional instead of blocking.
 rc=0
-"$cli" spec check-approval --project "$project" --source approval/corrected_candidate.lean --assumptions approval/control-premises.txt --property rollback --approval approval/owner-approval.json > "$d/controls/nc-dev-permit.json" || rc=$?
+"$cli" spec check-approval --project "$project" --source approval/corrected_candidate.lean --assumptions proposals/control-premises.txt --property rollback --approval approval/owner-approval.json > "$d/controls/nc-dev-permit.json" || rc=$?
 test "$rc" -eq 0 || fail "the development profile blocked a provisional result (exit $rc)"
 
 # Negative control: the review rejects evidence that does not compile.
-printf 'example : False := by sorry\n' > "$project/approval/bad-evidence.lean"
+printf 'example : False := by sorry\n' > "$project/proposals/bad-evidence.lean"
 rc=0
-"$cli" spec review --lean "$(command -v "$LEAN")" --project "$project" --source approval/corrected_candidate.lean --assumptions approval/corrected_premises.txt --property rollback --evidence approval/bad-evidence.lean > "$d/controls/nc-bad-evidence.json" || rc=$?
+"$cli" spec review --lean "$(command -v "$LEAN")" --project "$project" --source approval/corrected_candidate.lean --assumptions approval/corrected_premises.txt --property rollback --evidence proposals/bad-evidence.lean > "$d/controls/nc-bad-evidence.json" || rc=$?
 test "$rc" -eq 1 || fail "the review accepted non-compiling evidence (exit $rc)"
 
-# Negative control: a stale revision is a distinct runtime error (exit 2).
+# Negative control: a stale revision is a distinct runtime error (exit 2)
+# with its own diagnostic, distinct from the unknown-goal diagnostic.
 rc=0
-"$cli" agent context "$project" result.json other-revision rollback/source/obligation_fixture.machine/initial/initialization > "$d/controls/nc-stale.json" || rc=$?
+"$cli" agent context "$project" evidence/repair-result.json other-revision rollback/source/obligation_fixture.machine/initial/initialization > "$d/controls/nc-stale.json" || rc=$?
 test "$rc" -eq 2 || fail "a stale revision returned exit $rc instead of 2"
 
 # Negative control: an unknown goal is a distinct runtime error (exit 2).
 rc=0
-"$cli" agent context "$project" result.json toy-revision-1 missing-goal > "$d/controls/nc-missing.json" || rc=$?
+"$cli" agent context "$project" evidence/repair-result.json example-repair-1 missing-goal > "$d/controls/nc-missing.json" || rc=$?
 test "$rc" -eq 2 || fail "an unknown goal returned exit $rc instead of 2"
+
+# The example project inputs and the approved record are preserved: the
+# approval directory holds exactly the shipped fixtures, unchanged.
+for name in corrected_candidate.lean corrected_premises.txt corrected_review.lean owner-approval.json weak_premises.txt weak_proposal.lean weak_review.lean; do
+    cmp "$ROOT/tests/fixtures/approval/$name" "$project/approval/$name" || fail "the approved record or its inputs changed: $name"
+done
+extra=$(ls "$project/approval" | grep -vcx -E 'corrected_candidate\.lean|corrected_premises\.txt|corrected_review\.lean|owner-approval\.json|weak_premises\.txt|weak_proposal\.lean|weak_review\.lean' || true)
+test "$extra" -eq 0 || fail "the examples wrote generated files into the approval input directory"
 
 # --- Assertions ------------------------------------------------------------
 
@@ -156,18 +168,23 @@ project = Path(sys.argv[2])
 def load(path):
     return json.loads(Path(path).read_text())
 
+ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+
 # verify-project: the collected result and the selected verdict.
-result = load(project / "result.json")
-assert result["version"] == 1, result
-assert result["revision"] == "toy-revision-1", result
-assert len(result["goals"]) == 2, result
+verification = load(project / "evidence/verification-result.json")
+assert verification["version"] == 1, verification
+assert verification["revision"] == "example-verification-1", verification
+assert len(verification["goals"]) == 2, verification
 next_report = load(project / "evidence/next.json")
 assert next_report["version"] == 1 and next_report["summaries"], next_report
 lines = (project / "evidence/next-explain.txt").read_text().splitlines()
-assert lines[0] == "agent explain toy-revision-1", lines
+assert lines[0] == "agent explain example-verification-1", lines
 assert len(lines) == 2, lines
 
 # resolve-proof: the bounded attempt stops open; the manual repair lands.
+repair = load(project / "evidence/repair-result.json")
+assert repair["version"] == 1 and repair["revision"] == "example-repair-1", repair
+assert len(repair["goals"]) == 2, repair
 attempt = load(project / "evidence/repair-attempt.json")
 assert attempt["version"] == 1 and not attempt["ok"] and attempt["status"] == "open", attempt
 assert attempt["mode"] == "automatic" and attempt["assistance"] == "none", attempt
@@ -175,7 +192,12 @@ assert attempt["outcome"]["residuals"], attempt
 landed = load(project / "evidence/landed-receipt.json")
 assert landed["version"] == 1 and landed["ok"] and landed["status"] == "proved", landed
 assert landed["mode"] == "manual" and landed["assistance"] == "human", landed
-assert landed["outcome"]["audit"]["axioms"] == ["Quot.sound", "propext"], landed
+# The proof audit must be present, of kind proof, and may depend only on
+# the documented allowed axioms; the exact set is a Lean toolchain property.
+audit = landed["outcome"]["audit"]
+assert audit is not None and audit["kind"] == "proof", landed
+assert set(audit["axioms"]) <= ALLOWED_AXIOMS, audit
+assert "admitted" not in landed["outcome"].get("detail", ""), landed
 landed_text = (project / "evidence/landed-explain.txt").read_text()
 assert "proved kernel_checked" in landed_text, landed_text
 open_text = (project / "evidence/open-explain.txt").read_text()
@@ -226,12 +248,17 @@ bad_evidence = load(d / "controls/nc-bad-evidence.json")
 assert not bad_evidence["ok"] and bad_evidence["status"] == "review_rejected", bad_evidence
 stale = load(d / "controls/nc-stale.json")
 assert stale["kind"] == "stale" and not stale["ok"], stale
+assert stale["diagnostic"] == "requested revision differs from the result revision", stale
 missing = load(d / "controls/nc-missing.json")
 assert missing["kind"] == "stale" and not missing["ok"], missing
+assert missing["diagnostic"] == "goal is absent from the requested revision", missing
+assert stale["diagnostic"] != missing["diagnostic"], (stale, missing)
 
 print("skills acceptance: four workflows run verbatim from the shipped skills,")
-print("the owner approval gate rejects silent replacements, and all seven")
-print("negative controls held with distinct exit codes.")
+print("the proof audit enforces the documented allowed axioms, the owner")
+print("approval gate rejects silent replacements, project inputs and the")
+print("approved record are preserved, and all seven negative controls held")
+print("with distinct exit codes and diagnostics.")
 PY
 
 echo "SKILLS ACCEPTANCE VERIFIED"

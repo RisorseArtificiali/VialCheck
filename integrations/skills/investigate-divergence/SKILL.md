@@ -57,14 +57,14 @@ previous = {"version": 1, "entries": [
 current = {"version": 1, "entries": [
     entry("evidence/timeout-receipt.json", reg_goal, "regular", ["--mode", "manual", "--proof", "Slow.lean", "--wall-ms", "250"]),
     refuted, open_e]}
-open("previous-collect.json", "w").write(json.dumps(previous))
-open("current-collect.json", "w").write(json.dumps(current))
+open("evidence/baseline-collect.json", "w").write(json.dumps(previous))
+open("evidence/probe-collect.json", "w").write(json.dumps(current))
 PY
-vialcheck agent collect . previous-collect.json toy-revision-0 > previous-result.json
-vialcheck agent collect . current-collect.json toy-revision-1 > current-result.json
-vialcheck agent diff . current-result.json toy-revision-1 previous-result.json toy-revision-0 > evidence/run-diff.json
-vialcheck agent explain . current-result.json toy-revision-1 "$reg_goal" --text > evidence/diverged-explain.txt
-vialcheck agent explain . current-result.json toy-revision-1 "$goal_imp" --text > evidence/counterexample-explain.txt
+vialcheck agent collect . evidence/baseline-collect.json example-baseline-0 > evidence/baseline-result.json
+vialcheck agent collect . evidence/probe-collect.json example-probe-1 > evidence/probe-result.json
+vialcheck agent diff . evidence/probe-result.json example-probe-1 evidence/baseline-result.json example-baseline-0 > evidence/run-diff.json
+vialcheck agent explain . evidence/probe-result.json example-probe-1 "$reg_goal" --text > evidence/diverged-explain.txt
+vialcheck agent explain . evidence/probe-result.json example-probe-1 "$goal_imp" --text > evidence/counterexample-explain.txt
 cat evidence/run-diff.json
 cat evidence/diverged-explain.txt evidence/counterexample-explain.txt
 python3 - evidence/run-diff.json <<'PY'
@@ -99,9 +99,12 @@ two explanations above have different next actions for that reason.
 - Stop after the difference is classified and written to the evidence
   directory.
 - Stop on exit 2 (`stale` revision or missing goal) and report the
-  diagnostic; a stale read never becomes a verdict.
+  diagnostic; a stale read never becomes a verdict. The two cases carry
+  distinct diagnostics: a revision mismatch is not a missing goal.
 - Stop before changing anything; if the classification is a real property
   change, hand it to the review-specification skill.
+- Stop before modifying any project input: this skill only creates new
+  artifacts under `evidence/`.
 
 ## Evidence
 
@@ -109,5 +112,8 @@ two explanations above have different next actions for that reason.
   revisions.
 - `evidence/diverged-explain.txt` and `evidence/counterexample-explain.txt`
   — the per-goal verdicts with distinct next actions.
-- `previous-result.json` and `current-result.json` — the two version 1
-  results with their caller-supplied revisions.
+- `evidence/baseline-collect.json` and `evidence/probe-collect.json` — the
+  two collection requests.
+- `evidence/baseline-result.json` and `evidence/probe-result.json` — the
+  two version 1 results with their caller-supplied revisions
+  (`example-baseline-0`, `example-probe-1`).

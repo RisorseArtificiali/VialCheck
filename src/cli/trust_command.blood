@@ -24,6 +24,7 @@ struct Proof {
     status: str,
     goal: ProofGoal,
     outcome: Outcome,
+    specification_sha256: str,
 }
 
 @derive(std.Json)
@@ -84,6 +85,10 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
     }
     let axioms: Vec<str> = [];
     let manual: Vec<str> = [];
+    let specifications: Vec<str> = [];
+    for entry in report.nodes {
+        if entry.node.kind == "specification" { specifications.push(entry.node.evidence_sha256.clone()); }
+    }
     for entry in report.nodes {
         let node = entry.node;
         if !node.evidence.is_empty() && artifact_digest(project, node.evidence) != node.evidence_sha256 {
@@ -100,6 +105,12 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
             }
             let audit = proof.outcome.audit ?? return invalid("proof receipt is missing its axiom audit");
             if audit.kind != "proof" { return invalid("proof receipt did not record a proof audit"); }
+            if specifications.len() != 1u64 {
+                return invalid("a proved trust node requires exactly one specification node in the selected graph");
+            }
+            if proof.specification_sha256 != specifications[0u64] {
+                return invalid("proof receipt specification does not match the bound specification");
+            }
             for axiom in audit.axioms {
                 if !has_axiom(axioms, axiom) { axioms.push(axiom.clone()); }
             }

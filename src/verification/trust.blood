@@ -56,7 +56,7 @@ fn digest(value: str) -> bool {
 fn known_kind(kind: str) -> bool {
     return kind == "artifact" || kind == "tool" || kind == "decoder" ||
         kind == "memory" || kind == "contract" || kind == "manual-mapping" ||
-        kind == "axiom" || kind == "proof" || kind == "check";
+        kind == "axiom" || kind == "proof" || kind == "check" || kind == "specification";
 }
 
 fn known_status(status: str) -> bool {

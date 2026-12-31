@@ -11,6 +11,13 @@ output=${1:?usage: check.sh OUTPUT_DIRECTORY}
 unset PYTHONOPTIMIZE
 mkdir -p "$output"
 output=$(cd -- "$output" && pwd)
+# The capture build runs under "env -i PATH=<CAPTURE_CLANG dir>:/usr/bin:/bin";
+# wasm-ld must resolve there or the inner build fails silently with exit 10.
+if ! env -i PATH="$(dirname -- "$clang"):/usr/bin:/bin" sh -c 'command -v wasm-ld >/dev/null 2>&1'; then
+    echo 'wasm-ld is not visible to the capture clean environment (PATH=<CAPTURE_CLANG dir>:/usr/bin:/bin).' >&2
+    echo 'Put wasm-ld beside CAPTURE_CLANG or on /usr/bin; see docs/reference/capture.md for split installations.' >&2
+    exit 10
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$root/tests/fixtures/trust/"* "$output/"
@@ -136,3 +143,72 @@ if [ "$status" -ne 2 ]; then
     exit 1
 fi
 grep -Fq 'proof receipt is not a checked proof for this property and artifact' "$output/misbound-proof.json"
+
+python3 - "$output" "$digest" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+directory = Path(sys.argv[1])
+# the BIR tool node must carry the capture record, which names the exact compiler
+report = json.loads((directory / "bir-trust.json").read_text())
+tool = next(entry["node"] for entry in report["nodes"] if entry["node"]["id"] == "bir.tool")
+assert tool["evidence"] == "bir/capture.json", tool
+assert tool["evidence_sha256"] == hashlib.sha256((directory / "bir/capture.json").read_bytes()).hexdigest(), tool
+record = json.loads((directory / "bir/capture.json").read_text())
+assert record["compiler_sha256"] == sys.argv[2], record["compiler_sha256"]
+# target-binding control: same property and artifact digest, only the receipt target differs
+graph = json.loads((directory / "trust.json").read_text())
+bir_digest = next(root["artifact_sha256"] for root in graph["roots"] if root["target"] == "bir")
+receipt = json.loads((directory / "wasm-proof.json").read_text())
+assert receipt["goal"]["target"] == "wasm", receipt["goal"]
+receipt["goal"]["target_digest"] = bir_digest
+text = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+(directory / "target-mutant-receipt.json").write_text(text)
+node = next(item for item in graph["nodes"] if item["id"] == "bir.proof")
+node["evidence"] = "target-mutant-receipt.json"
+node["evidence_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+(directory / "target-mutant-trust.json").write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
+PYTHON
+status=0
+"$cli" trust "$output" target-mutant-trust.json ledger-transitions bir > "$output/target-mutant.json" || status=$?
+if [ "$status" -ne 2 ]; then
+    cat "$output/target-mutant.json" >&2
+    echo 'proof receipt with a mismatched target but matching artifact digest was accepted' >&2
+    exit 1
+fi
+grep -Fq 'proof receipt is not a checked proof for this property and artifact' "$output/target-mutant.json"
+
+python3 - "$output" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+directory = Path(sys.argv[1])
+# stale specification controls: drift Model.lean after the receipts were checked
+tampered = (directory / "Model.lean").read_text() + "\n-- specification drift after the proofs\n"
+(directory / "Model.lean").write_text(tampered)
+graph = json.loads((directory / "trust.json").read_text())
+# control A keeps the bound graph: the specification evidence digest no longer matches the file
+(directory / "stale-spec-trust.json").write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
+# control B re-pins the graph to the drifted file: the receipt binding must still refuse
+spec = next(item for item in graph["nodes"] if item["kind"] == "specification")
+spec["evidence_sha256"] = hashlib.sha256((directory / "Model.lean").read_bytes()).hexdigest()
+(directory / "repinned-spec-trust.json").write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
+PYTHON
+status=0
+"$cli" trust "$output" stale-spec-trust.json ledger-transitions bir > "$output/stale-spec.json" || status=$?
+if [ "$status" -ne 2 ]; then
+    cat "$output/stale-spec.json" >&2
+    echo 'a drifted specification file was accepted against the bound graph' >&2
+    exit 1
+fi
+grep -Fq 'trust evidence digest differs for specification' "$output/stale-spec.json"
+status=0
+"$cli" trust "$output" repinned-spec-trust.json ledger-transitions bir > "$output/repinned-spec.json" || status=$?
+if [ "$status" -ne 2 ]; then
+    cat "$output/repinned-spec.json" >&2
+    echo 'a proof receipt was accepted against a re-pinned drifted specification' >&2
+    exit 1
+fi
+grep -Fq 'proof receipt specification does not match the bound specification' "$output/repinned-spec.json"

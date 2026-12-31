@@ -10,7 +10,10 @@ The response contains the selected root, its direct dependencies and the
 dependencies reached through other nodes. Each node keeps its evidence
 status. The CLI checks the current artifact and the evidence files before
 it emits a successful result. A proved node requires a Lean receipt for
-the same property and artifact digest. The response derives its
+the same property and artifact digest, and exactly one `specification`
+node in the selected graph whose evidence digest equals the
+`specification_sha256` recorded in the receipt: editing the specification
+file after the proofs fails the check. The response derives its
 `actual_axioms` from the receipt's audit.
 
 The reference procedure previously trusted these two translations. The public fixture now checks each translation with a separate control.
@@ -27,12 +30,17 @@ The reference procedure previously trusted these two translations. The public fi
 Decoder behavior outside the checked anchors, the memory model and the
 indirect provider contract remain assumptions. The report lists each
 manual correspondence between the reference model and an artifact.
-Certification uses a separate policy step.
+Certification uses a separate policy step. The graph check binds digests
+and receipt fields: a `checked` node is a digest-pinned claim the CLI
+does not re-verify, and matching a receipt says the proof was kernel
+checked against that specification, not that the specification is
+approved.
 
 Use the toolchain in the [Blood capture guide](capture.md) and build the
 current paired compiler with its debit inspector. Set `CAPTURE_COMPILER`,
 `CAPTURE_CLANG` and `CAPTURE_STD_STORE`. Put Lean, Wasmtime and WASM tooling
-on PATH.
+on PATH, and make `wasm-ld` visible to the capture clean environment as the
+capture guide requires.
 
 ```sh
 bash tests/trust/check.sh ./trust-evidence

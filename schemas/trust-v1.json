@@ -2,7 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Artifact trust graph version 1",
   "type": "object",
-  "additionalProperties": false,
   "required": ["version", "roots", "nodes"],
   "properties": {
     "version": { "const": 1 },
@@ -18,7 +17,6 @@
     "label": { "type": "string", "minLength": 1 },
     "root": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["property_id", "target", "artifact", "artifact_sha256", "node"],
       "properties": {
         "property_id": { "$ref": "#/$defs/label" },
@@ -30,12 +28,11 @@
     },
     "node": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["id", "kind", "label", "status", "evidence", "evidence_sha256", "depends_on"],
       "properties": {
         "id": { "$ref": "#/$defs/label" },
         "kind": {
-          "enum": ["artifact", "tool", "decoder", "memory", "contract", "manual-mapping", "axiom", "proof", "check"]
+          "enum": ["artifact", "tool", "decoder", "memory", "contract", "manual-mapping", "axiom", "proof", "check", "specification"]
         },
         "label": { "$ref": "#/$defs/label" },
         "status": { "enum": ["assumed", "checked", "proved", "unresolved"] },
@@ -55,6 +52,20 @@
               "evidence": { "$ref": "#/$defs/label" },
               "evidence_sha256": { "$ref": "#/$defs/digest" }
             }
+          }
+        },
+        {
+          "if": { "properties": { "evidence": { "minLength": 1 } }, "required": ["evidence"] },
+          "then": {
+            "required": ["evidence_sha256"],
+            "properties": { "evidence_sha256": { "$ref": "#/$defs/digest" } }
+          }
+        },
+        {
+          "if": { "properties": { "evidence_sha256": { "$ref": "#/$defs/digest" } }, "required": ["evidence_sha256"] },
+          "then": {
+            "required": ["evidence"],
+            "properties": { "evidence": { "$ref": "#/$defs/label" } }
           }
         },
         {

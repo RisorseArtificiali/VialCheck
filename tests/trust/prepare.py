@@ -48,6 +48,14 @@ def main():
             "depends_on": list(dependencies),
         }
 
+    bir_proof = json.loads((directory / "bir-proof.json").read_text())
+    wasm_proof = json.loads((directory / "wasm-proof.json").read_text())
+    specification_sha256 = bir_proof["specification_sha256"]
+    if wasm_proof["specification_sha256"] != specification_sha256:
+        sys.exit("proof receipts disagree on the specification digest")
+    if specification_sha256 != digest("Model.lean"):
+        sys.exit("Model.lean changed since the proof receipt was checked")
+
     roots = []
     nodes = [
         node("memory", "memory", "Unmodeled memory operations follow the declared profile", "assumed",
@@ -55,6 +63,11 @@ def main():
         node("provider", "contract", "The indirect provider respects the declared environment contract",
              "assumed", "Assumptions.txt"),
         node("lean", "tool", "Lean verifier version", "checked", "lean-version.txt"),
+        {
+            "id": "specification", "kind": "specification", "label": "Specification bound by the proof receipts",
+            "status": "checked", "evidence": "Model.lean", "evidence_sha256": specification_sha256,
+            "depends_on": [],
+        },
     ]
     for target, artifact, operation, _, _, _ in targets:
         roots.append({
@@ -64,12 +77,20 @@ def main():
         proof_file = f"{target}-proof.json"
         proof = json.loads((directory / proof_file).read_text())
         audit_names = proof["outcome"]["audit"]["axioms"]
+        if target == "bir":
+            tool = {
+                "id": "bir.tool", "kind": "tool", "label": "Paired BIR compiler identity from the capture record",
+                "status": "checked", "evidence": "bir/capture.json",
+                "evidence_sha256": digest("bir/capture.json"), "depends_on": [],
+            }
+        else:
+            tool = node(f"{target}.tool", "tool", f"{target} tool version", "checked", f"{target}-version.txt")
         nodes += [
             node(f"{target}.root", "artifact", f"Ledger {operation} on {target}", "checked", artifact,
-                 (f"{target}.decoder", f"{target}.control", f"{target}.proof", f"{target}.mapping")),
+                 ("specification", f"{target}.decoder", f"{target}.control", f"{target}.proof", f"{target}.mapping")),
             node(f"{target}.decoder", "decoder", f"{target} decoder correctness beyond tested anchors",
                  "assumed", dependencies=("memory", f"{target}.tool")),
-            node(f"{target}.tool", "tool", f"{target} tool version", "checked", f"{target}-version.txt"),
+            tool,
             node(f"{target}.control", "check", f"Independent {target} positive and mutated checks", "checked",
                  f"{target}-control.json"),
             node(f"{target}.proof", "proof", f"Kernel-checked {operation} projection", "proved", proof_file,

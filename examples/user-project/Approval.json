@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "property_id": "inventory-write",
+  "specification_sha256": "afc7c6eab7412b26b7b39606af3096a67ee5c95f5117872d2576b59174e93c9b",
+  "assumptions_sha256": "578d0586e74e0e4fecaa6b109c34a5d13aa06783bfbb6b41dc3aa9b347b0e208",
+  "approved_by": "maeste",
+  "decision_ref": "VialCheck issue #24 owner approval at candidate 564a542aca66b0468c5309306aeefba4d7def32c",
+  "candidate_commit": "564a542aca66b0468c5309306aeefba4d7def32c",
+  "approved_at": "2026-12-31T09:53:14Z"
+}

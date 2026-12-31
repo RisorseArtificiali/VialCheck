@@ -1,0 +1,4 @@
+Package {
+    name: "components",
+    ffi: Ffi { symbols: ["capture_entry", "queue_cell_take"] }
+}

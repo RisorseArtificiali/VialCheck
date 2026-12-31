@@ -17,6 +17,7 @@ def parse_args(argv=None):
         description="Prepare the sample inventory-write obligation goals."
     )
     parser.add_argument("assessment_json")
+    parser.add_argument("scope_json")
     parser.add_argument("mapping_json")
     parser.add_argument("source")
     parser.add_argument("specification")
@@ -43,6 +44,7 @@ def sha256(path):
 def main(argv=None):
     args = parse_args(argv)
     assessment = load_json(args.assessment_json, "assessment")
+    scope = load_json(args.scope_json, "scope")
     mapping = load_json(args.mapping_json, "mapping")
     source_sha256 = sha256(args.source)
     specification_sha256 = sha256(args.specification)
@@ -64,12 +66,21 @@ def main(argv=None):
     ):
         raise InputError("selected target digest is invalid")
 
+    contracts = [
+        f for f in scope.get("findings", [])
+        if f.get("operation") == "inventory.Storage.persist" and f.get("property_id") == "inventory-write"
+        and f.get("status") == "contract_bound" and f.get("evidence_status") == "assumed"
+    ]
+    if not scope.get("ok") or len(contracts) != 1 or not contracts[0].get("contract_id"):
+        raise InputError("expected one bound storage contract in the scope report")
+    storage_contract = contracts[0]["contract_id"]
+
     findings = assessment.get("findings", [])
     operations = []
     for operation_id, kind, target, status, contract, dependencies in (
         ("inventory-add", "arithmetic", "+", "supported", None, []),
         ("overflow-branch", "step", "if", "supported", None, []),
-        ("storage-write", "effect", "Storage.persist", "contract_required", "storage-recorder", ["inventory-add"]),
+        ("storage-write", "effect", "Storage.persist", "contract_required", storage_contract, ["inventory-add"]),
     ):
         matches = [f for f in findings if f.get("target") == target and f.get("status") == status]
         if len(matches) != 1:

@@ -14,7 +14,8 @@ Run the qualification and keep the reports.
 bash tests/user-project/verify.sh ./inventory-evidence
 ```
 
-The procedure assesses the Blood entry, checks the Lean review and reads
+The procedure assesses the Blood entry and binds the supplied storage
+contract through the scope CLI. It checks the Lean review and reads
 the separate owner decision. It inspects both real capture profiles.
 It supplies the example's explicit mapping choices through
 `vialcheck mapping validate`, then repeats the correspondence step with

@@ -15,6 +15,13 @@ def main():
     assessment = read("assessment")
     assert any(f["target"] == "Storage.persist" and f["status"] == "contract_required"
                for f in assessment["findings"]), assessment
+    scope = read("scope")
+    contracts = [
+        f for f in scope["findings"]
+        if f["operation"] == "inventory.Storage.persist" and f["status"] == "contract_bound"
+    ]
+    assert len(contracts) == 1 and contracts[0]["evidence_status"] == "assumed", scope
+    storage_contract = contracts[0]["contract_id"]
     review = read("spec-review")
     approval = read("approval")
     assert review["status"] == "review_checked" and review["origin"] == "agent", review
@@ -36,7 +43,7 @@ def main():
             assert goals["specification_sha256"] == review["specification_sha256"], goals
             assert goals["assumptions_sha256"] == review["assumptions_sha256"], goals
             open_contract_goals = [
-                g["id"] for g in goals["goals"] if g["contract"] == "storage-recorder" and g.get("statement") is None
+                g["id"] for g in goals["goals"] if g["contract"] == storage_contract and g.get("statement") is None
             ]
             assert len(open_contract_goals) == 2, goals
             automatic = read(f"{name}-auto")
@@ -78,7 +85,7 @@ def main():
                 "manual": {"validated_mappings": manual_links, "checked_goals": [manual["goal"]["id"], overflow["goal"]["id"]]},
                 "observed": {"engines": engines, "cases": len(replay["cases"])},
                 "residual_assumptions": [{
-                    "contract": "storage-recorder", "unproved_goals": open_contract_goals,
+                    "contract": storage_contract, "unproved_goals": open_contract_goals,
                     "scope": "External storage persistence follows its declared contract.",
                 }],
             })
@@ -97,6 +104,7 @@ def main():
         "approval_status": approval["decision"]["status"],
         "qualification": targets,
         "assessment_gaps": [f for f in assessment["findings"] if f["status"] == "unsupported"],
+        "scope_gaps": [f for f in scope["findings"] if f["status"] != "contract_bound"],
         "seeded_divergence": {"path": "write_requests", "expected": 1, "actual": 2},
     }
     (directory / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

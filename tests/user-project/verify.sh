@@ -39,6 +39,8 @@ replay() {
 }
 
 "$cli" assess --project "$project/source" --source inventory.blood --entry consume --json > "$output/assessment.json"
+"$cli" scope --project "$project/source" --source inventory.blood --function inventory.consume \
+    --property inventory-write --contracts Contracts.json > "$output/scope.json"
 "$cli" spec review --project "$project/source" --property inventory-write --source Specification.lean \
     --assumptions Assumptions.txt --evidence Review.lean --origin agent --lean "$lean" > "$output/spec-review.json"
 if [ -f "$project/source/Approval.json" ]; then
@@ -84,7 +86,7 @@ PYTHON
     done
     for target in bir wasm; do
         stem="$profile-$target"
-        python3 "$project/source/prepare_goals.py" "$output/assessment.json" "$output/$profile-mapping.json" \
+        python3 "$project/source/prepare_goals.py" "$output/assessment.json" "$output/scope.json" "$output/$profile-mapping.json" \
             "$project/source/inventory.blood" "$project/source/Specification.lean" \
             "$project/source/Assumptions.txt" "$target" > "$output/$stem-descriptor.json"
         "$lean" --run "$root/lean/Obligations/Generate.lean" "$output/$stem-descriptor.json" > "$project/$stem-goals.json"

@@ -1,0 +1,166 @@
+namespace vialcheck_spec_compiler_enums
+
+pub struct EnumVariant {
+    pub name: str,
+    pub fields: Vec<vialcheck_spec_generate.NamedParameter>
+}
+
+pub struct EnumShape {
+    pub ok: bool,
+    pub name: str,
+    pub variants: Vec<EnumVariant>
+}
+
+fn enum_failure() -> EnumShape {
+    return EnumShape { ok: false, name: "", variants: [] };
+}
+
+pub fn parse_enum_symbol(reply: str, expected_name: str) -> EnumShape {
+    let symbol = vialcheck_spec_compiler_signatures.read_symbol(reply, expected_name);
+    if !symbol.ok {
+        return enum_failure();
+    }
+
+    let tokens = vialcheck_assess_lex.tokenize(symbol.text);
+    let count = tokens.len();
+    let index: u64 = 0u64;
+    let variants: Vec<EnumVariant> = [];
+
+    if count == 0 {
+        return enum_failure();
+    }
+
+    if tokens[index].kind == "identifier" && tokens[index].text == "namespace" {
+        index = index + 1;
+        while index < count {
+            if tokens[index].kind == "punctuation" && tokens[index].text == ";" {
+                index = index + 1;
+                break;
+            }
+            if tokens[index].kind != "identifier" && tokens[index].kind != "punctuation" {
+                return enum_failure();
+            }
+            index = index + 1;
+        }
+        if index == count || tokens[index - 1].text != ";" {
+            return enum_failure();
+        }
+    }
+
+    if index < count && tokens[index].kind == "identifier" && tokens[index].text == "pub" {
+        index = index + 1;
+    }
+
+    if index >= count || tokens[index].kind != "identifier" || tokens[index].text != "enum" {
+        return enum_failure();
+    }
+    index = index + 1;
+
+    if index >= count || tokens[index].kind != "identifier" {
+        return enum_failure();
+    }
+    let name = tokens[index].text;
+    index = index + 1;
+
+    if index >= count || tokens[index].kind != "punctuation" || tokens[index].text != "{" {
+        return enum_failure();
+    }
+    index = index + 1;
+
+    if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "}" {
+        return enum_failure();
+    }
+
+    while index < count {
+        if tokens[index].kind != "identifier" {
+            return enum_failure();
+        }
+        let variant_name = tokens[index].text;
+        index = index + 1;
+        let fields: Vec<vialcheck_spec_generate.NamedParameter> = [];
+
+        if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "{" {
+            index = index + 1;
+            if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "}" {
+                index = index + 1;
+            } else {
+                while index < count {
+                    if tokens[index].kind != "identifier" {
+                        return enum_failure();
+                    }
+                    let field = tokens[index].text;
+                    index = index + 1;
+
+                    if index >= count || tokens[index].kind != "punctuation" || tokens[index].text != ":" {
+                        return enum_failure();
+                    }
+                    index = index + 1;
+
+                    if index >= count || tokens[index].kind != "identifier" {
+                        return enum_failure();
+                    }
+                    let type_name = tokens[index].text;
+                    index = index + 1;
+                    fields.push(vialcheck_spec_generate.NamedParameter {
+                        name: field.clone(),
+                        type_name: type_name.clone()
+                    });
+
+                    if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "," {
+                        index = index + 1;
+                        continue;
+                    }
+                    if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "}" {
+                        index = index + 1;
+                        break;
+                    }
+                    return enum_failure();
+                }
+                if index == 0 || tokens[index - 1].text != "}" {
+                    return enum_failure();
+                }
+            }
+        }
+
+        variants.push(EnumVariant { name: variant_name.clone(), fields: fields });
+
+        if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "," {
+            index = index + 1;
+            if index >= count {
+                return enum_failure();
+            }
+            continue;
+        }
+        if index < count && tokens[index].kind == "punctuation" && tokens[index].text == "}" {
+            index = index + 1;
+            if index != count {
+                return enum_failure();
+            }
+            return EnumShape { ok: true, name: name.clone(), variants: variants };
+        }
+        return enum_failure();
+    }
+
+    return enum_failure();
+}
+
+pub fn render_enum_symbol(reply: str, expected_name: str) -> str {
+  let shape = parse_enum_symbol(reply, expected_name);
+  if !shape.ok {
+    return "";
+  }
+  let type_name = "VialCheckDraft.Type_${shape.name}";
+  let output = "inductive ${type_name} where\n";
+  for variant in shape.variants {
+    let constructor = "  | case_${variant.name}";
+    for field in variant.fields {
+      let mapped = vialcheck_spec_generate.map_type(field.type_name);
+      if mapped == "" {
+        return "";
+      }
+      constructor = "${constructor} (field_${field.name} : ${mapped})";
+    }
+    output = "${output}${constructor} : ${type_name}\n";
+  }
+  return output;
+}

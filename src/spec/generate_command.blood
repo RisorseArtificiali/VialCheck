@@ -1,0 +1,73 @@
+namespace vialcheck_spec_generate_command;
+
+@derive(std.Json)
+pub struct GenerateResult {
+    pub ok: bool,
+    pub status: str,
+    pub output: str,
+    pub source: str,
+    pub line: u32,
+    pub column: u32,
+    pub diagnostic: str,
+}
+
+fn report(ok: bool, status: str, output: str, site: vialcheck_spec_generate.SourceLocation, diagnostic: str) -> GenerateResult {
+    GenerateResult {
+        ok: ok,
+        status: status.clone(),
+        output: output.clone(),
+        source: site.path.clone(),
+        line: site.line,
+        column: site.column,
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn run(options: vialcheck_spec_options.SpecOptions) -> GenerateResult needs { std.sys.Fs, std.sys.Process } {
+    let site = vialcheck_spec_source_site.locate(options.project, options.source, options.symbol);
+    if !site.ok {
+        return report(false, "invalid", "", site.source, site.diagnostic);
+    }
+
+    let dest = "${site.root}/${options.out_dir}";
+    if std.path.OsPath.is_absolute(std.path.OsPath.from_str(options.out_dir)) {
+        return report(false, "invalid", options.out_dir, site.source, "out_dir must be project-relative");
+    }
+
+    let parent = std.path.parent(dest) ?? return report(false, "invalid", options.out_dir, site.source, "invalid output path");
+    let resolved_parent = std.sys.Fs.resolve(parent) ?? return report(false, "invalid", options.out_dir, site.source, "cannot resolve output parent");
+    let root_prefix = "${site.root}/";
+    if resolved_parent != site.root && !resolved_parent.starts_with(root_prefix) {
+        return report(false, "invalid", options.out_dir, site.source, "output directory escapes the project");
+    }
+
+    let exists = std.sys.Fs.exists(dest) ?? return report(false, "invalid", options.out_dir, site.source, "cannot check output");
+    if exists {
+        return report(false, "exists", options.out_dir, site.source, "output already exists");
+    }
+
+    let cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut cmd, "-d");
+    std.sys.arg(mut cmd, "${parent}/.vialcheck-spec-build.XXXXXX");
+    let run_status = std.sys.Process.run_status(cmd) ?? return report(false, "failed", options.out_dir, site.source, "mktemp failed");
+    let code = match run_status.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 {
+        return report(false, "failed", options.out_dir, site.source, "mktemp failed");
+    }
+    let temp = run_status.stdout.trim();
+    if temp.is_empty() {
+        return report(false, "failed", options.out_dir, site.source, "mktemp returned no directory");
+    }
+
+    let prepared = vialcheck_spec_prepare_draft.prepare(options, site, "${temp}/artifact");
+    std.sys.Fs.remove_tree(temp) ?? {};
+    if !prepared.ok {
+        return report(false, "rejected", options.out_dir, site.source, prepared.diagnostic);
+    }
+
+    let result = vialcheck_spec_draft_publish.publish(dest, prepared.lean_text, prepared.receipt_text);
+    report(result.ok, result.status, options.out_dir, site.source, result.diagnostic)
+}

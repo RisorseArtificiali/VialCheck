@@ -1,0 +1,143 @@
+namespace vialcheck_spec_draft_render
+
+pub struct EnumDraft {
+  pub name: str,
+  pub declaration: str,
+}
+
+pub struct DraftRender {
+  pub ok: bool,
+  pub text: str,
+  pub diagnostic: str,
+}
+
+fn find_enum(enums: Vec<EnumDraft>, name: str) -> DraftRender {
+  for item in enums {
+    if item.name == name {
+      return DraftRender {
+        ok: true,
+        text: "VialCheckDraft.Type_${item.name}",
+        diagnostic: "",
+      };
+    }
+  }
+
+  DraftRender {
+    ok: false,
+    text: "",
+    diagnostic: "unsupported type: ${name}",
+  }
+}
+
+fn render_arrow(meta: vialcheck_spec_generate.FunctionMetadata, enums: Vec<EnumDraft>) -> DraftRender {
+  let text = "";
+
+  for argument in meta.parameters {
+    let mapped_type = vialcheck_spec_generate.map_type(argument.type_name);
+    let mapped = if mapped_type.is_empty() {
+      let enum_draft = find_enum(enums, argument.type_name);
+      if !enum_draft.ok {
+        return DraftRender {
+          ok: false,
+          text: "",
+          diagnostic: enum_draft.diagnostic,
+        };
+      }
+      enum_draft.text
+    } else {
+      mapped_type
+    };
+    text = "${text}${mapped} -> ";
+  }
+
+  let mapped_result = vialcheck_spec_generate.map_type(meta.result_type);
+  let result = if mapped_result.is_empty() {
+    let enum_draft = find_enum(enums, meta.result_type);
+    if !enum_draft.ok {
+      return DraftRender {
+        ok: false,
+        text: "",
+        diagnostic: enum_draft.diagnostic,
+      };
+    }
+    enum_draft.text
+  } else {
+    mapped_result
+  };
+  text = "${text}${result}";
+
+  DraftRender {
+    ok: true,
+    text: text,
+    diagnostic: "",
+  }
+}
+
+pub fn render(
+  entry: vialcheck_spec_generate.FunctionMetadata,
+  enums: Vec<EnumDraft>,
+  state_name: str,
+  effect: std.Option<vialcheck_spec_generate.FunctionMetadata>,
+) -> DraftRender {
+  let declarations = "";
+  let valid = true;
+  let diagnostic = "";
+  let entry_type = "";
+  let effect_type = "";
+  let state_type = "";
+  let text = declarations.clone();
+
+  for enum_draft in enums {
+    declarations = "${declarations}${enum_draft.declaration}";
+  }
+
+  let entry_arrow = render_arrow(entry, enums);
+  if entry_arrow.ok {
+    entry_type = entry_arrow.text;
+  } else {
+    valid = false;
+    diagnostic = entry_arrow.diagnostic;
+  }
+
+  if !state_name.is_empty() {
+    let matching = find_enum(enums, state_name);
+    if matching.ok {
+      state_type = matching.text;
+    } else {
+      valid = false;
+      diagnostic = matching.diagnostic;
+    }
+  }
+
+  match effect {
+    std.Option.Some(metadata) => {
+      let rendered_effect = render_arrow(metadata, enums);
+      if rendered_effect.ok {
+        effect_type = rendered_effect.text;
+      } else {
+        valid = false;
+        diagnostic = rendered_effect.diagnostic;
+      }
+    },
+    std.Option.None => {},
+  }
+
+  if valid {
+    text = declarations;
+    text = "${text}abbrev VialCheckDraft.Signature := ${entry_type}\n";
+    text = "${text}def VialCheckDraft.EntryCorrect (model implementation : VialCheckDraft.Signature) : Prop := implementation = model\n";
+    if !state_name.is_empty() {
+      text = "${text}def VialCheckDraft.InvariantPreserved (invariant : ${state_type} -> Prop) (transition : ${state_type} -> ${state_type}) : Prop := ∀ prior, invariant prior → invariant (transition prior)\n";
+    }
+    if !effect_type.is_empty() {
+      text = "${text}abbrev VialCheckDraft.EffectSignature := ${effect_type}\n";
+      text = "${text}def VialCheckDraft.ProviderSatisfies (provider : VialCheckDraft.EffectSignature) (contract : VialCheckDraft.EffectSignature -> Prop) : Prop := contract provider\n";
+    }
+  }
+
+  DraftRender {
+    ok: valid,
+    text: text,
+    diagnostic: diagnostic,
+  }
+}

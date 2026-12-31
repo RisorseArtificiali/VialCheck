@@ -1,0 +1,41 @@
+namespace vialcheck_spec_commands;
+
+fn print_json(encoded: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${encoded}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    let opt = vialcheck_spec_options.parse(args);
+    if !opt.ok {
+        let result = vialcheck_spec_lean_load.LoadResult {
+            ok: false,
+            status: "invalid",
+            source: opt.source.clone(),
+            diagnostic: opt.diagnostic.clone(),
+        };
+        print_json(std.json.encode(result));
+        return 2u8;
+    }
+
+    if opt.action == "load" {
+        let result = vialcheck_spec_lean_load.check(opt.project, opt.source, opt.lean);
+        print_json(std.json.encode(result));
+        if result.ok {
+            return 0u8;
+        }
+        if result.status == "invalid" || result.status == "exists" {
+            return 2u8;
+        }
+        return 1u8;
+    }
+
+    let result = vialcheck_spec_generate_command.run(opt);
+    print_json(std.json.encode(result));
+    if result.ok {
+        return 0u8;
+    }
+    if result.status == "invalid" || result.status == "exists" {
+        return 2u8;
+    }
+    return 1u8;
+}

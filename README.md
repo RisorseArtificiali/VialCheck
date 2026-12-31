@@ -83,6 +83,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 [Inspect scope and contract coverage](docs/reference/scope.md)
 
+- [Generate and check editable Lean drafts](docs/reference/spec.md)
 ## Governance
 
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

@@ -1,0 +1,86 @@
+namespace vialcheck_spec_source_site
+
+pub struct SiteResult {
+    pub ok: bool,
+    pub root: str,
+    pub source: vialcheck_spec_generate.SourceLocation,
+    pub module: str,
+    pub diagnostic: str,
+}
+
+pub fn locate(project: str, path: str, symbol: str) -> SiteResult needs { std.sys.Fs } {
+    let empty_source = vialcheck_spec_generate.SourceLocation {
+        path: path.clone(),
+        line: 0,
+        column: 0,
+    }
+    let root = std.sys.Fs.resolve(project) ?? return SiteResult {
+        ok: false,
+        root: "",
+        source: empty_source,
+        module: "",
+        diagnostic: "project path could not be resolved",
+    }
+
+    if !path.ends_with(".blood") {
+        return SiteResult {
+            ok: false,
+            root: root,
+            source: empty_source,
+            module: "",
+            diagnostic: "path must end with .blood",
+        }
+    }
+
+    let loaded = vialcheck_scope_inputs.load_sources(root, [path.clone()])
+    if !loaded.ok {
+        return SiteResult {
+            ok: false,
+            root: root,
+            source: empty_source,
+            module: "",
+            diagnostic: loaded.diagnostic,
+        }
+    }
+    if loaded.sources.len() != 1 {
+        return SiteResult {
+            ok: false,
+            root: root,
+            source: empty_source,
+            module: "",
+            diagnostic: "expected exactly one source",
+        }
+    }
+
+    let source = loaded.sources[0]
+    let tokens = vialcheck_assess_lex.tokenize(source.text)
+    let declarations = vialcheck_assess_decl.declarations(tokens)
+    for declaration in declarations {
+        let qualified_name = "${source.module}.${declaration.name}"
+        if qualified_name == symbol {
+            return SiteResult {
+                ok: true,
+                root: root,
+                source: vialcheck_spec_generate.SourceLocation {
+                    path: source.path.clone(),
+                    line: declaration.line.to_u32(),
+                    column: declaration.column.to_u32(),
+                },
+                module: source.module.clone(),
+                diagnostic: "",
+            }
+        }
+    }
+
+    return SiteResult {
+        ok: false,
+        root: root,
+        source: vialcheck_spec_generate.SourceLocation {
+            path: source.path.clone(),
+            line: 0,
+            column: 0,
+        },
+        module: "",
+        diagnostic: "no exact qualified function declaration match",
+    }
+}

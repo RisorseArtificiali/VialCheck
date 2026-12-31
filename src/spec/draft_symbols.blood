@@ -1,0 +1,45 @@
+namespace vialcheck_spec_draft_symbols;
+
+pub struct EnumSymbol {
+    pub ok: bool,
+    pub name: str,
+    pub declaration: str,
+    pub hash: str,
+    pub diagnostic: str,
+}
+
+fn failure(name: str, diagnostic: str) -> EnumSymbol {
+    EnumSymbol {
+        ok: false,
+        name: name.clone(),
+        declaration: "",
+        hash: "",
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn read_enum(compiler: str, project: str, name: str) -> EnumSymbol needs { std.sys.Process } {
+    let query = vialcheck_spec_compiler_process.query_symbol(compiler, project, name, false);
+    if !query.ok {
+        return failure(name, query.diagnostic.clone());
+    }
+
+    let shape = vialcheck_spec_compiler_enums.parse_enum_symbol(query.reply, name);
+    if !shape.ok {
+        return failure(name, "invalid enum declaration");
+    }
+
+    let declaration = vialcheck_spec_compiler_enums.render_enum_symbol(query.reply, name);
+    let symbol = vialcheck_spec_compiler_signatures.read_symbol(query.reply, name);
+    if !symbol.ok || declaration.is_empty() {
+        return failure(name, "invalid enum symbol");
+    }
+
+    EnumSymbol {
+        ok: true,
+        name: shape.name.clone(),
+        declaration: declaration,
+        hash: symbol.hash.clone(),
+        diagnostic: "",
+    }
+}

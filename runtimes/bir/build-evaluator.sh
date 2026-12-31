@@ -36,6 +36,7 @@ if count != 1:
     sys.exit(2)
 insert = needle + '\n    if fast_args.len() == 5 && fast_args[0] == "--vialcheck-bir" {\n        return provide { std.os.Libc } { vialcheck.bir.run_call(fast_args[1], fast_args[2], fast_args[3], fast_args[4]) };\n    }'
 insert += '\n    if fast_args.len() == 3 && fast_args[0] == "--vialcheck-bir-layout" {\n        return provide { std.os.Libc } { vialcheck.bir.inspect_layout(fast_args[1], fast_args[2]) };\n    }'
+insert += '\n    if fast_args.len() == 3 && fast_args[0] == "--vialcheck-bir-debit" {\n        return provide { std.os.Libc } { vialcheck.bir.inspect_debit(fast_args[1], fast_args[2]) };\n    }'
 text = text.replace(needle, insert, 1)
 with open(path, 'w') as f:
     f.write(text)

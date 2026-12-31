@@ -26,6 +26,21 @@ bash tests/acceptance/capture/verify.sh
 
 Prerequisites: Python 3, bootstrap Blood, Clang, wasm-tools, Wasmtime, shasum, and pinned Blood source commit `73ee570cb60ec9e75c1a8ac42b35076f7a96a8bd`.
 
+The exporter builds inside a clean environment (`env -i`) whose `PATH` is only
+`<directory of CAPTURE_CLANG>:/usr/bin:/bin`. Blood starts `wasm-ld` by name
+during the WASM link, so `wasm-ld` must resolve inside that PATH. Check it the
+same way before capturing:
+
+```sh
+env -i PATH="$(dirname -- "$CAPTURE_CLANG"):/usr/bin:/bin" sh -c 'command -v wasm-ld'
+```
+
+If Clang and `wasm-ld` are installed separately (for example an `lld` build
+that also needs `LD_LIBRARY_PATH`), create a directory containing `clang` and
+either a `wasm-ld` copy or a wrapper script that exports the loader path, and
+point `CAPTURE_CLANG` at the `clang` in that directory. A missing `wasm-ld`
+surfaces as capture exit 10 with no compiler output.
+
 ## Measured results
 
 Both profiles produce `4294967303` on Linux x86_64.

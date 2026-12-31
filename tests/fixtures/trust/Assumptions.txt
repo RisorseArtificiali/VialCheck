@@ -1,0 +1,4 @@
+The source debit uses unsigned inputs and orders available before cost.
+The modeled rollback handler uses tag 7 and preserves the available amount.
+The reply handler uses tag 4 and increments the available amount.
+The captured decoder and memory layout are trusted outside the checked anchors.

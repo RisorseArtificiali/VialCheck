@@ -13,7 +13,7 @@ needed: the differential regression of this check runs inside one Blood
 program, not across the BIR, Wasmtime and Endive engines.
 
 The check assembles a disposable stage from `frontends/blood/generate.blood`
-and `src/scenarios/shrink.blood`, builds two executables and returns zero
+and `frontends/blood/shrink.blood`, builds two executables and returns zero
 only when every expected result, including each negative control, matches.
 All artifacts live in one isolated temporary directory; the checkout is not
 modified.

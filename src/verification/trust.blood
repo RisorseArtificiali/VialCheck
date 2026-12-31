@@ -1,0 +1,136 @@
+namespace vialcheck_trust;
+
+@derive(std.Json)
+pub struct Root {
+    pub property_id: str,
+    pub target: str,
+    pub artifact: str,
+    pub artifact_sha256: str,
+    pub node: str,
+}
+
+@derive(std.Json)
+pub struct Node {
+    pub id: str,
+    pub kind: str,
+    pub label: str,
+    pub status: str,
+    pub evidence: str,
+    pub evidence_sha256: str,
+    pub depends_on: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct Manifest {
+    pub version: u32,
+    pub roots: Vec<Root>,
+    pub nodes: Vec<Node>,
+}
+
+@derive(std.Json)
+pub struct SelectedNode {
+    pub node: Node,
+    pub relation: str,
+}
+
+pub struct Selection {
+    pub root: Root,
+    pub nodes: Vec<SelectedNode>,
+}
+
+fn has_key(values: Vec<str>, key: str) -> bool {
+    for value in values {
+        if value == key { return true; }
+    }
+    return false;
+}
+
+fn digest(value: str) -> bool {
+    if value.len() != 64u64 { return false; }
+    for ch in value.chars() {
+        if !(ch >= '0' && ch <= '9') && !(ch >= 'a' && ch <= 'f') { return false; }
+    }
+    return true;
+}
+
+fn known_kind(kind: str) -> bool {
+    return kind == "artifact" || kind == "tool" || kind == "decoder" ||
+        kind == "memory" || kind == "contract" || kind == "manual-mapping" ||
+        kind == "axiom" || kind == "proof" || kind == "check" || kind == "specification";
+}
+
+fn known_status(status: str) -> bool {
+    return status == "assumed" || status == "checked" || status == "proved" || status == "unresolved";
+}
+
+pub fn validate(manifest: Manifest) -> str {
+    if manifest.version != 1u32 || manifest.roots.is_empty() { return "expected version 1 and at least one root"; }
+    let ids: Vec<str> = [];
+    for node in manifest.nodes {
+        if node.id.is_empty() || node.label.is_empty() || has_key(ids, node.id) {
+            return "node identifiers must be unique and labels must be nonempty";
+        }
+        ids.push(node.id.clone());
+        if !known_kind(node.kind) || !known_status(node.status) { return "unknown trust node kind or status"; }
+        let has_evidence = !node.evidence.is_empty() && digest(node.evidence_sha256);
+        if (!node.evidence.is_empty() || !node.evidence_sha256.is_empty() ||
+            node.status == "checked" || node.status == "proved") && !has_evidence {
+            return "trust evidence requires a path and SHA-256";
+        }
+        if node.status == "proved" && node.kind != "proof" { return "only a proof node can record proved status"; }
+    }
+
+    let keys: Vec<str> = [];
+    for root in manifest.roots {
+        if root.property_id.is_empty() || root.target.is_empty() || root.artifact.is_empty() ||
+            !digest(root.artifact_sha256) || !has_key(ids, root.node) {
+            return "invalid trust root, artifact or target digest";
+        }
+        let fields: Vec<str> = [root.property_id.clone(), root.target.clone()];
+        let key = std.json.encode(fields);
+        if has_key(keys, key) { return "duplicate property and target root"; }
+        keys.push(key);
+    }
+    for node in manifest.nodes {
+        for dependency in node.depends_on {
+            if !has_key(ids, dependency) { return "trust dependency references an unknown node"; }
+        }
+    }
+    return "";
+}
+
+pub fn select(manifest: Manifest, property_id: str, target: str) -> Option<Selection> {
+    for root in manifest.roots {
+        if root.property_id == property_id && root.target == target {
+            let direct: Vec<str> = [];
+            for node in manifest.nodes {
+                if node.id == root.node {
+                    for dependency in node.depends_on { direct.push(dependency.clone()); }
+                }
+            }
+            let seen: Vec<str> = [];
+            let pending: Vec<str> = [root.node.clone()];
+            while pending.len() > 0u64 {
+                let key = pending.pop() ?? break;
+                if !has_key(seen, key) {
+                    seen.push(key.clone());
+                    for node in manifest.nodes {
+                        if node.id == key {
+                            for dependency in node.depends_on { pending.push(dependency.clone()); }
+                        }
+                    }
+                }
+            }
+            let selected: Vec<SelectedNode> = [];
+            for node in manifest.nodes {
+                if has_key(seen, node.id) {
+                    let relation = if node.id == root.node { "root" }
+                        else if has_key(direct, node.id) { "direct" } else { "indirect" };
+                    selected.push(SelectedNode { node: node.clone(), relation: relation });
+                }
+            }
+            return Option.Some { value: Selection { root: root.clone(), nodes: selected } };
+        }
+    }
+    return Option.None;
+}

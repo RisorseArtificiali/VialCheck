@@ -32,7 +32,7 @@ mkdir "$d/orig" "$d/fixed"
 
 # --- Stage assembly -------------------------------------------------------
 
-for src in frontends/blood/generate.blood src/scenarios/shrink.blood; do
+for src in frontends/blood/generate.blood frontends/blood/shrink.blood; do
     if [ ! -f "$ROOT/$src" ]; then
         echo "MISSING CAPABILITY: $src not found; the generate, shrink and replay" \
              "scenario capability of issue 42 is not implemented in this checkout" >&2

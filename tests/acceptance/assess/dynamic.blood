@@ -1,0 +1,4 @@
+namespace dynamic;
+pub fn dynamic_entry(callback: fn(u32) -> u32, value: u32) -> u32 {
+    return callback(value);
+}

@@ -1,0 +1,47 @@
+namespace mixed;
+
+extern service Storage { fn read(key: u32) -> u32 = "storage_read"; }
+
+// Pure arithmetic used by the main entry point.
+fn add_values(left: u32, right: u32) -> u32 {
+    return left + right;
+}
+
+// Bound the requested amount before applying the state transition.
+fn transition_state(old_state: u32, requested: u32) -> u32 {
+    let amount: u32 = requested;
+    if amount > 10 {
+        amount = 10;
+    }
+    return old_state + amount;
+}
+
+// Bridge to the external storage service.
+fn storage_boundary(key: u32) -> u32 needs { Storage } {
+    return Storage.read(key);
+}
+
+// Public entry point reaching arithmetic, state, and storage helpers.
+pub fn mixed_entry(key: u32, old_state: u32, requested: u32) -> u32 needs { Storage } {
+    let arithmetic: u32 = add_values(old_state, requested);
+    let next_state: u32 = transition_state(old_state, requested);
+    let stored: u32 = storage_boundary(key);
+    return arithmetic + next_state + stored;
+}
+
+// Self-recursive helper reachable from a separate public entry point.
+pub fn recursive_entry(value: u32) -> bool {
+    return recurse(value);
+}
+
+fn recurse(value: u32) -> bool {
+    if value == 0 {
+        return true;
+    }
+    return recurse(value - 1);
+}
+
+// Private helper intentionally unreachable from either public entry.
+fn unrelated_helper(value: u32) -> u32 {
+    return value * 2;
+}

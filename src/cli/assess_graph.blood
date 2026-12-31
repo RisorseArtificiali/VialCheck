@@ -1,0 +1,51 @@
+namespace vialcheck_assess_graph;
+
+pub fn reachable(
+    decls: Vec<vialcheck_assess_decl.Declaration>,
+    calls: Vec<vialcheck_assess_calls.Call>,
+    entry: str,
+) -> Vec<str> {
+    let pending: Vec<str> = [];
+    let read: u64 = 0u64;
+
+    let known: bool = false;
+    for decl in decls {
+        if decl.name == entry {
+            known = true;
+        }
+    }
+    if !known {
+        return pending;
+    }
+
+    pending.push(entry.clone());
+
+    while read < pending.len() {
+        let caller: str = pending[read].clone();
+        read = read + 1u64;
+
+        for call in calls {
+            if call.caller == caller && call.qualifier == "" {
+                let known_callee: bool = false;
+                for decl in decls {
+                    if decl.name == call.callee {
+                        known_callee = true;
+                    }
+                }
+
+                let seen: bool = false;
+                for visited in pending {
+                    if visited == call.callee {
+                        seen = true;
+                    }
+                }
+
+                if known_callee && !seen {
+                    pending.push(call.callee.clone());
+                }
+            }
+        }
+    }
+
+    return pending;
+}

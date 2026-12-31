@@ -1,0 +1,150 @@
+namespace vialcheck_assess_decl;
+
+pub struct Declaration {
+    pub name: str,
+    pub is_public: bool,
+    pub line: u64,
+    pub column: u64,
+    pub body_start: u64,
+    pub body_end: u64,
+}
+
+pub fn declarations(tokens: Vec<vialcheck_assess_lex.Token>) -> Vec<Declaration> {
+    let result: Vec<Declaration> = [];
+    let i: u64 = 0u64;
+    let count: u64 = tokens.len();
+
+    while i < count {
+        let token = tokens[i];
+        if token.text == "{" {
+            let close = skip_balanced_body(tokens, i);
+            i = if close > i { close + 1u64 } else { count };
+            continue;
+        }
+        let is_public: bool = false;
+        let fn_index: u64 = i;
+
+        if token.text == "pub" {
+            is_public = true;
+            fn_index = i + 1u64;
+            if fn_index >= count {
+                i = count;
+                continue;
+            }
+        }
+
+        let fn_token = tokens[fn_index];
+        if fn_token.text != "fn" {
+            i = i + 1u64;
+            continue;
+        }
+
+        if fn_index + 1u64 >= count {
+            i = count;
+            continue;
+        }
+
+        let name_index: u64 = fn_index + 1u64;
+        if tokens[name_index].kind != "identifier" {
+            i = count;
+            continue;
+        }
+
+        let name: str = tokens[name_index].text.clone();
+        let line: u64 = fn_token.line;
+        let column: u64 = fn_token.column;
+        let cursor: u64 = name_index + 1u64;
+        let paren_depth: u64 = 0u64;
+        let saw_paren: bool = false;
+
+        while cursor < count {
+            let current = tokens[cursor];
+            if current.text == "(" {
+                paren_depth = paren_depth + 1u64;
+                saw_paren = true;
+            } else if current.text == ")" {
+                if paren_depth > 0u64 {
+                    paren_depth = paren_depth - 1u64;
+                }
+            } else if current.text == "needs" && paren_depth == 0u64 && saw_paren {
+                cursor = skip_capability_block(tokens, cursor);
+                continue;
+            } else if current.text == "{" && paren_depth == 0u64 && saw_paren {
+                let body_start: u64 = cursor + 1u64;
+                let body_end: u64 = skip_balanced_body(tokens, cursor);
+                if body_end < body_start {
+                    i = count;
+                    break;
+                }
+                let declaration = Declaration {
+                    name: name,
+                    is_public: is_public,
+                    line: line,
+                    column: column,
+                    body_start: body_start,
+                    body_end: body_end,
+                };
+                result.push(declaration);
+                i = body_end + 1u64;
+                break;
+            } else if current.text == ";" && paren_depth == 0u64 && saw_paren {
+                i = cursor + 1u64;
+                break;
+            }
+            cursor = cursor + 1u64;
+        }
+
+        if cursor >= count {
+            i = count;
+        } else if i < count && i <= fn_index {
+            i = i + 1u64;
+        }
+    }
+
+    result
+}
+
+fn skip_capability_block(tokens: Vec<vialcheck_assess_lex.Token>, cursor: u64) -> u64 {
+    let count: u64 = tokens.len();
+    let index: u64 = cursor;
+    let depth: u64 = 0u64;
+
+    while index < count {
+        let token = tokens[index];
+        if token.text == "{" {
+            depth = depth + 1u64;
+        } else if token.text == "}" {
+            if depth == 0u64 {
+                return index + 1u64;
+            }
+            depth = depth - 1u64;
+            if depth == 0u64 {
+                return index + 1u64;
+            }
+        }
+        index = index + 1u64;
+    }
+
+    count
+}
+
+fn skip_balanced_body(tokens: Vec<vialcheck_assess_lex.Token>, opening: u64) -> u64 {
+    let count: u64 = tokens.len();
+    let index: u64 = opening + 1u64;
+    let depth: u64 = 1u64;
+
+    while index < count {
+        let token = tokens[index];
+        if token.text == "{" {
+            depth = depth + 1u64;
+        } else if token.text == "}" {
+            depth = depth - 1u64;
+            if depth == 0u64 {
+                return index;
+            }
+        }
+        index = index + 1u64;
+    }
+
+    0u64
+}

@@ -152,6 +152,39 @@ assert report["ok"] and report["included_count"] > 0, report
 PY
 
 # --- defensive controls ---------------------------------------------------------
+# Keep all bytes and the source manifest intact for both inventory controls.
+cp -R "$out/portable" "$out/truncated-inventory"
+: > "$out/truncated-inventory/SHA256SUMS"
+status=0
+"$CLI" bundle portable check "$out/truncated-inventory" > "$out/truncated-inventory.json" 2>&1 || status=$?
+test "$status" -eq 2 || fail "truncated SHA256SUMS was not refused with exit 2"
+grep -Fq 'SHA256SUMS does not match the complete portable inventory' "$out/truncated-inventory.json" \
+    || fail "the truncated-inventory diagnostic is not specific"
+
+cp -R "$out/portable" "$out/omitted-member-declaration"
+python3 - "$out/omitted-member-declaration" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+path = directory / "portable.json"
+manifest = json.loads(path.read_text(encoding="utf-8"))
+removed = manifest["included"].pop()
+assert (directory / removed["stored"]).is_file(), removed
+path.write_text(json.dumps(manifest), encoding="utf-8")
+(directory / "SHA256SUMS").write_text(
+    "".join(f"{e['sha256']}  {e['stored']}\n" for e in manifest["included"]),
+    encoding="utf-8",
+)
+PYTHON
+status=0
+"$CLI" bundle portable check "$out/omitted-member-declaration" > "$out/omitted-member-declaration.json" 2>&1 || status=$?
+test "$status" -eq 2 || fail "omitted member declaration was not refused with exit 2"
+grep -Fq 'the portable inventory does not cover the source bundle members' "$out/omitted-member-declaration.json" \
+    || fail "the omitted-member diagnostic is not specific"
+
+
 # A missing mandatory file.
 rm "$out/portable/bundle.json"
 status=0

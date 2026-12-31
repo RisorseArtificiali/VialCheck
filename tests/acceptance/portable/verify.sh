@@ -44,6 +44,8 @@ revision=$(cd "$root" && git rev-parse HEAD)
 
 sh "$root/build.sh" "$work/bin" >"$work/build.log" 2>&1 || { cat "$work/build.log" >&2; fail "CLI build"; }
 cli="$work/bin/vialcheck"
+CLI="$cli" bash "$root/tests/bundle/portable.sh" "$work/focused" > "$output/focused-regression.log" 2>&1 \
+    || { cat "$output/focused-regression.log" >&2; fail "focused portable regression"; }
 
 # --- the BIR target artifact (captured with the paired toolchain) -----------
 exporter="$work/capture_cli"

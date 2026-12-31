@@ -5,7 +5,7 @@ A portable bundle is a directory that carries an issue 49 evidence bundle —
 inventory), `SHA256SUMS` (the digest inventory) and the exclusion records.
 It can be copied anywhere and verified with the normal CLI, outside the
 producer checkout. `src/bundle/portable.blood` implements the layer; the
-evidence semantics stay in the [bundle](user-guide/independent-verification.md)
+evidence semantics stay in the [bundle](../user-guide/independent-verification.md)
 command.
 
 ## Pack
@@ -34,10 +34,11 @@ vialcheck bundle check PORTABLE_DIR
 
 `portable check` refuses, with exit 2 and a distinct diagnostic, a missing
 mandatory file (`portable.json`, `bundle.json`, any member, `SHA256SUMS`),
-a digest mismatch, an unsafe manifest path (absolute or containing `..`),
-or a portable `external_inputs` list that differs from the source bundle's
+an incomplete digest or member inventory, a digest mismatch, an unsafe manifest
+path (absolute or containing `..`), or a portable `external_inputs` list that differs from the source bundle's
 `external_tools`. Each declaration keeps its name, digest, obtaining note
-and source order.
+and source order. The included entries match the source manifest and every
+source member in order. `SHA256SUMS` records every included entry.
 `bundle check` on the portable directory then reproduces the minimal bundle
 verdict: the recipient replay needs only the copied bundle and the declared
 external inputs, obtained separately.
@@ -58,7 +59,7 @@ bash tests/acceptance/portable/verify.sh OUT
 ```
 
 runs the focused regression (`tests/bundle/portable.sh`: missing mandatory
-file, digest mismatch and unsafe path each refuse; the restricted snapshot
+file, incomplete inventory, digest mismatch and unsafe path each refuse; the restricted snapshot
 stays outside), then packs a bundle, copies it outside the producer checkout,
 reproduces the minimal verdict field for field and checks the inventory
 classes.

@@ -125,6 +125,14 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
     return invalid("unknown portable command");
 }
 
+fn checksum_inventory(included: Vec<Included>) -> str {
+    let text = "";
+    for entry in included {
+        text = "${text}${entry.sha256}  ${entry.stored}\n";
+    }
+    return text;
+}
+
 // --- pack --------------------------------------------------------------------
 
 fn cmd_pack(bundle_arg: str, excludes_arg: str, out_arg: str, producer_revision: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
@@ -203,15 +211,12 @@ fn cmd_pack(bundle_arg: str, excludes_arg: str, out_arg: str, producer_revision:
     let encoded = std.json.encode(portable);
     std.sys.Fs.write_atomic("${out_dir}/portable.json", std.bytes.of_str(encoded).view_of()) ?? return invalid("cannot write the portable manifest");
 
-    // Digest inventory: every included file.
-    let sums_text = "";
-    let cursor = 0u64;
     for entry in included {
-        let digest = file_digest("${out_dir}/${entry.stored}");
-        if digest == "" { return invalid("cannot re-digest ${entry.stored}"); }
-        sums_text = "${sums_text}${digest}  ${entry.stored}\n";
-        cursor += 1u64;
+        if file_digest("${out_dir}/${entry.stored}") != entry.sha256 {
+            return invalid("digest mismatch: ${entry.stored}");
+        }
     }
+    let sums_text = checksum_inventory(included);
     std.sys.Fs.write_atomic("${out_dir}/SHA256SUMS", std.bytes.of_str(sums_text).view_of()) ?? return invalid("cannot write SHA256SUMS");
     emit(encoded);
     return 0u8;
@@ -259,39 +264,10 @@ fn cmd_check(portable_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
         }
     }
 
-    // The digest inventory must agree with the files on disk.
     let sums_bytes = std.sys.Fs.read("${portable_dir}/SHA256SUMS") ?? return invalid("mandatory file missing: SHA256SUMS");
     let sums_text = std.bytes.to_str(sums_bytes.view_of()) ?? return invalid("SHA256SUMS is not UTF-8");
-    let cursor = 0u64;
-    while cursor < sums_text.len() {
-        let line_end = cursor;
-        while line_end < sums_text.len() && sums_text.byte(line_end) != 10u64 { line_end += 1u64; }
-        if line_end > cursor {
-            let scan = cursor;
-            let split = line_end;
-            let found = false;
-            while scan + 1u64 < line_end {
-                if sums_text.byte(scan) == 32u64 && sums_text.byte(scan + 1u64) == 32u64 {
-                    split = scan;
-                    found = true;
-                    break;
-                }
-                scan += 1u64;
-            }
-            if !found { return invalid("malformed digest inventory line"); }
-            let digest_bytes: Vec<u8> = [];
-            let name_bytes: Vec<u8> = [];
-            let i = cursor;
-            while i < split { digest_bytes.push(sums_text.byte(i)); i += 1u64; }
-            let j = split + 2u64;
-            while j < line_end { name_bytes.push(sums_text.byte(j)); j += 1u64; }
-            let recorded = std.bytes.to_str(digest_bytes.view_of()) ?? return invalid("inventory digest is not UTF-8");
-            let name = std.bytes.to_str(name_bytes.view_of()) ?? return invalid("inventory name is not UTF-8");
-            let actual = bundled_file_digest(portable_dir, name);
-            if actual == "" { return invalid("digest inventory names a missing file: ${name}"); }
-            if actual != recorded { return invalid("digest mismatch: ${name}"); }
-        }
-        cursor = line_end + 1u64;
+    if sums_text != checksum_inventory(portable.included) {
+        return invalid("SHA256SUMS does not match the complete portable inventory");
     }
 
     // The source bundle manifest must be carried and bound.
@@ -302,10 +278,20 @@ fn cmd_check(portable_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
     }
     let bundle = std.json.decode<vialcheck_bundle.BundleManifest>(std.bytes.to_str(bundle_bytes.view_of()) ?? return invalid("bundle manifest is not UTF-8"))
         ?? return invalid("invalid bundle manifest");
+    if portable.included.len() != bundle.members.len() + 1u64 {
+        return invalid("the portable inventory does not cover the source bundle members");
+    }
+    let source_entry = portable.included[0u64];
+    if source_entry.stored != "bundle.json" || source_entry.role != "bundle-manifest" || source_entry.sha256 != bundle_sha {
+        return invalid("the portable inventory does not match the source bundle manifest");
+    }
+    let member_index = 1u64;
     for member in bundle.members {
-        let digest = bundled_file_digest(portable_dir, member.stored);
-        if digest == "" { return invalid("mandatory file missing: ${member.stored}"); }
-        if digest != member.sha256 { return invalid("digest mismatch: ${member.stored}"); }
+        let entry = portable.included[member_index];
+        if entry.stored != member.stored || entry.role != member.role || entry.sha256 != member.sha256 {
+            return invalid("the portable inventory does not match the source bundle member: ${member.stored}");
+        }
+        member_index += 1u64;
     }
 
     // Pack copies the source inventory in declaration order. Check each

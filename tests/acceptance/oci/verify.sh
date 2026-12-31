@@ -73,12 +73,11 @@ required = [
     "/opt/vialcheck/inventory/SHA256SUMS",
 ]
 lines = contents.splitlines()
-for path in required:
-    assert path in lines, f"missing declared content: {path}"
-banned = ["/home/", "/project", "talos-", ".git"]
-for banned_token in banned:
-    hits = [line for line in lines if banned_token in line]
-    assert not hits, f"undeclared content present: {hits}"
+assert lines == sorted(required), {
+    "missing": sorted(set(required) - set(lines)),
+    "undeclared": sorted(set(lines) - set(required)),
+    "observed_count": len(lines),
+}
 print("declared contents verified")
 PYTHON
 

@@ -36,7 +36,7 @@ filler_id=$("$runtime" create --name "$filler" --entrypoint /bin/true \
 "$runtime" cp "$cache/." "$filler:/cache/"
 "$runtime" rm "$filler" > /dev/null
 
-exec "$runtime" run --rm \
+"$runtime" run --rm \
     -v "$vol_project":/project:ro \
     -v "$vol_cache":/cache:ro \
     "$image" \

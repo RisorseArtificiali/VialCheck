@@ -40,18 +40,18 @@ model() { "$lean" --run "$work/lean-src/Ledger.lean" "$@"; }
 
 # --- ordered emission traces on the BIR path -------------------------------
 expected=$(model charge 10 3)
-actual=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 10 3)
-test "$expected" = "$actual"
+ordered_first=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 10 3)
+test "$expected" = "$ordered_first"
 expected=$(model charge 7 2)
-actual=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 7 2)
-test "$expected" = "$actual"
+ordered_second=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 7 2)
+test "$expected" = "$ordered_second"
 # Swapping two distinct requests keeps the final value on the artifact path.
 expected=$(model charge 10 2)
-actual=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 10 2)
-test "$expected" = "$actual"
+swapped_first=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 10 2)
+test "$expected" = "$swapped_first"
 expected=$(model charge 8 3)
-actual=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 8 3)
-test "$expected" = "$actual"
+swapped_second=$("$evaluator" --vialcheck-bir "$output/bir/consume.bir" consume 8 3)
+test "$expected" = "$swapped_second"
 
 # --- ordered emission traces on the WASM path ------------------------------
 wasm-tools parse "$root/tests/fixtures/effects/Terminal.wat" -o "$output/terminal.wasm"
@@ -98,8 +98,8 @@ done
     echo "environmental premises: reply delivery timing and order come from the environment;"
     echo "  the durable record is the whole effect state (ledger, active branch, next sequence,"
     echo "  pending relation); abandoned branches keep their recorded emissions"
-    echo "observed parts: BIR evaluator trace 4294967303 then 4294967301, swapped trace"
-    echo "  4294967302 then 4294967301, wasmtime dispatch traces on the same request ids"
+    echo "observed parts: BIR evaluator trace $ordered_first then $ordered_second, swapped trace"
+    echo "  $swapped_first then $swapped_second, wasmtime dispatch traces on the same request ids"
     echo "proved parts: pending relation carries branch and sequence identifiers, ordered"
     echo "  emission appends, unmatched replies change nothing, acceptance resumes exactly"
     echo "  once, swapping two distinct requests keeps the final value, restart preserves"

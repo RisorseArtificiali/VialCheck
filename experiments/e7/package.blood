@@ -1,0 +1,6 @@
+Package {
+    name: "e7_translate",
+    entry: "e7_translate.main",
+    deps: [],
+    ffi: Ffi {}
+}

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "ledger": {
+    "name": "Ledger",
+    "fields": [
+      {
+        "name": "available",
+        "domain": "number"
+      },
+      {
+        "name": "consumed",
+        "domain": "number"
+      }
+    ],
+    "operations": [
+      {
+        "name": "charge",
+        "kind": "transfer",
+        "source": "available",
+        "target": "consumed"
+      },
+      {
+        "name": "rollback",
+        "kind": "transfer",
+        "source": "consumed",
+        "target": "available"
+      },
+      {
+        "name": "retransmit",
+        "kind": "idempotent",
+        "source": "",
+        "target": ""
+      }
+    ]
+  },
+  "rules": [
+    {
+      "id": "conservation",
+      "kind": "preserved",
+      "field": "",
+      "operation": "",
+      "sum": [
+        "available",
+        "consumed"
+      ],
+      "operations": [
+        "charge",
+        "rollback"
+      ]
+    },
+    {
+      "id": "monotonic-spending",
+      "kind": "monotone",
+      "field": "consumed",
+      "operation": "",
+      "sum": [],
+      "operations": [
+        "charge"
+      ]
+    },
+    {
+      "id": "retransmission",
+      "kind": "idempotent",
+      "field": "",
+      "operation": "retransmit",
+      "sum": [],
+      "operations": []
+    }
+  ]
+}

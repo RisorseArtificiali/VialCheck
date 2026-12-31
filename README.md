@@ -91,8 +91,10 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Qualify a user project](docs/reference/userproof.md)
 - [Read agent diagnostics](docs/reference/agent.md)
 - [Review and approve a Lean specification](docs/reference/approval.md)
+- [Follow the portable agent workflows](docs/reference/skills.md)
 - [Generate proof obligations](docs/reference/goals.md)
 - [Check a proof obligation](docs/reference/tactics.md)
+- [Reuse cached runs and proofs](docs/reference/cache.md)
 
 ## Governance
 

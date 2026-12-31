@@ -64,7 +64,10 @@ failed rebuild preserves the previous receipt; reuse checks input compatibility.
 
 The report contains `schema_version`, `profile`, `capture_profile`, `mode`, `ok`,
 `manifest`, `identity`, and `diagnostic`. `identity` is the SHA-256 digest of the
-validated manifest bytes.
+validated manifest bytes. `mode` is `native`, `prebuilt`, `delegated`, `reuse`,
+or `cache`: `cache` marks a result re-served from the persistent run cache
+after restarting; see [cache.md](cache.md) for the cached run and proof
+storage and its report.
 
 For each successful JSON output, Python 3 can print its identity:
 

@@ -74,6 +74,11 @@ fn valid_reproducer(goal: Goal) -> bool {
         return false;
     }
     let has_goal = false;
+    let has_report = false;
+    let has_specification = false;
+    let has_statement = false;
+    let has_proof = false;
+    let supplied_proof = false;
     let i = 2u64;
     while i < args.len() {
         if i + 1u64 >= args.len() { return false; }
@@ -87,15 +92,28 @@ fn valid_reproducer(goal: Goal) -> bool {
             has_goal = true;
         } else if flag == "--project" {
             if value != "." { return false; }
-        } else if flag == "--report" || flag == "--specification" || flag == "--proof" {
-            if !safe_path(value) { return false; }
-        } else if flag != "--statement" && flag != "--mode" && flag != "--proof-symbol" &&
+        } else if flag == "--report" {
+            if has_report || !safe_path(value) { return false; }
+            has_report = true;
+        } else if flag == "--specification" {
+            if has_specification || !safe_path(value) { return false; }
+            has_specification = true;
+        } else if flag == "--statement" {
+            if has_statement || !identifier(value) { return false; }
+            has_statement = true;
+        } else if flag == "--proof" {
+            if has_proof || !safe_path(value) { return false; }
+            has_proof = true;
+        } else if flag == "--mode" {
+            if value != "automatic" && value != "manual" && value != "counterexample" { return false; }
+            supplied_proof = value != "automatic";
+        } else if flag != "--proof-symbol" &&
             flag != "--assistance" && flag != "--wall-ms" && flag != "--memory-mib" && flag != "--heartbeats" {
             return false;
         }
         i = i + 2u64;
     }
-    return has_goal;
+    return has_goal && has_report && has_specification && has_statement && (!supplied_proof || has_proof);
 }
 
 pub fn validate(result: Result) -> str {

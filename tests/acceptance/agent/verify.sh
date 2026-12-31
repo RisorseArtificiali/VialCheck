@@ -122,8 +122,12 @@ result = {
     }],
 }
 (project / "infra-result.json").write_text(json.dumps(result))
-goal["reproducer"]["arguments"] += ["--lean", "/usr/bin/true"]
+arguments = goal["reproducer"]["arguments"]
+goal["reproducer"]["arguments"] = arguments + ["--lean", "/usr/bin/true"]
 (project / "unsafe-result.json").write_text(json.dumps(current))
+report_at = arguments.index("--report")
+goal["reproducer"]["arguments"] = arguments[:report_at] + arguments[report_at + 2:]
+(project / "missing-report-result.json").write_text(json.dumps(current))
 PYTHON
 "$cli" agent next "$project" current-result.json "$current" > "$work/next.json"
 "$cli" agent explain "$project" current-result.json "$current" "$impossible" > "$work/explain.json"
@@ -146,12 +150,16 @@ for item in timeout refuted open memory rejected proved infra; do
 done
 rc=0
 "$cli" agent context "$project" current-result.json "$previous" "$open" > "$work/stale.json" || rc=$?
+if [ "$rc" -ne 2 ]; then echo "obsolete-revision context was accepted" >&2; fi
 test "$rc" -eq 2
 rc=0
 "$cli" agent context "$project" current-result.json "$current" missing-goal > "$work/missing.json" || rc=$?
 test "$rc" -eq 2
 rc=0
 "$cli" agent context "$project" unsafe-result.json "$current" "$regular" > "$work/unsafe.json" || rc=$?
+test "$rc" -eq 2
+rc=0
+"$cli" agent context "$project" missing-report-result.json "$current" "$regular" > "$work/missing-report.json" || rc=$?
 test "$rc" -eq 2
 python3 - "$work" "$regular" "$impossible" "$open" <<'PYTHON'
 import json
@@ -174,6 +182,7 @@ assert len(changes) == 1 and changes[0]["id"] == regular and changes[0]["previou
 assert changes[0]["current_reason"] == "timeout", changes
 assert read("stale")["kind"] == read("missing")["kind"] == "stale"
 assert "reproducer" in read("unsafe")["diagnostic"]
+assert "reproducer" in read("missing-report")["diagnostic"]
 expected = {
     "timeout": ("resource_limit", "timeout"),
     "refuted": ("refuted", "counterexample_checked"), "open": ("open", "unsolved_goals"),

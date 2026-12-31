@@ -51,6 +51,7 @@ struct Premise {
     claim: str,
     grounded_in: str,
     test_ref: str,
+    flagged: bool,
 }
 
 @derive(std.Json)
@@ -96,6 +97,7 @@ struct AssistedInput {
 @derive(std.Json)
 struct AssistedPremise {
     claim: str,
+    grounding: std.Option<str>,
     grounded_in: std.Option<str>,
     test_ref: std.Option<str>,
     unsupported_dependent_bound: std.Option<bool>,
@@ -336,8 +338,9 @@ fn count_mismatches(report: CandidateReport) -> u64 {
 fn comparison_row(report: CandidateReport) -> ReportRow {
     let ungrounded: u64 = 0u64;
     for premise in report.premises {
-        let inference_grounded = premise.grounded_in.contains("agent inference") || premise.grounded_in.contains("absent");
-        if premise.test_ref.len() == 0u64 || inference_grounded { ungrounded = ungrounded + 1u64; }
+        // The classifier's verdict (declared grounding category) is recorded
+        // on the premise; a premise with no test stays ungrounded as well.
+        if premise.flagged || premise.test_ref.len() == 0u64 { ungrounded = ungrounded + 1u64; }
     }
     return ReportRow {
         origin: report.origin.clone(),
@@ -439,16 +442,19 @@ pub fn main() -> u8 {
             claim: "the generator domain restricts available to 0..${gen.domain.available_max}",
             grounded_in: "generator report domain block",
             test_ref: "probe pairs (11,3) and (10,11) are outside the stated domain",
+            flagged: false,
         });
         source_premises.push(Premise {
             claim: DOMAIN_COST_RULE,
             grounded_in: "generator report domain block and scenario preconditions",
             test_ref: "every generated scenario satisfies cost <= available",
+            flagged: false,
         });
         source_premises.push(Premise {
             claim: "an in-domain debit expects ${"4294967296"} + (available - cost)",
             grounded_in: "scenario expected_value fields",
             test_ref: "generator acceptance check on the fixed-seed report",
+            flagged: false,
         });
         let observed_max: u64 = 0u64;
         for scenario in gen.scenarios {
@@ -480,11 +486,13 @@ pub fn main() -> u8 {
             claim: "the export 'consume' takes (${bir.layout_parameters.len()} parameters) and returns ${metadata.layout_result_scalar}",
             grounded_in: "compiler layout metadata",
             test_ref: "layout inspector on the checked BIR",
+            flagged: false,
         });
         metadata_premises.push(Premise {
             claim: "the paired compiler identity is ${metadata.compiler_sha256}",
             grounded_in: "compiler version metadata and capture record",
             test_ref: "sha256 of the compiler binary recorded by the capture",
+            flagged: false,
         });
         let metadata_unknowns: Vec<str> = [];
         metadata_unknowns.push("missing metadata: the generator domain (available <= ${gen.domain.available_max}, ${gen.domain.cost_rule}) is absent from the compiler metadata; the domain is NOT inferred here".clone());
@@ -510,11 +518,13 @@ pub fn main() -> u8 {
             claim: "the debit subtracts the right slot from the left slot (left slot ${bir.debit_left_slot}, right slot ${bir.debit_right_slot})",
             grounded_in: "BIR debit inspector on the checked artifact",
             test_ref: "operand-order mutation control in the trust acceptance",
+            flagged: false,
         });
         bir_premises.push(Premise {
             claim: "the subtraction is checked: an underflow traps",
             grounded_in: "BIR evaluator behavior on the reversed operands",
             test_ref: "reversed-operand control traps with exit 4",
+            flagged: false,
         });
         let bir_unknowns: Vec<str> = [];
         bir_unknowns.push("missing metadata: the BIR carries no generator bounds; available <= ${gen.domain.available_max} is not derivable from the artifact".clone());
@@ -531,10 +541,16 @@ pub fn main() -> u8 {
             review_effort: "medium: operand semantics are solid, the domain must come from the generator report".clone(),
         };
 
-        // Assisted candidate: recorded proposal, kept separate. A premise is
-        // flagged as an unsupported dependent bound mechanically: its stated
-        // grounding must name a generator artifact (generator, metadata, BIR
-        // or evaluator); "agent inference" or an absent grounding does not.
+        // Assisted candidate: recorded proposal, kept separate. Classification
+        // uses the DECLARED grounding category when the premise carries one
+        // (fixed vocabulary: generator | metadata | bir | evaluator |
+        // inference); "inference" is always flagged even when its rationale
+        // mentions an artifact, and an artifact category is always accepted
+        // even when the rationale words differ. For proposals without the
+        // declared category (the recorded in-session trial), a legacy
+        // fallback applies with inference-declaring phrases checked FIRST, so
+        // "agent inference ... BIR ..." is flagged rather than excused by the
+        // substring.
         let assisted_premises: Vec<Premise> = [];
         let assisted_ungrounded: u64 = 0u64;
         let unsupported_bound = false;
@@ -544,10 +560,26 @@ pub fn main() -> u8 {
                 for row in rows {
                     let test_ref = row.test_ref.clone() ?? "";
                     let grounded = row.grounded_in.clone() ?? "agent inference (no grounding recorded)";
-                    let grounded_text = grounded.clone();
-                    let supported = grounded_text.contains("generator") || grounded_text.contains("metadata") ||
-                        grounded_text.contains("BIR") || grounded_text.contains("evaluator");
-                    let flagged = !supported;
+                    let flagged = false;
+                    match row.grounding.clone() ?? "" {
+                        category => {
+                            if category == "inference" || category == "absent" {
+                                flagged = true;
+                            } else if category == "generator" || category == "metadata" ||
+                                category == "bir" || category == "evaluator" {
+                                flagged = false;
+                            } else {
+                                // No declared category (or an unknown one):
+                                // legacy fallback. Inference-declaring phrases
+                                // are checked before artifact substrings.
+                                let declares_inference = grounded.contains("agent inference") || grounded.contains("absent");
+                                let supported = !declares_inference && (grounded.contains("generator") ||
+                                    grounded.contains("metadata") || grounded.contains("BIR") ||
+                                    grounded.contains("evaluator"));
+                                flagged = !supported;
+                            }
+                        },
+                    }
                     match row.unsupported_dependent_bound {
                         std.Option.Some { value: true_value } => {
                             if true_value { flagged = true; }
@@ -562,6 +594,7 @@ pub fn main() -> u8 {
                         claim: row.claim.clone(),
                         grounded_in: grounded,
                         test_ref: test_ref,
+                        flagged: flagged,
                     });
                 }
             },
@@ -572,6 +605,7 @@ pub fn main() -> u8 {
                     claim: "the assisted proposal carries no premise list".clone(),
                     grounded_in: "absent",
                     test_ref: "",
+                    flagged: true,
                 });
             },
         }

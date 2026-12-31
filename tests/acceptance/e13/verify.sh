@@ -137,6 +137,28 @@ inferred = json.loads(json.dumps(assisted))
 for premise in inferred["premises"]:
     premise["grounded_in"] = "agent inference from artifact behavior"
 (out / "nc3-all-inferred.json").write_text(json.dumps(inferred))
+# nc6 (positive): a genuine artifact citation with a DECLARED grounding
+# category "bir" but rationale wording that contains none of the legacy
+# keywords — the declared category must keep it supported (not flagged).
+declared = json.loads(json.dumps(assisted))
+for premise in declared["premises"]:
+    premise["grounding"] = "bir"
+    premise["grounded_in"] = "the checked subtraction operand slots"
+(out / "nc6-declared-bir.json").write_text(json.dumps(declared))
+# nc7 (negative): a premise that DECLARES the inference category while its
+# rationale mentions an artifact ("BIR") — the declared inference category
+# must win over the artifact mention and the premise must stay flagged.
+inference_artifact = json.loads(json.dumps(assisted))
+for premise in inference_artifact["premises"]:
+    premise["grounding"] = "inference"
+    premise["grounded_in"] = "the BIR underflow trap suggests the bound"
+(out / "nc7-inference-mentions-bir.json").write_text(json.dumps(inference_artifact))
+# nc8 (legacy fallback): no declared category, rationale both mentions BIR
+# and declares agent inference — the fallback must flag it (inference first).
+legacy = json.loads(json.dumps(assisted))
+for premise in legacy["premises"]:
+    premise["grounded_in"] = "agent inference: the BIR trap bounds cost"
+(out / "nc8-legacy-inference-bir.json").write_text(json.dumps(legacy))
 # nc4: malformed assisted input
 (out / "nc4-malformed.json").write_text("{not json")
 PY
@@ -164,6 +186,21 @@ status=0
 "$work/e13-extract" --report "$out/report.json" --metadata "$out/metadata.json" \
     --bir "$out/bir.json" > /dev/null 2>/dev/null || status=$?
 nc5_rc=$status
+status=0
+"$work/e13-extract" --report "$out/report.json" --metadata "$out/metadata.json" \
+    --bir "$out/bir.json" --assisted "$out/nc6-declared-bir.json" \
+    --out "$out/nc6-report.json" > /dev/null || status=$?
+nc6_rc=$status
+status=0
+"$work/e13-extract" --report "$out/report.json" --metadata "$out/metadata.json" \
+    --bir "$out/bir.json" --assisted "$out/nc7-inference-mentions-bir.json" \
+    --out "$out/nc7-report.json" > /dev/null || status=$?
+nc7_rc=$status
+status=0
+"$work/e13-extract" --report "$out/report.json" --metadata "$out/metadata.json" \
+    --bir "$out/bir.json" --assisted "$out/nc8-legacy-inference-bir.json" \
+    --out "$out/nc8-report.json" > /dev/null || status=$?
+nc8_rc=$status
 
 # --- assertions --------------------------------------------------------------
 python3 - "$out" <<'PY'
@@ -237,6 +274,20 @@ assert (nc3_r := json.loads((out / "nc3-report.json").read_text()))
 assert nc3_r["assisted"]["unsupported_dependent_bound"] is True, nc3_r["assisted"]
 assert nc3_r["assisted"]["widened"] is False, nc3_r["assisted"]
 
+# Grounding-category controls: the declared category governs classification.
+assert (nc6_r := json.loads((out / "nc6-report.json").read_text()))
+assert nc6_r["assisted"]["unsupported_dependent_bound"] is False, nc6_r["assisted"]
+comparison6 = {row["origin"]: row for row in nc6_r["comparison"]}
+assert comparison6["assisted"]["ungrounded_premises"] == 0, comparison6["assisted"]
+assert (nc7_r := json.loads((out / "nc7-report.json").read_text()))
+assert nc7_r["assisted"]["unsupported_dependent_bound"] is True, nc7_r["assisted"]
+comparison7 = {row["origin"]: row for row in nc7_r["comparison"]}
+assert comparison7["assisted"]["ungrounded_premises"] >= 1, comparison7["assisted"]
+assert (nc8_r := json.loads((out / "nc8-report.json").read_text()))
+assert nc8_r["assisted"]["unsupported_dependent_bound"] is True, nc8_r["assisted"]
+comparison8 = {row["origin"]: row for row in nc8_r["comparison"]}
+assert comparison8["assisted"]["ungrounded_premises"] >= 1, comparison8["assisted"]
+
 print("E13 STUDY VERIFIED")
 PY
 
@@ -246,5 +297,8 @@ test "$nc2_rc" -eq 0 || { echo "loosened-cost control run failed: $nc2_rc" >&2; 
 test "$nc3_rc" -eq 0 || { echo "all-inferred control run failed: $nc3_rc" >&2; exit 1; }
 test "$nc4_rc" -eq 2 || { echo "malformed assisted input returned $nc4_rc" >&2; exit 1; }
 test "$nc5_rc" -eq 2 || { echo "missing option returned $nc5_rc" >&2; exit 1; }
+test "$nc6_rc" -eq 0 || { echo "declared-bir control run failed: $nc6_rc" >&2; exit 1; }
+test "$nc7_rc" -eq 0 || { echo "inference-mentions-bir control run failed: $nc7_rc" >&2; exit 1; }
+test "$nc8_rc" -eq 0 || { echo "legacy-inference-bir control run failed: $nc8_rc" >&2; exit 1; }
 
 echo "E13 PROPERTY EXTRACTION VERIFIED"

@@ -11,9 +11,9 @@ reconstruction and effects stacks of the same revision.
 
 - Fairness (environmental): every pending effect of the active branch
   eventually receives a reply or a timeout. Property: `progress_by_reply`
-  resumes within one fair event and `progress_by_timeout` retries with the
-  positive cost; bound: one environmental event for a reply resume, one retry
-  cycle for a timeout resume. Negative example: the stalled trace
+  resumes within one fair event. `progress_by_timeout` retries an open branch
+  with a pending effect in one retry cycle when `RetryCost ≤ available`.
+  Negative example: the stalled trace
   (`stalled_trace_exposes_premise`) delivers the abandoned-branch reply
   forever, the outcome stays pending and the state stays enabled - the
   missing premise is exactly the fairness premise.
@@ -47,7 +47,7 @@ continuation), elaborates `lean/Reference/Progress.lean` and
 `lean/Reference/Termination.lean`, runs the three negative controls, and
 writes `OUT/audit.txt` linking each premise to its property, bound and
 negative example, with both artifact digests, the compiler identity, the
-combined predecessor commit and the exact theorem types. It returns zero only
+original combined predecessor commit and the exact theorem types. It returns zero only
 when every expected result matches.
 
 ```sh
@@ -60,7 +60,7 @@ lean --run lean/Reference/Ledger.lean dispatch 4 0 3 7  # 3: rollback keeps the 
 - Fairness is stated as the two environmental resolutions (reply, timeout)
   and their counter-trace; no temporal encoding of "eventually" is claimed
   beyond the conditional theorems and the stalled exposure.
-- The timeout retry can only fire while the budget can afford the positive
-  cost; a budget-exhausted state terminates instead of progressing.
+- An unaffordable timeout retry leaves the effect state unchanged. The
+  ranking theorem bounds the number of affordable positive-cost emissions.
 - Persistence across restart is the #31 durable record; this module does not
   add crash-window semantics.

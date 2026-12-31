@@ -1,0 +1,33 @@
+namespace obligation_fixture;
+
+pub fn pure(value: u32) -> u32 {
+    return value + 1u32; // goal:add
+}
+
+pub fn machine(start: u32, steps: u32) -> u32 {
+    let state: u32 = start; // goal:initial
+    let index: u32 = 0u32;
+    while index < steps && index < 3u32 { // goal:iterate
+        let buffer: Vec<u32> = [0u32, 1u32];
+        let saved = buffer[0u64]; // goal:buffer
+        state = helper(state + saved); // goal:call
+        index += 1u32;
+    }
+    return state;
+}
+
+fn helper(state: u32) -> u32 {
+    return state; // goal:advance
+}
+
+service FixtureProvider {
+    fn read(key: u32) -> u32
+}
+
+pub fn effectful(key: u32) -> u32 needs { FixtureProvider } {
+    return FixtureProvider.read(key); // goal:read
+}
+
+pub fn main() -> u8 {
+    return 0u8;
+}

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck agent-run result",
+  "description": "Version 1 result model read by the VialCheck agent CLI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "revision", "goals"],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "reason",
+          "source",
+          "premises",
+          "lemmas",
+          "dependencies",
+          "last_failure",
+          "reproducer"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proved",
+              "refuted",
+              "open",
+              "rejected_proof",
+              "resource_limit",
+              "infrastructure_error"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "line", "column"],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "premises": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "lemmas": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "last_failure": {
+            "type": "string"
+          },
+          "reproducer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["program", "arguments"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "const": "vialcheck"
+              },
+              "arguments": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "contains": {
+                  "type": "string",
+                  "enum": ["proof", "check"]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

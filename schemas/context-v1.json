@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck agent response version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version", "ok", "kind", "revision", "previous_revision", "diagnostic",
+    "goal", "summaries", "differences"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "ok": { "type": "boolean" },
+    "kind": { "enum": ["next", "explain", "context", "affected", "diff", "stale", "invalid"] },
+    "revision": { "type": "string" },
+    "previous_revision": { "type": "string" },
+    "diagnostic": { "type": "string" },
+    "goal": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "result-v1.json#/properties/goals/items" }
+      ]
+    },
+    "summaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "reason", "next_step"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string" },
+          "reason": { "type": "string" },
+          "next_step": { "type": "string" }
+        }
+      }
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "previous_status", "previous_reason", "current_status", "current_reason"],
+        "properties": {
+          "id": { "type": "string" },
+          "previous_status": { "type": "string" },
+          "previous_reason": { "type": "string" },
+          "current_status": { "type": "string" },
+          "current_reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

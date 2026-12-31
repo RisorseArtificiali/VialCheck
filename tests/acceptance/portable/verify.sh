@@ -181,72 +181,95 @@ recipient="$work/recipient"
 mkdir -p "$recipient"
 cp -R "$work/portable" "$recipient/bundle"
 
-# The declared external checker is obtained separately and verified against
-# its recorded digest before the kernel replay.
-staged_lean="$work/recipient-tools/lean"
-mkdir -p "$work/recipient-tools"
-cp "$LEAN" "$staged_lean"
-python3 - "$recipient/bundle/portable.json" "$staged_lean" <<'PYTHON' || fail "external checker verification"
+# The ONE recipient checker procedure, used unchanged for the positive case
+# and both negative cases: it resolves the checker command (a bare name is
+# resolved from PATH, retaining the installed runtime layout), verifies the
+# resolved executable against the recorded external_inputs digest, and only
+# then runs the kernel replay. Separate valid portable manifests carry the
+# negative variants; the positive artifact is never mutated.
+"$cli" bundle check "$recipient/bundle" > "$output/verdict-recipient.json" \
+    || { cat "$output/verdict-recipient.json" >&2; fail "bundle check on the recipient copy"; }
+
+checker_procedure() {  # portable-json lean-command work-dir result-json ; prints diagnostic
+    python3 - "$1" "$2" "$3" "$4" <<'PY'
 import hashlib
 import json
+import shutil
+import subprocess
 import sys
-manifest = json.load(open(sys.argv[1], encoding="utf-8"))
-staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
-checkers = [e for e in manifest["external_inputs"] if "lean" in e["name"].lower()]
-assert checkers, "the declared external checker (Lean) is missing from the inventory"
-assert any(e["digest"] == staged_digest for e in checkers), \
-    "the staged checker digest does not match the declared external input"
-print("external checker verified against the declared digest")
-PYTHON
-
-# Kernel replay of the recipient bundle with the verified external checker.
-# The staged copy is digest-verified; the replay runs the verified checker
-# (a relocated Lean binary cannot resolve its adjacent runtime).
-replay_bundle() {  # bundle-dir lean result-json
-    local dir=$1 lean_bin=$2 result=$3
-    python3 - "$dir" "$lean_bin" "$result" <<'PY' || fail "kernel replay"
-import hashlib, json, subprocess, sys, tempfile
+import tempfile
 from pathlib import Path
-bundle, lean, result = sys.argv[1], sys.argv[2], sys.argv[3]
-bundle = Path(bundle)
+
+manifest_path, lean_command, work_dir, result = sys.argv[1:5]
+manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+
+def refuse(diagnostic):
+    print(diagnostic)
+    raise SystemExit(3)
+
+if "/" in lean_command:
+    resolved = lean_command
+    if not Path(resolved).is_file():
+        refuse(f"external checker not found at the supplied path: {lean_command}")
+else:
+    resolved = shutil.which(lean_command)
+    if not resolved:
+        refuse(f"external checker missing: {lean_command} is not on PATH")
+
+declared = manifest.get("external_inputs", manifest.get("external_tools", []))
+declared = [e for e in declared if "lean" in e["name"].lower()]
+if not declared:
+    refuse("external input missing: no Lean checker declared in the inventory")
+digest = hashlib.sha256(Path(resolved).read_bytes()).hexdigest()
+if not any(e["digest"] == digest for e in declared):
+    refuse("external input digest mismatch: the resolved checker does not match the declared digest")
+
+bundle = Path(manifest_path).parent
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
-manifest = json.loads((bundle / "bundle.json").read_text())
-assert manifest["attestations"] == [] and manifest["policy_input"] == ""
-for member in manifest["members"]:
+record = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
+assert record["attestations"] == [] and record["policy_input"] == ""
+for member in record["members"]:
     assert sha(bundle / member["stored"]) == member["sha256"], member
-graph = json.loads(next(bundle / m["stored"] for m in manifest["members"]
+graph = json.loads(next(bundle / m["stored"] for m in record["members"]
                         if m["role"] == "trust-graph").read_bytes())
 root, = [r for r in graph["roots"]]
-assert root["artifact_sha256"] == manifest["root_artifact_sha256"]
-receipt = json.loads(next(bundle / m["stored"] for m in manifest["members"]
+assert root["artifact_sha256"] == record["root_artifact_sha256"]
+receipt = json.loads(next(bundle / m["stored"] for m in record["members"]
                           if m["role"] == "proof-receipt").read_bytes())
 assert receipt["status"] == "proved"
-assert receipt["goal"]["target_digest"] == manifest["root_artifact_sha256"]
-spec = next(m for m in manifest["members"] if m["role"] == "specification")
-proof = next(m for m in manifest["members"] if m["node"] == "replay.sources")
+assert receipt["goal"]["target_digest"] == record["root_artifact_sha256"]
+spec = next(m for m in record["members"] if m["role"] == "specification")
+proof = next(m for m in record["members"] if m["node"] == "replay.sources")
 symbol = "rollback_projection"
 work = Path(tempfile.mkdtemp())
 (work / "All.lean").write_bytes(
     (bundle / spec["stored"]).read_bytes() + b"\n" + (bundle / proof["stored"]).read_bytes() + b"\n"
     + ("example : %s := %s\n" % (receipt["statement"], symbol)).encode()
     + ("#print axioms %s\n" % symbol).encode())
-proc = subprocess.run([lean, str(work / "All.lean")], capture_output=True, text=True, timeout=300)
+proc = subprocess.run([resolved, str(work / "All.lean")], capture_output=True, text=True, timeout=300)
 accepted = proc.returncode == 0 and "sorry" not in (proc.stdout + proc.stderr)
 Path(result).write_text(json.dumps({
     "kernel_replay": "accepted" if accepted else "rejected",
+    "checker_resolved": resolved,
     "specification_sha256": spec["sha256"],
-    "root_artifact_sha256": manifest["root_artifact_sha256"],
+    "root_artifact_sha256": record["root_artifact_sha256"],
     "lean_stdout_tail": proc.stdout[-200:], "lean_stderr_tail": proc.stderr[-200:]}, indent=2) + "\n")
-print("kernel replay (%s): %s" % (result, "accepted" if accepted else "rejected"))
+print("kernel replay accepted" if accepted else "kernel replay rejected")
+if not accepted:
+    raise SystemExit(1)
 PY
 }
-# The structural verdict of the recipient copy, kept distinct from the kernel
-# replay and compared with the source structural verdict.
-"$cli" bundle check "$recipient/bundle" > "$output/verdict-recipient.json" \
-    || { cat "$output/verdict-recipient.json" >&2; fail "bundle check on the recipient copy"; }
-replay_bundle "$recipient/bundle" "$LEAN" "$output/kernel-recipient.json"
-# The minimal replay: the same kernel procedure on the SOURCE bundle.
-replay_bundle "$work/bundle" "$LEAN" "$output/kernel-source.json"
+
+# Positive: the matching checker on the recipient bundle.
+checker_diagnostic=$(checker_procedure "$recipient/bundle/portable.json" "$LEAN" "$work" "$output/kernel-recipient.json") \
+    || fail "the positive checker run refused: $checker_diagnostic"
+grep -q 'kernel replay accepted' <<< "$checker_diagnostic" || fail "the positive checker run did not accept"
+
+# The minimal replay: the same procedure on the SOURCE bundle (whose
+# manifest declares the externals as external_tools).
+checker_diagnostic=$(checker_procedure "$work/bundle/bundle.json" "$LEAN" "$work" "$output/kernel-source.json") \
+    || fail "the minimal replay refused: $checker_diagnostic"
+grep -q 'kernel replay accepted' <<< "$checker_diagnostic" || fail "the minimal replay did not accept"
 
 # --- compare: portable recipient outcome == the minimal replay ----------------
 python3 - "$output/verdict-source.json" "$output/verdict-recipient.json" \
@@ -276,42 +299,75 @@ print("portable recipient outcome matches the minimal replay (structural and ker
 PYTHON
 
 # --- controls: missing and mismatched required external input -----------------
-python3 - "$recipient/bundle/portable.json" <<'PYTHON'
+# Each negative case runs on its OWN valid portable copy (the positive
+# artifact is never mutated) through the SAME checker procedure, asserting
+# the exact exit code and diagnostic.
+
+# Control 1: the Lean declaration removed from a separate portable copy.
+mkdir -p "$work/missing-declaration"
+cp -R "$recipient/bundle" "$work/missing-declaration/portable"
+python3 - "$work/missing-declaration/portable/portable.json" <<'PY'
 import json
 import sys
 p = json.load(open(sys.argv[1], encoding="utf-8"))
 p["external_inputs"] = [e for e in p["external_inputs"] if "lean" not in e["name"].lower()]
 with open(sys.argv[1], "w", encoding="utf-8") as handle:
     json.dump(p, handle, indent=2)
-PYTHON
+PY
 status=0
-python3 - "$recipient/bundle/portable.json" "$staged_lean" <<'PYTHON' || status=$?
-import hashlib
-import json
-import sys
-manifest = json.load(open(sys.argv[1], encoding="utf-8"))
-staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
-checkers = [e for e in manifest["external_inputs"] if "lean" in e["name"].lower()]
-assert checkers, "the declared external checker (Lean) is missing from the inventory"
-assert any(e["digest"] == staged_digest for e in checkers)
-PYTHON
-test "$status" -ne 0 || fail "a missing declared external checker was accepted"
-grep -q 'missing from the inventory' "$work/decision-missing.log" 2>/dev/null || true
+diagnostic=$(checker_procedure "$work/missing-declaration/portable/portable.json" "$LEAN" "$work" "$work/missing-result.json") || status=$?
+test "$status" -eq 3 || { echo "control missing-declaration: exit $status (expected 3)" >&2; exit 1; }
+test "${diagnostic#*external input missing: no Lean checker declared in the inventory}" != "$diagnostic" \
+    || { echo "control missing-declaration: wrong diagnostic: $diagnostic" >&2; exit 1; }
 
-mkdir -p "$work/mismatch-tools"
-printf 'not-lean' > "$work/mismatch-tools/lean"
-status=0
-python3 - "$work/bundle/bundle.json" "$work/mismatch-tools/lean" <<'PYTHON' || status=$?
-import hashlib
+# Control 2: the declared Lean digest altered in another separate copy.
+mkdir -p "$work/changed-digest"
+cp -R "$recipient/bundle" "$work/changed-digest/portable"
+python3 - "$work/changed-digest/portable/portable.json" <<'PY'
 import json
 import sys
-declared = [e for e in json.load(open(sys.argv[1], encoding="utf-8"))["external_inputs"]
-            if "lean" in e["name"].lower()]
-staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
-assert declared and declared[0]["digest"] == staged_digest, \
-    "the staged checker digest does not match the declared external input"
-PYTHON
-test "$status" -ne 0 || fail "a mismatched external checker was accepted"
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+for e in p["external_inputs"]:
+    if "lean" in e["name"].lower():
+        e["digest"] = "f" * 64
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump(p, handle, indent=2)
+PY
+status=0
+diagnostic=$(checker_procedure "$work/changed-digest/portable/portable.json" "$LEAN" "$work" "$work/changed-result.json") || status=$?
+test "$status" -eq 3 || { echo "control changed-digest: exit $status (expected 3)" >&2; exit 1; }
+test "${diagnostic#*external input digest mismatch: the resolved checker does not match the declared digest}" != "$diagnostic" \
+    || { echo "control changed-digest: wrong diagnostic: $diagnostic" >&2; exit 1; }
+
+# The portable layer itself refuses a removed or altered external
+# declaration against the source bundle records (exact diagnostics, exit 2).
+mkdir -p "$work/check-removed" "$work/check-changed"
+cp -R "$recipient/bundle" "$work/check-removed/portable"
+cp -R "$recipient/bundle" "$work/check-changed/portable"
+python3 - "$work/check-removed/portable/portable.json" "$work/check-changed/portable/portable.json" <<'PY'
+import json
+import sys
+removed = json.load(open(sys.argv[1], encoding="utf-8"))
+removed["external_inputs"] = [e for e in removed["external_inputs"] if "lean" not in e["name"].lower()]
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump(removed, handle, indent=2)
+changed = json.load(open(sys.argv[2], encoding="utf-8"))
+for e in changed["external_inputs"]:
+    if "lean" in e["name"].lower():
+        e["digest"] = "f" * 64
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    json.dump(changed, handle, indent=2)
+PY
+status=0
+"$cli" bundle portable check "$work/check-removed/portable" > "$output/check-removed.log" 2>&1 || status=$?
+test "$status" -eq 2 || { echo "check-removed: exit $status (expected 2)" >&2; exit 1; }
+grep -Fq 'the portable external inputs do not cover the source bundle declarations' "$output/check-removed.log" \
+    || { echo "check-removed: wrong diagnostic" >&2; exit 1; }
+status=0
+"$cli" bundle portable check "$work/check-changed/portable" > "$output/check-changed.log" 2>&1 || status=$?
+test "$status" -eq 2 || { echo "check-changed: exit $status (expected 2)" >&2; exit 1; }
+grep -Fq 'external input does not match the source bundle declaration' "$output/check-changed.log" \
+    || { echo "check-changed: wrong diagnostic" >&2; exit 1; }
 
 # --- audit ---------------------------------------------------------------------
 {

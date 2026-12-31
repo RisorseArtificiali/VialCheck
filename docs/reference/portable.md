@@ -33,8 +33,11 @@ vialcheck bundle check PORTABLE_DIR
 ```
 
 `portable check` refuses, with exit 2 and a distinct diagnostic, a missing
-mandatory file (`portable.json`, `bundle.json`, any member, `SHA256SUMS`), a
-digest mismatch, or an unsafe manifest path (absolute or containing `..`).
+mandatory file (`portable.json`, `bundle.json`, any member, `SHA256SUMS`,
+`VERSION`, `share/doc/INSTALL.md`), a digest mismatch, an unsafe manifest
+path (absolute or containing `..`), or a portable `external_inputs` list
+that does not bind exactly to the source bundle's `external_tools` (same
+count; every entry matched by name, digest and note).
 `bundle check` on the portable directory then reproduces the minimal bundle
 verdict: the recipient replay needs only the copied bundle and the declared
 external inputs, obtained separately.
@@ -59,6 +62,26 @@ file, digest mismatch and unsafe path each refuse; the restricted snapshot
 stays outside), then packs a bundle, copies it outside the producer checkout,
 reproduces the minimal verdict field for field and checks the inventory
 classes.
+
+## The recipient checker procedure
+
+The replay runs ONE checker procedure for every case:
+
+1. The checker command is resolved: a bare name (for example `lean`) is
+   resolved from `PATH` to its installed location, retaining the installed
+   runtime layout; a path is used as supplied.
+2. The resolved executable is hashed and compared against the digest
+   recorded for the Lean checker in the inventory's external inputs. A
+   missing declaration or a digest mismatch refuses the replay with exit 3
+   and the exact diagnostic (`external input missing: ...` or
+   `external input digest mismatch: ...`) — no replay runs.
+3. Only then does the kernel replay compile the bundled specification with
+   the bundled replay source and check the receipt's statement against its
+   proof symbol, recording `kernel_replay: accepted|rejected` as evidence.
+
+The same procedure produces the positive result and both negative
+behaviours; separate valid portable manifests carry the negative variants
+and the positive artifact is never mutated.
 
 ## Limits
 

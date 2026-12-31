@@ -308,6 +308,24 @@ fn cmd_check(portable_arg: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
         if digest != member.sha256 { return invalid("digest mismatch: ${member.stored}"); }
     }
 
+    // The portable external inputs bind exactly to the source bundle
+    // declarations: same count, and every entry matches by name, digest and
+    // note. A removed or altered declaration is refused.
+    if portable.external_inputs.len() != bundle.external_tools.len() {
+        return invalid("the portable external inputs do not cover the source bundle declarations");
+    }
+    for entry in portable.external_inputs {
+        let bound = false;
+        for tool in bundle.external_tools {
+            if tool.name == entry.name && tool.digest == entry.digest && tool.note == entry.note {
+                bound = true;
+            }
+        }
+        if !bound {
+            return invalid("external input does not match the source bundle declaration: ${entry.name}");
+        }
+    }
+
     let report = CheckReport {
         version: 1u32,
         interface: INTERFACE,

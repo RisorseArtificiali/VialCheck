@@ -16,16 +16,14 @@ bash packaging/native/build.sh VERSION PLATFORM OUT_DIR
 - `linux-x86_64` builds the CLI on this host through the standard `build.sh`.
 - `darwin-arm64` assembles the supported macOS package from
   `VIALCHECK_DARWIN_BIN`, a CLI binary built on a macOS arm64 host. Without
-  it the builder exits 3 with the precise qualification blocker; a supplied
-  binary is packaged with `share/doc/DARWIN-PROVENANCE.txt` recording that
-  native macOS installation is not yet qualified.
+  it the builder exits 3 and identifies the required binary. A package
+  assembled from a supplied binary records its provenance in
+  `share/doc/DARWIN-PROVENANCE.txt`.
 
-The acceptance verifier selects and asserts the actual host platform — it
-verifies `linux-x86_64` on an x86_64 Linux host and `darwin-arm64` on an
-Apple Silicon macOS host, asserting the manifest platform and the binary
-format (ELF versus Mach-O) in both cases. The macOS run needs the two
-environment prerequisites above plus `VIALCHECK_DARWIN_WASMTOOLS`, a macOS
-arm64 `wasm-tools` binary for the README example:
+The acceptance verifier uses the actual host platform and checks the manifest
+platform and binary format. It runs on x86_64 Linux and Apple Silicon macOS.
+The macOS run needs `VIALCHECK_DARWIN_BIN` and `VIALCHECK_DARWIN_WASMTOOLS`,
+a macOS arm64 `wasm-tools` binary for the README example.
 
 ```sh
 VIALCHECK_DARWIN_BIN=/path/to/vialcheck-darwin-arm64 \
@@ -77,20 +75,20 @@ required external components with their obtaining instructions.
 bash tests/acceptance/native/verify.sh OUT
 ```
 
-builds the archive, audits it, installs it into a clean environment and runs
-the README example, then manipulates two separate copies — a changed digest
-and a removed required notice — plus an unlisted library, and requires the
-audit to block each one with its own diagnostic.
+The verifier builds the archive, audits it, installs it into a fresh
+environment and runs the README example. It checks that the audit refuses a
+changed digest, a missing notice, an unlisted library, a missing VERSION
+file and a missing install guide.
+
+## Qualification
+
+The native packaging verifier passed for
+`cf7ccd4a58c9c713d780af4b5a3d711a235a2580` on fresh hosted Ubuntu x86_64
+and Apple Silicon machines. Both jobs built the archive, verified its
+inventory and ran the installed README example. [Ubuntu run](https://github.com/maeste/VialCheck/actions/runs/53030317955/job/164204849912) · [Apple Silicon run](https://github.com/maeste/VialCheck/actions/runs/53030062873/job/164204006917)
 
 ## Limits
 
-- Verified on Linux x86_64 (the full acceptance ran on an x86_64 Linux
-  host). macOS arm64: the packaging and verification paths are implemented
-  and the builder and verifier state their qualification blockers; the macOS
-  run is not measured on this host and no macOS success is claimed. The
-  exact runner invocation and prerequisites are the block above.
-- The clean-host acceptance runs in a fresh environment on the build host
-  (fresh extraction, empty environment, new home, checkout off the path); a
-  separate-machine run is the coordinator's release step.
-- The inventory records what the package ships and links; it is not a
-  build-time SBOM of the compiler toolchain itself.
+The inventory describes the files in the release archive and the libraries
+linked by the packaged CLI. A compiler build-time SBOM and native capture
+qualification are separate work.

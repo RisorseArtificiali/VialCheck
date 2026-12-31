@@ -24,6 +24,10 @@ pub fn read_source_graph(source: vialcheck_scope_selection.SourceInput) -> Sourc
            third.kind == "identifier" {
             services.push(third.text.clone());
         }
+        if first.kind == "identifier" && first.text == "service" &&
+           second.kind == "identifier" && third.text == "{" {
+            services.push(second.text.clone());
+        }
         index = index + 1u64;
     }
 

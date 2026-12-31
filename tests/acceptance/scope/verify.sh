@@ -36,6 +36,10 @@ if "$vialcheck" scope --project "$project" --source src/core/scheduler.blood --s
     echo 'invalid selector unexpectedly succeeded' >&2
     exit 1
 fi
+sed -e 's/extern service/service/' -e 's/= "storage_read";/;/' \
+    "$project/src/core/helper.blood" > "$project/src/core/internal_helper.blood"
+"$vialcheck" scope --project "$project" --source src/core/scheduler.blood --source src/core/internal_helper.blood \
+    --function scheduler.dispatch --property p1 --contracts contracts.json > "$out/internal.json"
 python3 - "$out" <<'PYTHON'
 import json
 from pathlib import Path
@@ -59,6 +63,10 @@ missing = finding("unbound")
 assert missing["status"] == "missing_contract" and missing["contract_id"] == "", missing
 unresolved = finding("unresolved")
 assert unresolved["status"] == "unresolved_boundary" and unresolved["contract_id"] == "", unresolved
+internal = finding("internal")
+assert internal["operation"] == "storage.helper.Storage.read", internal
+assert internal["status"] == "contract_bound", internal
+assert internal["evidence_status"] == "assumed", internal
 
 for row in (bound, missing, unresolved):
     expected_evidence_status = "assumed" if row["status"] == "contract_bound" else "unresolved"
@@ -70,6 +78,8 @@ unresolved_response = json.loads((out / "unresolved.json").read_text())
 assert bound_response["contract_coverage_complete"] is True, bound_response
 assert unbound_response["contract_coverage_complete"] is False, unbound_response
 assert unresolved_response["contract_coverage_complete"] is False, unresolved_response
+internal_response = json.loads((out / "internal.json").read_text())
+assert internal_response["contract_coverage_complete"] is True, internal_response
 
 module = json.loads((out / "module.json").read_text())
 assert module["schema_version"] == 1 and module["ok"], module

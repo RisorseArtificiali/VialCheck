@@ -366,4 +366,3 @@ fn report_specification(report_text: str) -> str {
         Option.None => return "",
     }
 }
-

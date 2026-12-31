@@ -12,7 +12,7 @@ vialcheck spec load --project . --source Manual.lean
 
 The optional `--state` flag accepts a qualified enum name. Use `--compiler` to select an installed compiler and `--lean` to select Lean wrappers. The output parent directory must already exist.
 
-The input supports scalar integer widths `u8`, `u16`, `u32`, and `u64`, as well as `bool`. It also supports simple enums with scalar fields. When the input is unsupported, the tool reports the source location with its path, line, and column.
+The input supports scalar integer widths `u8`, `u16`, `u32`, and `u64`, as well as `bool`. It also supports simple enums with scalar fields. For typed effects, named signature types come from the selected source module. If a separate state declaration uses the same short name, supply the matching qualified type. When the input is unsupported, the tool reports the source location with its path, line, and column.
 
 Generation saves two files in the output directory.
 

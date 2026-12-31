@@ -61,6 +61,9 @@ pub fn prepare(options: vialcheck_spec_options.SpecOptions, site: vialcheck_spec
         if !state.ok {
             return failed(state.diagnostic.clone());
         }
+        if uses_type(compiled.parsed.metadata, state.name) && options.state_symbol != "${site.module}.${state.name}" {
+            return failed("ambiguous enum type: ${state.name}");
+        }
         enums.push(vialcheck_spec_draft_render.EnumDraft {
             name: state.name.clone(),
             declaration: state.declaration.clone(),
@@ -82,21 +85,40 @@ pub fn prepare(options: vialcheck_spec_options.SpecOptions, site: vialcheck_spec
             return failed(parsed.diagnostic.clone());
         }
 
+        if state_name != "" && uses_type(parsed.metadata, state_name) && options.state_symbol != "${site.module}.${state_name}" {
+            return failed("ambiguous enum type: ${state_name}");
+        }
+
         refs.push(SymbolRef {
             name: options.effect_symbol.clone(),
             hash: parsed.symbol_hash.clone(),
         });
 
+        let has_named_type = vialcheck_spec_generate.map_type(parsed.metadata.result_type) == "";
+        for parameter in parsed.metadata.parameters {
+            if vialcheck_spec_generate.map_type(parameter.type_name) == "" {
+                has_named_type = true;
+            }
+        }
+        if has_named_type && (!options.effect_symbol.starts_with("${site.module}.") ||
+            vialcheck_assess_lex.tokenize(options.effect_symbol).len() != vialcheck_assess_lex.tokenize(site.module).len() + 4u64) {
+            return failed("unsupported effect type module: ${options.effect_symbol}");
+        }
+
         if vialcheck_spec_generate.map_type(parsed.metadata.result_type) == "" {
             let short_name = parsed.metadata.result_type;
+            let qualified_name = "${site.module}.${short_name}";
             let found = false;
             for enum_draft in enums {
                 if enum_draft.name == short_name {
-                    found = true;
+                    if options.state_symbol == qualified_name {
+                        found = true;
+                    } else {
+                        return failed("ambiguous enum type: ${short_name}");
+                    }
                 }
             }
             if !found {
-                let qualified_name = "${site.module}.${parsed.metadata.result_type}";
                 let resolved = vialcheck_spec_draft_symbols.read_enum(options.compiler, site.root, qualified_name);
                 if !resolved.ok {
                     return failed(resolved.diagnostic.clone());
@@ -137,4 +159,15 @@ pub fn prepare(options: vialcheck_spec_options.SpecOptions, site: vialcheck_spec
         receipt_text: std.json.encode(receipt),
         diagnostic: "",
     };
+}
+fn uses_type(meta: vialcheck_spec_generate.FunctionMetadata, name: str) -> bool {
+    if meta.result_type == name {
+        return true;
+    }
+    for parameter in meta.parameters {
+        if parameter.type_name == name {
+            return true;
+        }
+    }
+    return false;
 }

@@ -99,4 +99,29 @@ grep -q 'checked input' "$consume/draft.json"
 grep -q 'budget.ReplayTape.delivery' "$consume/draft.json"
 grep -Eq '"hash"[[:space:]]*:[[:space:]]*"[^"]+"' "$consume/draft.json"
 
+cat > "$project/other.blood" <<'BLOOD'
+namespace other;
+pub enum Delivery { Wrong }
+BLOOD
+if (
+    cd "$fixture_dir"
+    vialcheck spec generate --project "$project" --source budget.blood --symbol budget.consume --effect budget.ReplayTape.delivery --state other.Delivery --out ambiguous > "$tmp/ambiguous.json"
+); then
+    echo 'expected ambiguous enum state to be rejected' >&2
+    exit 1
+fi
+grep -q 'ambiguous enum type: Delivery' "$tmp/ambiguous.json"
+test ! -e "$project/ambiguous"
+
+cat >> "$fixture" <<'EOF'
+pub fn collision(value: Delivery) -> Delivery { return value; }
+EOF
+
+if vialcheck spec generate --project "$project" --source budget.blood --symbol budget.collision --state other.Delivery --out ambiguous-entry > "$tmp/ambiguous-entry.json"; then
+    echo "expected ambiguous enum type to be rejected" >&2
+    exit 1
+fi
+grep -Fq "ambiguous enum type: Delivery" "$tmp/ambiguous-entry.json"
+test ! -e "$project/ambiguous-entry"
+
 echo SPEC PUBLIC ACCEPTANCE VERIFIED

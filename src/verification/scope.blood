@@ -1,0 +1,129 @@
+namespace vialcheck_scope;
+
+pub struct Boundary {
+    pub operation: str,
+    pub caller: str,
+    pub line: u64,
+    pub column: u64,
+    pub gap: bool,
+}
+
+pub struct ContractBinding {
+    pub operation: str,
+    pub contract_id: str,
+}
+
+pub struct ContractBindingRecord {
+    pub property_id: str,
+    pub operation: str,
+    pub caller: str,
+    pub line: u64,
+    pub column: u64,
+    pub contract_id: str,
+    pub status: str,
+}
+
+pub fn scope(
+    decls: Vec<vialcheck_assess_decl.Declaration>,
+    calls: Vec<vialcheck_assess_calls.Call>,
+    entry: str,
+    services: Vec<str>,
+) -> Vec<Boundary> {
+    let found: Vec<Boundary> = [];
+    let reachable: Vec<str> = vialcheck_assess_graph.reachable(
+        decls.clone(),
+        calls.clone(),
+        entry.clone(),
+    );
+
+    for caller in reachable {
+        for call in calls {
+            if call.caller != caller {
+                continue;
+            }
+
+            let local: bool = false;
+            if call.qualifier == "" {
+                for decl in decls {
+                    if decl.name == call.callee {
+                        local = true;
+                    }
+                }
+            }
+
+            if local {
+                continue;
+            }
+
+            let external: bool = false;
+            for service in services {
+                if service == call.qualifier {
+                    external = true;
+                }
+            }
+
+            found.push(Boundary {
+                operation: if call.qualifier == "" {
+                    call.callee.clone()
+                } else {
+                    "${call.qualifier}.${call.callee}"
+                },
+                caller: call.caller.clone(),
+                line: call.line,
+                column: call.column,
+                gap: !external,
+            });
+        }
+    }
+
+    return found;
+}
+
+pub fn bind_contracts(
+    boundaries: Vec<Boundary>,
+    properties: Vec<str>,
+    contracts: Vec<ContractBinding>,
+) -> Vec<ContractBindingRecord> {
+    let records: Vec<ContractBindingRecord> = [];
+
+    for property_id in properties {
+        for boundary in boundaries.clone() {
+            let matches: u64 = 0;
+            let matched_id: str = "";
+
+            for contract in contracts.clone() {
+                if contract.operation == boundary.operation {
+                    matches += 1;
+                    matched_id = contract.contract_id.clone();
+                }
+            }
+
+            let status: str = "";
+            if boundary.gap {
+                status = "unresolved_boundary";
+            } else if matches == 0 {
+                status = "missing_contract";
+            } else if matches != 1 || matched_id == "" {
+                status = "invalid_contract";
+            } else {
+                status = "contract_bound";
+            }
+
+            records.push(ContractBindingRecord {
+                property_id: property_id.clone(),
+                operation: boundary.operation.clone(),
+                caller: boundary.caller.clone(),
+                line: boundary.line,
+                column: boundary.column,
+                contract_id: if status == "contract_bound" {
+                    matched_id.clone()
+                } else {
+                    ""
+                },
+                status: status,
+            });
+        }
+    }
+
+    return records;
+}

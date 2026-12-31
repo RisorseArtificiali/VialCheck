@@ -1,0 +1,165 @@
+namespace vialcheck_scope_command;
+
+@derive(std.Json)
+pub struct ScopeFinding {
+    property_id: str,
+    operation: str,
+    caller: str,
+    path: str,
+    contract_id: str,
+    status: str,
+    line: u64,
+    column: u64,
+}
+
+@derive(std.Json)
+pub struct ScopeResponse {
+    schema_version: u32,
+    ok: bool,
+    diagnostic: str,
+    roots: Vec<str>,
+    findings: Vec<ScopeFinding>,
+}
+
+fn failure(diagnostic: str) -> ScopeResponse {
+    ScopeResponse {
+        schema_version: 1u32,
+        ok: false,
+        diagnostic: diagnostic.clone(),
+        roots: [],
+        findings: [],
+    }
+}
+
+fn analyze_root(
+    sources: Vec<vialcheck_scope_selection.SourceInput>,
+    root: vialcheck_scope_selection.ScopeRoot,
+    properties: Vec<str>,
+    contracts: Vec<vialcheck_scope.ContractBinding>,
+) -> ScopeResponse {
+    let project = vialcheck_scope_project.project_scope(
+        sources.clone(),
+        root.qualified_name.clone(),
+    );
+    if !project.ok {
+        return failure(project.diagnostic);
+    }
+
+    let effective_properties: Vec<str> = if properties.is_empty() {
+        [root.qualified_name.clone()]
+    } else {
+        properties
+    };
+    let findings: Vec<ScopeFinding> = [];
+    for boundary in project.boundaries {
+        let scoped = vialcheck_scope.Boundary {
+            operation: boundary.operation.clone(),
+            caller: boundary.caller.clone(),
+            line: boundary.line,
+            column: boundary.column,
+            gap: boundary.gap.clone(),
+        };
+        let bindings = vialcheck_scope.bind_contracts(
+            [scoped],
+            effective_properties.clone(),
+            contracts.clone(),
+        );
+        for binding in bindings {
+            findings.push(ScopeFinding {
+                property_id: binding.property_id.clone(),
+                operation: boundary.operation.clone(),
+                caller: boundary.caller.clone(),
+                path: boundary.path.clone(),
+                contract_id: binding.contract_id.clone(),
+                status: binding.status.clone(),
+                line: boundary.line,
+                column: boundary.column,
+            });
+        }
+    }
+
+    ScopeResponse {
+        schema_version: 1u32,
+        ok: true,
+        diagnostic: project.diagnostic,
+        roots: [root.qualified_name.clone()],
+        findings: findings,
+    }
+}
+
+pub fn analyze(
+    sources: Vec<vialcheck_scope_selection.SourceInput>,
+    kind: str,
+    value: str,
+    properties: Vec<str>,
+    contracts: Vec<vialcheck_scope.ContractBinding>,
+) -> ScopeResponse {
+    let selection = vialcheck_scope_selection.select_roots(
+        sources.clone(),
+        kind,
+        value,
+    );
+    if !selection.ok {
+        return failure(selection.diagnostic);
+    }
+
+    let roots: Vec<str> = [];
+    let findings: Vec<ScopeFinding> = [];
+    let diagnostic = selection.diagnostic;
+    for root in selection.roots {
+        roots.push(root.qualified_name.clone());
+        let report = analyze_root(
+            sources.clone(),
+            root,
+            properties.clone(),
+            contracts.clone(),
+        );
+        if !report.ok {
+            return failure(report.diagnostic);
+        }
+        diagnostic = report.diagnostic;
+        for finding in report.findings {
+            findings.push(finding.clone());
+        }
+    }
+
+    ScopeResponse {
+        schema_version: 1u32,
+        ok: true,
+        diagnostic: diagnostic,
+        roots: roots,
+        findings: findings,
+    }
+}
+fn emit(report: ScopeResponse) -> u8 needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(report)}\n")? }
+    catch { std.os.Errno { .. } => () };
+    if report.ok { 0u8 } else { 2u8 }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let options = vialcheck_scope_options.parse(args);
+    if !options.ok {
+        return emit(failure(options.diagnostic));
+    }
+
+    let paths: Vec<str> = if options.sources.len() > 0 {
+        options.sources
+    } else if options.kind == "path" && options.value.ends_with(".blood") {
+        [options.value.clone()]
+    } else {
+        options.sources
+    };
+
+    let sources_result = vialcheck_scope_inputs.load_sources(options.project, paths);
+    if !sources_result.ok {
+        return emit(failure(sources_result.diagnostic));
+    }
+
+    let contracts_result = vialcheck_scope_inputs.load_contracts(options.project, options.contracts);
+    if !contracts_result.ok {
+        return emit(failure(contracts_result.diagnostic));
+    }
+
+    emit(analyze(sources_result.sources, options.kind, options.value, options.properties, contracts_result.contracts))
+}

@@ -1,0 +1,128 @@
+namespace vialcheck_scope_project;
+
+pub struct SourceGraph {
+    pub path: str,
+    pub module: str,
+    pub declarations: Vec<vialcheck_assess_decl.Declaration>,
+    pub calls: Vec<vialcheck_assess_calls.Call>,
+    pub services: Vec<str>,
+}
+
+pub fn read_source_graph(source: vialcheck_scope_selection.SourceInput) -> SourceGraph {
+    let tokens = vialcheck_assess_lex.tokenize(source.text);
+    let declarations = vialcheck_assess_decl.declarations(tokens);
+    let calls = vialcheck_assess_calls.calls(tokens, declarations);
+    let services: Vec<str> = [];
+
+    let index: u64 = 0u64;
+    while index + 2u64 < tokens.len() {
+        let first = tokens[index];
+        let second = tokens[index + 1u64];
+        let third = tokens[index + 2u64];
+        if first.kind == "identifier" && first.text == "extern" &&
+           second.kind == "identifier" && second.text == "service" &&
+           third.kind == "identifier" {
+            services.push(third.text.clone());
+        }
+        index = index + 1u64;
+    }
+
+    SourceGraph {
+        path: source.path.clone(),
+        module: source.module.clone(),
+        declarations: declarations,
+        calls: calls,
+        services: services,
+    }
+}
+
+pub struct ProjectBoundary {
+    pub operation: str,
+    pub caller: str,
+    pub path: str,
+    pub line: u64,
+    pub column: u64,
+    pub gap: bool,
+}
+
+pub struct ProjectScopeReport {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub boundaries: Vec<ProjectBoundary>,
+}
+
+pub fn project_scope(sources: Vec<vialcheck_scope_selection.SourceInput>, root: str) -> ProjectScopeReport {
+    let graphs: Vec<SourceGraph> = [];
+    for source in sources {
+        let graph = read_source_graph(source);
+        graphs.push(graph);
+    }
+
+    let declarations: Vec<vialcheck_assess_decl.Declaration> = [];
+    let declaration_paths: Vec<str> = [];
+    let services: Vec<str> = [];
+    for graph in graphs {
+        for decl in graph.declarations {
+            let full_name = "${graph.module}.${decl.name}";
+            for existing in declarations {
+                if existing.name == full_name {
+                    return ProjectScopeReport {
+                        ok: false,
+                        diagnostic: "duplicate declaration: ${full_name}",
+                        boundaries: [],
+                    };
+                }
+            }
+            declarations.push(vialcheck_assess_decl.Declaration {
+                name: full_name,
+                is_public: decl.is_public,
+                line: decl.line,
+                column: decl.column,
+                body_start: decl.body_start,
+                body_end: decl.body_end,
+            });
+            declaration_paths.push(graph.path.clone());
+        }
+        for service in graph.services {
+            services.push("${graph.module}.${service}");
+        }
+    }
+
+    let root_found: bool = false;
+    for declaration_index in 0u64..declarations.len() {
+        if declarations[declaration_index].name == root {
+            root_found = true;
+        }
+    }
+    if !root_found {
+        return ProjectScopeReport {
+            ok: false,
+            diagnostic: "root declaration not found: ${root}",
+            boundaries: [],
+        };
+    }
+
+    let calls = vialcheck_scope_edges.normalize_calls(graphs);
+    let boundaries = vialcheck_scope.scope(declarations, calls, root, services);
+    let ordered: Vec<ProjectBoundary> = [];
+    for boundary in boundaries {
+        for declaration_index in 0u64..declarations.len() {
+            if declarations[declaration_index].name == boundary.caller {
+                ordered.push(ProjectBoundary {
+                    operation: boundary.operation.clone(),
+                    caller: boundary.caller.clone(),
+                    path: declaration_paths[declaration_index].clone(),
+                    line: boundary.line,
+                    column: boundary.column,
+                    gap: boundary.gap,
+                });
+            }
+        }
+    }
+
+    ProjectScopeReport {
+        ok: true,
+        diagnostic: "",
+        boundaries: ordered,
+    }
+}

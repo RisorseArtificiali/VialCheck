@@ -1,0 +1,59 @@
+namespace vialcheck_scope_edges;
+
+pub fn normalize_calls(
+    graphs: Vec<vialcheck_scope_project.SourceGraph>
+) -> Vec<vialcheck_assess_calls.Call> {
+    let declaration_names: Vec<str> = [];
+    for graph in graphs {
+        for declaration in graph.declarations {
+            declaration_names.push("${graph.module}.${declaration.name}");
+        }
+    }
+
+    let calls: Vec<vialcheck_assess_calls.Call> = [];
+    for graph in graphs {
+        for call in graph.calls {
+            let caller: str = "${graph.module}.${call.caller}";
+            let callee: str = call.callee.clone();
+            let qualifier: str = call.qualifier.clone();
+
+            if qualifier.len() == 0 {
+                callee = "${graph.module}.${call.callee}";
+            } else {
+                let is_service: bool = false;
+                for service in graph.services {
+                    if service == qualifier {
+                        is_service = true;
+                    }
+                }
+
+                if is_service {
+                    qualifier = "${graph.module}.${call.qualifier}";
+                } else {
+                    let qualified_name: str = "${qualifier}.${call.callee}";
+                    let known_declaration: bool = false;
+                    for declaration_name in declaration_names {
+                        if declaration_name == qualified_name {
+                            known_declaration = true;
+                        }
+                    }
+
+                    if known_declaration {
+                        callee = qualified_name;
+                        qualifier = "";
+                    }
+                }
+            }
+
+            calls.push(vialcheck_assess_calls.Call {
+                caller: caller,
+                callee: callee,
+                qualifier: qualifier,
+                line: call.line,
+                column: call.column,
+            });
+        }
+    }
+
+    calls
+}

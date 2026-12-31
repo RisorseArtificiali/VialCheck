@@ -1,0 +1,135 @@
+namespace vialcheck_scope_inputs
+
+pub struct Sources {
+    pub ok: bool,
+    pub sources: Vec<vialcheck_scope_selection.SourceInput>,
+    pub diagnostic: str,
+}
+
+fn failure(diagnostic: str) -> Sources {
+    Sources {
+        ok: false,
+        sources: [] ,
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn load_sources(project: str, paths: Vec<str>) -> Sources needs { std.sys.Fs } {
+    let root: str = std.sys.Fs.resolve(project) ?? return failure("unable to resolve project");
+    if paths.len() == 0u64 {
+        return failure("no source paths provided");
+    }
+
+    let sources: Vec<vialcheck_scope_selection.SourceInput> = [];
+    let index: u64 = 0u64;
+    while index < paths.len() {
+        let path: str = paths[index];
+        if std.path.OsPath.is_absolute(std.path.OsPath.from_str(path)) {
+            return failure("absolute source paths are not allowed");
+        }
+
+        let resolved: str = std.sys.Fs.resolve("${root}/${path}") ?? return failure("unable to resolve source path");
+        if !resolved.starts_with("${root}/") {
+            return failure("source path escapes the project");
+        }
+        let text: str = std.sys.Fs.read_text_os(std.path.OsPath.from_str(resolved)) ?? return failure("unable to read source path");
+
+        let tokens = vialcheck_assess_lex.tokenize(text);
+        if tokens.len() < 2u64 || tokens[0u64].text.clone() != "namespace" {
+            return failure("missing or invalid namespace");
+        }
+
+        let token_index: u64 = 1u64;
+        let module: str = tokens[token_index].text.clone();
+        token_index += 1u64;
+        while token_index < tokens.len() {
+            if tokens[token_index].text.clone() != "." {
+                break;
+            }
+            if token_index + 1u64 >= tokens.len() {
+                return failure("invalid module identifier");
+            }
+            module = "${module}.${tokens[token_index + 1u64].text.clone()}";
+            token_index += 2u64;
+        }
+
+        sources.push(vialcheck_scope_selection.SourceInput {
+            path: path.clone(),
+            module: module,
+            text: text,
+        });
+        index += 1u64;
+    }
+
+    Sources {
+        ok: true,
+        sources: sources,
+        diagnostic: "",
+    }
+}
+@derive(std.Json)
+struct WireContract {
+    operation: str,
+    contract_id: str,
+}
+
+@derive(std.Json)
+struct WireDocument {
+    schema_version: u32,
+    contracts: Vec<WireContract>,
+}
+
+pub struct Contracts {
+    pub ok: bool,
+    pub contracts: Vec<vialcheck_scope.ContractBinding>,
+    pub diagnostic: str,
+}
+
+pub fn load_contracts(project: str, path: str) -> Contracts needs { std.sys.Fs } {
+    if path == "" {
+        return Contracts {
+            ok: true,
+            contracts: [],
+            diagnostic: "",
+        };
+    }
+
+    let full_path = "${project}/${path}";
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(full_path)) ?? return Contracts {
+        ok: false,
+        contracts: [],
+        diagnostic: "unable to read contracts document",
+    };
+    let document = std.json.decode<WireDocument>(text) ?? return Contracts {
+        ok: false,
+        contracts: [],
+        diagnostic: "malformed contracts document",
+    };
+    if document.schema_version != 1u32 {
+        return Contracts {
+            ok: false,
+            contracts: [],
+            diagnostic: "unsupported contracts schema version",
+        };
+    }
+
+    let contracts: Vec<vialcheck_scope.ContractBinding> = [];
+    for row in document.contracts {
+        if row.operation == "" || row.contract_id == "" {
+            return Contracts {
+                ok: false,
+                contracts: [],
+                diagnostic: "contracts row requires operation and contract_id",
+            };
+        }
+        contracts.push(vialcheck_scope.ContractBinding {
+            operation: row.operation.clone(),
+            contract_id: row.contract_id.clone(),
+        });
+    }
+    return Contracts {
+        ok: true,
+        contracts: contracts,
+        diagnostic: "",
+    };
+}

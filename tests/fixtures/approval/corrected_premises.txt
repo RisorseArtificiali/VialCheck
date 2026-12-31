@@ -1,0 +1,2 @@
+P1: Rollback must preserve the state (after = before) and require refund = 0.
+P2: The boundary state must satisfy both bounds.

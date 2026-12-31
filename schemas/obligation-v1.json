@@ -173,6 +173,26 @@
           "items": {
             "$ref": "#/$defs/function"
           }
+        },
+        "statement_bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "goal_id",
+              "statement"
+            ],
+            "properties": {
+              "goal_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },
@@ -257,6 +277,17 @@
             {
               "type": "integer",
               "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "statement": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
             },
             {
               "type": "null"

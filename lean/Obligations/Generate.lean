@@ -24,6 +24,11 @@ structure FunctionDescriptor where
   operations : List Operation
 deriving Lean.FromJson, Lean.ToJson
 
+structure StatementBinding where
+  goal_id : String
+  statement : String
+deriving Lean.FromJson, Lean.ToJson
+
 structure ProgramDescriptor where
   version : Nat
   property_id : String
@@ -34,6 +39,7 @@ structure ProgramDescriptor where
   assumptions_sha256 : String
   entrypoints : List String
   functions : List FunctionDescriptor
+  statement_bindings : Option (List StatementBinding)
 deriving Lean.FromJson, Lean.ToJson
 
 structure UnprovedGoal where
@@ -50,6 +56,7 @@ structure UnprovedGoal where
   contract : Option String
   premises : List String
   dependencies : List String
+  statement : Option String
 deriving Lean.ToJson
 
 structure CoverageGap where
@@ -163,6 +170,9 @@ def generate (p : ProgramDescriptor) : Except String Report := do
   let count := p.functions.foldl (fun n f => n + (callees f).length) p.entrypoints.length
   let selected := visit p.functions (count + 1) p.entrypoints []
   let functions := p.functions.map (fun f => f.id)
+  let bindings := p.statement_bindings.getD []
+  unless unique (bindings.map (fun b => b.goal_id)) && bindings.all (fun b => !b.statement.isEmpty) do
+    throw "invalid or duplicate statement binding"
   let mut goals : List UnprovedGoal := []
   let mut gaps : List CoverageGap := []
   for f in p.functions do
@@ -180,12 +190,16 @@ def generate (p : ProgramDescriptor) : Except String Report := do
           } :: gaps
         | none =>
           for kind in kinds do
+            let goalId := stableId p f op kind
             goals := {
-              id := stableId p f op kind, kind := kind, status := "open", property_id := p.property_id,
+              id := goalId, kind := kind, status := "open", property_id := p.property_id,
+              statement := (bindings.find? (fun b => b.goal_id == goalId)).map (fun b => b.statement),
               function_id := f.id, operation_id := op.id, source := op.source, target := p.target,
               target_digest := p.target_digest, bound := op.bound, contract := op.contract,
               premises := op.premises, dependencies := dependencies op
             } :: goals
+  unless bindings.all (fun b => goals.any (fun goal => goal.id == b.goal_id)) do
+    throw "statement binding names an unknown or uncovered goal"
   return {
     version := 1, property_id := p.property_id, profile := p.profile, target := p.target,
     target_digest := p.target_digest, specification_sha256 := p.specification_sha256,

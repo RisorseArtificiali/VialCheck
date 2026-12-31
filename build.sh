@@ -37,6 +37,24 @@ namespace vialcheck_capture_validation_source;
 
 pub const B64: str = "$B64";
 EOF
+PROOF_DRIVER_B64="$(
+  {
+    printf 'import Lean\n'
+    for module in Process Diagnostics Job Check Driver; do
+      sed -n '2,$p' "$SCRIPT_DIR/lean/Tactics/$module.lean"
+      printf '\n'
+    done
+  } | base64 | tr -d '\n'
+)"
+PROOF_STRATEGIES_B64="$(base64 < "$SCRIPT_DIR/lean/Tactics/Strategies.lean" | tr -d '\n')"
+PROOF_AUDIT_B64="$(base64 < "$SCRIPT_DIR/lean/Tactics/Audit.lean" | tr -d '\n')"
+cat > "$STAGE/proof_assets_source.blood" <<EOF
+namespace vialcheck_proof_assets_source;
+
+pub const DRIVER: str = "$PROOF_DRIVER_B64";
+pub const STRATEGIES: str = "$PROOF_STRATEGIES_B64";
+pub const AUDIT: str = "$PROOF_AUDIT_B64";
+EOF
 cd "$STAGE"
 blood pkg fetch
 blood --all-errors build --dev vialcheck.main -o "$OUT_ABS"

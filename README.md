@@ -89,6 +89,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Inspect artifact correspondence](docs/reference/infer.md)
 - [Qualify a user project](docs/reference/userproof.md)
 - [Read agent diagnostics](docs/reference/agent.md)
+- [Inspect the trust graph](docs/reference/trust.md)
 - [Review and approve a Lean specification](docs/reference/approval.md)
 - [Generate proof obligations](docs/reference/goals.md)
 - [Check a proof obligation](docs/reference/tactics.md)

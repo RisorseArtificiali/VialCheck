@@ -1,0 +1,113 @@
+namespace vialcheck_trust_command;
+
+@derive(std.Json)
+struct ProofGoal {
+    property_id: str,
+    target: str,
+    target_digest: str,
+}
+
+@derive(std.Json)
+struct Audit {
+    kind: str,
+    axioms: Vec<str>,
+}
+
+@derive(std.Json)
+struct Outcome {
+    audit: Option<Audit>,
+}
+
+@derive(std.Json)
+struct Proof {
+    version: u32,
+    status: str,
+    goal: ProofGoal,
+    outcome: Outcome,
+}
+
+@derive(std.Json)
+struct Failure {
+    version: u32,
+    ok: bool,
+    diagnostic: str,
+}
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    ok: bool,
+    root: vialcheck_trust.Root,
+    nodes: Vec<vialcheck_trust.SelectedNode>,
+    actual_axioms: Vec<str>,
+    manual_mappings: Vec<str>,
+}
+
+fn emit(value: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${value}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn invalid(reason: str) -> u8 needs { std.os.Libc } {
+    emit(std.json.encode(Failure { version: 1u32, ok: false, diagnostic: reason.clone() }));
+    return 2u8;
+}
+
+fn artifact_digest(project: str, relative: str) -> str needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) { return ""; }
+    let path = std.sys.Fs.resolve("${project}/${relative}") ?? return "";
+    if !path.starts_with("${project}/") { return ""; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "";
+    if !(status.kind is std.sys.FileKind.File) { return ""; }
+    let content = std.sys.Fs.read(path) ?? return "";
+    return std.enc.hex_32(std.crypto.sha256(content.view_of()));
+}
+
+fn has_axiom(axioms: Vec<str>, name: str) -> bool {
+    for axiom in axioms {
+        if axiom == name { return true; }
+    }
+    return false;
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.len() != 5u64 { return invalid("usage: vialcheck trust PROJECT GRAPH PROPERTY TARGET"); }
+    let project = std.sys.Fs.resolve(args[1u64]) ?? return invalid("project directory cannot be resolved");
+    let input = vialcheck_spec_project_input.read(project, args[2u64]);
+    if !input.ok { return invalid(input.diagnostic); }
+    let graph = std.json.decode<vialcheck_trust.Manifest>(input.text) ?? return invalid("invalid trust graph document");
+    let problem = vialcheck_trust.validate(graph);
+    if !problem.is_empty() { return invalid(problem); }
+    let report = vialcheck_trust.select(graph, args[3u64], args[4u64]) ?? return invalid("property and target have no trust root");
+    let root = report.root;
+    if artifact_digest(project, root.artifact) != root.artifact_sha256 {
+        return invalid("trust root artifact digest differs from the current file");
+    }
+    let axioms: Vec<str> = [];
+    let manual: Vec<str> = [];
+    for entry in report.nodes {
+        let node = entry.node;
+        if !node.evidence.is_empty() && artifact_digest(project, node.evidence) != node.evidence_sha256 {
+            return invalid("trust evidence digest differs for ${node.id}");
+        }
+        if node.kind == "manual-mapping" { manual.push(node.id.clone()); }
+        if node.kind == "proof" && node.status == "proved" {
+            let evidence = vialcheck_spec_project_input.read(project, node.evidence);
+            if !evidence.ok || evidence.sha256 != node.evidence_sha256 { return invalid("proof evidence changed"); }
+            let proof = std.json.decode<Proof>(evidence.text) ?? return invalid("invalid proof receipt for ${node.id}");
+            if proof.version != 1u32 || proof.status != "proved" || proof.goal.property_id != root.property_id ||
+                proof.goal.target != root.target || proof.goal.target_digest != root.artifact_sha256 {
+                return invalid("proof receipt is not a checked proof for this property and artifact");
+            }
+            let audit = proof.outcome.audit ?? return invalid("proof receipt is missing its axiom audit");
+            if audit.kind != "proof" { return invalid("proof receipt did not record a proof audit"); }
+            for axiom in audit.axioms {
+                if !has_axiom(axioms, axiom) { axioms.push(axiom.clone()); }
+            }
+        }
+    }
+    emit(std.json.encode(Report {
+        version: 1u32, ok: true, root: root.clone(), nodes: report.nodes,
+        actual_axioms: axioms, manual_mappings: manual,
+    }));
+    return 0u8;
+}

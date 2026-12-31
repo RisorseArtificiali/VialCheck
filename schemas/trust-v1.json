@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Artifact trust graph version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "roots", "nodes"],
+  "properties": {
+    "version": { "const": 1 },
+    "roots": {
+      "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/root" }
+    },
+    "nodes": {
+      "type": "array", "items": { "$ref": "#/$defs/node" }
+    }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "label": { "type": "string", "minLength": 1 },
+    "root": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["property_id", "target", "artifact", "artifact_sha256", "node"],
+      "properties": {
+        "property_id": { "$ref": "#/$defs/label" },
+        "target": { "$ref": "#/$defs/label" },
+        "artifact": { "$ref": "#/$defs/label" },
+        "artifact_sha256": { "$ref": "#/$defs/digest" },
+        "node": { "$ref": "#/$defs/label" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "label", "status", "evidence", "evidence_sha256", "depends_on"],
+      "properties": {
+        "id": { "$ref": "#/$defs/label" },
+        "kind": {
+          "enum": ["artifact", "tool", "decoder", "memory", "contract", "manual-mapping", "axiom", "proof", "check"]
+        },
+        "label": { "$ref": "#/$defs/label" },
+        "status": { "enum": ["assumed", "checked", "proved", "unresolved"] },
+        "evidence": { "type": "string" },
+        "evidence_sha256": {
+          "anyOf": [{ "const": "" }, { "$ref": "#/$defs/digest" }]
+        },
+        "depends_on": {
+          "type": "array", "items": { "$ref": "#/$defs/label" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["checked", "proved"] } } },
+          "then": {
+            "properties": {
+              "evidence": { "$ref": "#/$defs/label" },
+              "evidence_sha256": { "$ref": "#/$defs/digest" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "proved" } } },
+          "then": { "properties": { "kind": { "const": "proof" } } }
+        }
+      ]
+    }
+  }
+}

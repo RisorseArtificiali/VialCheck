@@ -202,3 +202,70 @@ pub fn inspect_layout(path: str, exported: str) -> u8 needs { std.os.Libc } {
     let encoded = std.json.encode(report);
     return try { std.os.print("${encoded}\n")?; 0u8 } catch { std.os.Errno { .. } => 13u8 };
 }
+
+struct RegisterLoad {
+    register: u32,
+    slot: u32,
+}
+
+@derive(std.Json)
+struct DebitOperands {
+    version: u32,
+    export_name: str,
+    block: u32,
+    left_slot: u32,
+    right_slot: u32,
+}
+
+fn loaded_slot(loads: Vec<RegisterLoad>, register: u32) -> Option<u32> {
+    let found: Option<u32> = Option.None;
+    for load in loads {
+        if load.register == register {
+            if !found.is_none() { return Option.None; }
+            found = Option.Some { value: load.slot };
+        }
+    }
+    return found;
+}
+
+fn is_debit(op: compiler.BirBinOp) -> bool {
+    return match op {
+        .IntSubChecked => true, .IntSubWrap => true, .IntSubNoWrap => true,
+        _ => false,
+    };
+}
+
+pub fn inspect_debit(path: str, exported: str) -> u8 needs { std.os.Libc } {
+    let data = std.bytes.Bytes.new();
+    std.os.read_file(path, mut data) ?? return 2u8;
+    let wire = compiler.read_envelope(data.view_of(), compiler.WIRE_VERSION) ?? return 3u8;
+    if wire.target != "wasm32-unknown-unknown" { return 6u8; }
+    let module = wire.module;
+    let index = find_export(module, exported.clone()) ?? return 12u8;
+    let function = module.functions[index].function;
+    let selected: Option<DebitOperands> = Option.None;
+    for block in function.blocks {
+        let loads: Vec<RegisterLoad> = [];
+        for instruction in block.insts {
+            if instruction.op is compiler.BirOp.LoadPlace { dst, place } {
+                if place.projections.is_empty() {
+                    loads.push(RegisterLoad { register: dst, slot: place.root });
+                }
+            }
+            if instruction.op is compiler.BirOp.Binary { lhs, rhs, op, .. } {
+                if is_debit(op) {
+                    if !selected.is_none() { return 9u8; }
+                    let left = loaded_slot(loads, lhs) ?? return 9u8;
+                    let right = loaded_slot(loads, rhs) ?? return 9u8;
+                    selected = Option.Some { value: DebitOperands {
+                        version: 1u32, export_name: exported.clone(), block: block.id,
+                        left_slot: left, right_slot: right,
+                    }};
+                }
+            }
+        }
+    }
+    let operands = selected ?? return 9u8;
+    let encoded = std.json.encode(operands);
+    return try { std.os.print("${encoded}\n")?; 0u8 } catch { std.os.Errno { .. } => 13u8 };
+}

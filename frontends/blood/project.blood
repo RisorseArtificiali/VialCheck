@@ -1,0 +1,30 @@
+namespace vialcheck_blood_project;
+
+pub fn build(project: str, package: str, build_profile: str, destination: str,
+compiler: str, clang: str, store: str, compiler_digest: str, type_metadata: str,
+effects: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let argv: Vec<str> = [];
+    let profile: str = "";
+    if build_profile == "development" || build_profile == "quick" {
+        profile = "minimal";
+    } else if build_profile == "release" || build_profile == "ci" {
+        profile = "production";
+    } else if build_profile == "minimal" || build_profile == "production" {
+        profile = build_profile.clone();
+    } else {
+        return 2u8;
+    }
+    argv.push(compiler.clone());
+    argv.push(clang.clone());
+    argv.push(store.clone());
+    argv.push(project.clone());
+    argv.push(package.clone());
+    argv.push(profile.clone());
+    argv.push(destination.clone());
+    argv.push(compiler_digest.clone());
+    argv.push(type_metadata.clone());
+    for effect in effects {
+        argv.push(effect.clone());
+    }
+    return capture_cli.run(argv);
+}

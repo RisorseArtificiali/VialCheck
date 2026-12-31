@@ -1,0 +1,148 @@
+namespace vialcheck_build;
+
+pub struct BuildProcess {
+    pub started: bool,
+    pub exit_code: i32,
+    pub stdout: str,
+    pub stderr: str,
+}
+
+pub fn run(project: str, argv: Vec<str>, destination: str) -> BuildProcess needs { std.sys.Process, std.sys.Env } {
+    if argv.len() == 0 {
+        return BuildProcess { started: false, exit_code: -1, stdout: "", stderr: "empty argv" };
+    }
+    if argv[0] == "" {
+        return BuildProcess { started: false, exit_code: -1, stdout: "", stderr: "empty executable" };
+    }
+    if destination == "" {
+        return BuildProcess { started: false, exit_code: -1, stdout: "", stderr: "empty capture destination" };
+    }
+    if !destination.starts_with("/") {
+        return BuildProcess { started: false, exit_code: -1, stdout: "", stderr: "relative capture destination" };
+    }
+
+    let entries: Vec<str> = [];
+    for (key, value) in std.sys.Env.vars() {
+        if key != "VIALCHECK_CAPTURE_DIR" {
+            entries.push("${key}=${value}");
+        }
+    }
+    entries.push("VIALCHECK_CAPTURE_DIR=${destination}");
+
+    let cmd = std.sys.command(argv[0]);
+    for i in 1..argv.len() {
+        std.sys.arg(mut cmd, argv[i]);
+    }
+    cmd.cwd = project.clone();
+    cmd.env = std.Option.Some(entries);
+
+    let res = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => { return BuildProcess { started: false, exit_code: -1, stdout: "", stderr: "spawn failed" }; } };
+
+    let code: i32 = match res.status {
+        std.sys.Exit.Code { code } => code.to_i32(),
+        _ => -1,
+    };
+    return BuildProcess {
+        started: true,
+        exit_code: code,
+        stdout: res.stdout,
+        stderr: res.stderr,
+    };
+}
+
+pub struct BuildSelection {
+    pub kind: str,
+    pub argv: Vec<str>,
+    pub diagnostic: str,
+}
+
+pub fn select(config: str, frontend: str, origin: str, manifest: str, no_build: bool, rebuild: bool) -> BuildSelection {
+
+    if manifest != "" && !rebuild {
+        return BuildSelection { kind: "prebuilt", argv: [], diagnostic: "" };
+    }
+
+    if no_build && manifest == "" {
+        return BuildSelection { kind: "reuse", argv: [], diagnostic: "" };
+    }
+
+    let doc = try { toml.parse(config)? } catch { toml.Error { msg, .. } => {
+        return BuildSelection { kind: "error", argv: [], diagnostic: "invalid TOML: ${msg}" };
+    } };
+
+    let configured: Vec<str> = [];
+    let command_error = "";
+
+    match doc.get("build") {
+        std.Option.Some(section) => {
+            match section {
+                toml.Value.Table { .. } => {
+                    match section.get("command") {
+                        std.Option.Some(cmd_value) => {
+                            match cmd_value {
+                                toml.Value.Array { items } => {
+                                    if items.len() == 0 {
+                                        command_error = "build.command must be a nonempty array";
+                                    } else {
+                                        let ok = true;
+                                        let argv: Vec<str> = [];
+                                        for item in items {
+                                            match item {
+                                                toml.Value.Str { v } => {
+                                                    argv.push(v.clone());
+                                                }
+                                                _ => {
+                                                    ok = false;
+                                                    command_error = "build.command members must be strings";
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        if ok {
+                                            if argv[0] == "" {
+                                                command_error = "build.command executable must be nonempty";
+                                            } else {
+                                                for a in argv {
+                                                    configured.push(a.clone());
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {
+                                    command_error = "build.command must be an array of strings";
+                                }
+                            }
+                        }
+                        std.Option.None => {}
+                    }
+                }
+                _ => {
+                    return BuildSelection { kind: "error", argv: [], diagnostic: "build must be a table" };
+                }
+            }
+        }
+        std.Option.None => {}
+    }
+
+    if command_error != "" {
+        return BuildSelection { kind: "error", argv: [], diagnostic: command_error };
+    }
+
+    let has_frontend = frontend != "";
+    let blood_detected = origin == "blood" || (has_frontend && frontend == "blood");
+
+    if configured.len() > 0 {
+        return BuildSelection { kind: "delegated", argv: configured, diagnostic: "" };
+    }
+
+    if blood_detected {
+        return BuildSelection { kind: "native", argv: [], diagnostic: "" };
+    }
+
+    if !has_frontend && !no_build && !rebuild && manifest == "" {
+        return BuildSelection { kind: "idle", argv: [], diagnostic: "" };
+    }
+
+    return BuildSelection { kind: "error", argv: [], diagnostic: "forced build without an applicable frontend" };
+}

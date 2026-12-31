@@ -36,12 +36,15 @@ def is_hex64(s):
     return isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
 def main():
-    if len(sys.argv) not in (4, 5):
-        fail("usage: validate_capture.py CAPTURE_DIR COMPILER SOURCE_DIR [PROFILE]")
+    if len(sys.argv) not in (4, 5, 6):
+        fail("usage: validate_capture.py CAPTURE_DIR COMPILER SOURCE_DIR [PROFILE] [EXPECTED_STORE]")
     cdir, compiler_path, source_dir = sys.argv[1:4]
-    requested_profile = sys.argv[4] if len(sys.argv) == 5 else None
+    requested_profile = sys.argv[4] if len(sys.argv) in (5, 6) else None
+    expected_store = sys.argv[5] if len(sys.argv) == 6 else None
     if requested_profile is not None and requested_profile not in ("minimal", "production"):
         fail("invalid profile")
+    if expected_store is not None and (not os.path.isabs(expected_store) or not os.path.isdir(expected_store)):
+        fail("expected store must be an absolute directory")
     if not os.path.isdir(cdir):
         fail("capture directory does not exist or is not a directory")
     manifest_path = os.path.join(cdir, "manifest.json")
@@ -205,10 +208,26 @@ def main():
     if not inv or inv[0] != "/usr/bin/env":
         fail("invocation must start with /usr/bin/env")
     env = capture["environment"]
-    if len(env) != 8 or env[0] != "-i":
+    if len(env) not in (8, 9) or env[0] != "-i":
         fail("invalid environment prefix")
-    if [e.partition('=')[0] for e in env[1:]] != ["PATH", "LC_ALL", "TMPDIR", "HOME", "BLOOD_CAPTURE_BIR", "BLOOD_STD_STORE", "BLOOD_CC"]:
+    expected_keys = ["PATH", "LC_ALL", "TMPDIR", "HOME", "BLOOD_CAPTURE_BIR", "BLOOD_STD_STORE", "BLOOD_CC"]
+    keys = [e.partition('=')[0] for e in env[1:]]
+    if keys[:7] != expected_keys or len(keys) != len(set(keys)):
         fail("invalid environment prefix")
+    if len(env) == 9:
+        if keys[7] != "BLOOD_CACHE_DIR":
+            fail("invalid environment prefix")
+        cache = env[8].partition('=')[2]
+        if not cache or not os.path.isabs(cache):
+            fail("invalid environment prefix")
+        source = os.path.realpath(source_dir)
+        cache = os.path.realpath(cache)
+        try:
+            common = os.path.commonpath([source, cache])
+        except ValueError:
+            fail("invalid environment prefix")
+        if common == source or common == cache:
+            fail("invalid environment prefix")
     for e in env[1:]:
         k, sep, v = e.partition('=')
         if not sep or not v:
@@ -230,6 +249,9 @@ def main():
         fail("recorded environment mismatch")
     if values["PATH"] != os.path.dirname(values["BLOOD_CC"]) + ":/usr/bin:/bin":
         fail("recorded environment mismatch")
+    if expected_store is not None:
+        if os.path.realpath(values["BLOOD_STD_STORE"]) != os.path.realpath(expected_store):
+            fail("recorded standard store does not match expected store")
 
     import re
     command = inv[1+len(env):]
@@ -274,7 +296,7 @@ def main():
     if command[1:-1] != ["build", package, "--target", "wasm32-unknown-unknown", "--emit", "cdylib"] + opts + ["-o"]:
         fail("command mismatch")
     import subprocess
-    find_res = subprocess.run(["/usr/bin/find", "-L", ".", "-type", "f", "-name", "*.blood", "!", "-path", "./package.blood", "!", "-path", "./" + package + ".blood", "-print", "-quit"], cwd=source_dir, capture_output=True, text=True)
+    find_res = subprocess.run(["/usr/bin/find", "-L", ".", "-path", "./.vialcheck", "-prune", "-o", "-type", "f", "-name", "*.blood", "!", "-path", "./package.blood", "!", "-path", "./" + package + ".blood", "-print", "-quit"], cwd=source_dir, capture_output=True, text=True)
     if find_res.returncode != 0:
         fail("unexpected Blood source")
     if find_res.stdout.strip():

@@ -10,14 +10,17 @@ pub struct Command {
     pub unattended: bool,
     pub diagnostic: str,
     pub artifact: str,
+    pub no_build: bool,
+    pub rebuild: bool,
+    pub manifest: str,
 }
 
 fn default_command() -> Command {
-    return Command { ok: true, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: "", artifact: "" };
+    return Command { ok: true, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: "", artifact: "", no_build: false, rebuild: false, manifest: "" };
 }
 
 fn invalid_command(diagnostic: str) -> Command {
-    return Command { ok: false, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: diagnostic.clone(), artifact: "" };
+    return Command { ok: false, kind: "verify", project: ".", config: "", profile: "", preview: false, unattended: false, diagnostic: diagnostic.clone(), artifact: "", no_build: false, rebuild: false, manifest: "" };
 }
 
 pub fn parse(args: Vec<str>) -> Command {
@@ -29,11 +32,14 @@ pub fn parse(args: Vec<str>) -> Command {
     let artifact_seen = false;
     let project_seen = false;
     let config_seen = false;
+    let no_build_seen = false;
+    let rebuild_seen = false;
+    let manifest_seen = false;
 
     while i < args.len() {
         let arg = args[i].clone();
 
-        if arg == "verify" || arg == "config" || arg == "init" {
+        if arg == "verify" || arg == "config" || arg == "init" || arg == "build" {
             if command_seen || artifact_seen {
                 return invalid_command("conflicting command");
             }
@@ -118,6 +124,52 @@ pub fn parse(args: Vec<str>) -> Command {
             i = i + 1;
             continue;
         }
+        if arg == "--no-build" {
+            if cmd.kind == "init" || cmd.kind == "config" {
+                return invalid_command("build flags not valid for init or config show");
+            }
+            if cmd.kind == "build" {
+                return invalid_command("build --no-build is not allowed");
+            }
+            if no_build_seen && cmd.no_build {
+                return invalid_command("conflicting --no-build values");
+            }
+            cmd.no_build = true;
+            no_build_seen = true;
+            i = i + 1;
+            continue;
+        }
+        if arg == "--rebuild" {
+            if cmd.kind == "init" || cmd.kind == "config" {
+                return invalid_command("build flags not valid for init or config show");
+            }
+            if rebuild_seen && cmd.rebuild {
+                return invalid_command("conflicting --rebuild values");
+            }
+            cmd.rebuild = true;
+            rebuild_seen = true;
+            i = i + 1;
+            continue;
+        }
+        if arg == "--manifest" {
+            if cmd.kind == "init" || cmd.kind == "config" {
+                return invalid_command("build flags not valid for init or config show");
+            }
+            if i + 1 >= args.len() {
+                return invalid_command("missing value for --manifest");
+            }
+            let value = args[i + 1].clone();
+            if value == "" || value.starts_with("--") {
+                return invalid_command("empty or option-like value for --manifest");
+            }
+            if manifest_seen && cmd.manifest != value {
+                return invalid_command("conflicting --manifest values");
+            }
+            cmd.manifest = value;
+            manifest_seen = true;
+            i = i + 2;
+            continue;
+        }
 
         if cmd.kind == "verify" && !artifact_seen && !arg.starts_with("--") {
             cmd.artifact = arg.clone();
@@ -138,6 +190,18 @@ pub fn parse(args: Vec<str>) -> Command {
 
     if cmd.preview && cmd.unattended {
         return invalid_command("conflicting preview and unattended");
+    }
+
+    if cmd.no_build && cmd.rebuild {
+        return invalid_command("--no-build and --rebuild are mutually exclusive");
+    }
+
+    if cmd.manifest != "" && cmd.rebuild {
+        return invalid_command("--manifest cannot be combined with --rebuild");
+    }
+
+    if cmd.manifest != "" && cmd.artifact != "" {
+        return invalid_command("--manifest cannot be combined with legacy positional WASM");
     }
 
     if cmd.kind == "init" {

@@ -69,6 +69,32 @@ pub fn main() -> u8 {
         if cmd.artifact.len() > 0 {
             return run_wasm(cmd.artifact);
         }
+        if cmd.kind == "verify" || cmd.kind == "build" {
+            let selection = vialcheck_build.select(
+                selected.text,
+                selected.frontend,
+                selected.frontend_origin,
+                cmd.manifest,
+                cmd.no_build,
+                cmd.rebuild,
+            );
+            if selection.kind == "error" {
+                let _ = try { std.os.print("${selection.diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+                return 2u8;
+            }
+            if selection.kind == "prebuilt" || selection.kind == "reuse" || selection.kind == "delegated" || selection.kind == "native" {
+                let report = vialcheck_project_build.intake(
+                    cmd.project,
+                    resolved.profile,
+                    selected.text,
+                    selection.kind,
+                    cmd.manifest,
+                    selection.argv,
+                );
+                let _ = try { std.os.print("${std.json.encode(report)}\n")? } catch { std.os.Errno { .. } => () };
+                return if report.ok { 0u8 } else { 1u8 };
+            }
+        }
         let settings = EffectiveSettings {
             command: cmd.kind.clone(),
             profile: resolved.profile.clone(),

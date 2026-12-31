@@ -25,6 +25,30 @@ fn show(project: str, host: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.
     return 0u8;
 }
 
+pub struct ManagedBundle {
+    pub compiler: str,
+    pub store: str,
+    pub compiler_digest: str,
+    pub store_digest: str,
+}
+
+pub fn resolve_bundle(project: str) -> Option<ManagedBundle> needs { std.sys.Fs, std.sys.Process } {
+    let pin = vialcheck_toolchain_pin.read_pin("${project}/.vialcheck/active.json") ?? return Option.None;
+    let host = native_host();
+    let path = "${project}/.vialcheck/toolchains/${pin.digest}/${pin.store_digest}/blood";
+    let rc = vialcheck_toolchain_pin.validate_binary(pin, path, host);
+    if rc != 0u8 { return Option.None; }
+    let std_store_path = "${project}/.vialcheck/toolchains/${pin.digest}/${pin.store_digest}/std-store";
+    let store_rc = vialcheck_toolchain_pin.validate_store(pin, std_store_path);
+    if store_rc != 0u8 { return Option.None; }
+    return Option.Some { value: ManagedBundle {
+        compiler: path.clone(),
+        store: std_store_path.clone(),
+        compiler_digest: pin.digest.clone(),
+        store_digest: pin.store_digest.clone(),
+    } };
+}
+
 pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
     if args.len() < 1 { return 2u8; }
     let host = native_host();

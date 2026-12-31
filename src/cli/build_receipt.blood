@@ -1,0 +1,86 @@
+namespace vialcheck_build_receipt;
+
+pub struct Stage { pub directory: str, pub capture: str }
+
+@derive(std.Json)
+pub struct Receipt {
+    pub schema_version: u32,
+    pub profile: str,
+    pub manifest: str,
+    pub digest: str,
+    pub compatibility: str,
+}
+
+fn profile_directory(profile: str) -> Option<str> {
+    if profile == "" { return Option.None; }
+    if profile == "development" { return Option.Some { value: "development" }; }
+    if profile == "quick" { return Option.Some { value: "quick" }; }
+    if profile == "ci" { return Option.Some { value: "ci" }; }
+    if profile == "release" { return Option.Some { value: "release" }; }
+    let profile_bytes = std.bytes.of_str(profile);
+    let digest = std.enc.hex_32(std.crypto.sha256(profile_bytes.view_of()));
+    Option.Some { value: "custom-${digest}" }
+}
+
+pub fn allocate(project: str, profile: str) -> Option<Stage> needs { std.sys.Fs, std.sys.Process } {
+    let directory_key = profile_directory(profile) ?? return Option.None;
+    let root = std.sys.Fs.resolve(project) ?? return Option.None;
+    let parent = "${root}/.vialcheck/builds/${directory_key}";
+    std.sys.Fs.make_dir_all(parent) ?? return Option.None;
+    let template = "${parent}/run.XXXXXX";
+    let mktemp_cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut mktemp_cmd, "-d");
+    std.sys.arg(mut mktemp_cmd, template);
+    let result = std.sys.Process.run_status(mktemp_cmd) ?? return Option.None;
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => return Option.None,
+    };
+    if code != 0u8 { return Option.None; }
+    let temp = result.stdout.trim();
+    if temp == "" { return Option.None; }
+    let directory = std.sys.Fs.resolve(temp) ?? return Option.None;
+    let capture = "${directory}/capture";
+    Option.Some { value: Stage { directory: directory, capture: capture } }
+}
+
+pub fn publish(project: str, profile: str, capture: str, compatibility: str, expected_digest: str) -> Option<Receipt> needs { std.sys.Fs } {
+    let directory_key = profile_directory(profile) ?? return Option.None;
+    let root = std.sys.Fs.resolve(project) ?? return Option.None;
+    let profile_root = "${root}/.vialcheck/builds/${directory_key}";
+    let resolved_capture = std.sys.Fs.resolve(capture) ?? return Option.None;
+    if !resolved_capture.ends_with("/capture") { return Option.None; }
+    let run = std.path.parent(resolved_capture) ?? return Option.None;
+    let actual_parent = std.path.parent(run) ?? return Option.None;
+    if actual_parent != profile_root { return Option.None; }
+    if !run.starts_with("${profile_root}/run.") { return Option.None; }
+    let manifest_path = "${resolved_capture}/manifest.json";
+    let manifest_bytes = std.sys.Fs.read(manifest_path) ?? return Option.None;
+    let digest = std.enc.hex_32(std.crypto.sha256(manifest_bytes.view_of()));
+    if digest != expected_digest {
+        return Option.None;
+    }
+    let receipt = Receipt {
+        schema_version: 1u32,
+        profile: profile.clone(),
+        manifest: manifest_path,
+        digest: digest,
+        compatibility: compatibility.clone(),
+    };
+    let data = std.bytes.of_str(std.json.encode(receipt));
+    let current = "${profile_root}/current.json";
+    try { std.sys.Fs.write_atomic(current, data.view_of())? } catch { std.sys.IoError { .. } => return Option.None };
+    Option.Some { value: receipt }
+}
+
+pub fn load(project: str, profile: str) -> Option<Receipt> needs { std.sys.Fs } {
+    let directory_key = profile_directory(profile) ?? return Option.None;
+    let root = std.sys.Fs.resolve(project) ?? return Option.None;
+    let current = "${root}/.vialcheck/builds/${directory_key}/current.json";
+    let current_os = std.path.OsPath.from_str(current);
+    let text = std.sys.Fs.read_text_os(current_os) ?? return Option.None;
+    let receipt = std.json.decode<Receipt>(text) ?? return Option.None;
+    if receipt.profile != profile { return Option.None; }
+    if receipt.schema_version != 1u32 { return Option.None; }
+    Option.Some { value: receipt }
+}

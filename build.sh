@@ -23,6 +23,15 @@ cp "$SCRIPT_DIR/src/toolchains/store.blood" "$STAGE/store.blood"
 cp "$SCRIPT_DIR/src/toolchains/probe.blood" "$STAGE/probe.blood"
 cp "$SCRIPT_DIR/package.blood" "$STAGE/package.blood"
 cp "$SCRIPT_DIR/package.lock" "$STAGE/package.lock"
+cp "$SCRIPT_DIR/frontends/blood/capture.blood" "$STAGE"/
+cp "$SCRIPT_DIR/frontends/blood/capture_contract.blood" "$STAGE"/
+cp "$SCRIPT_DIR/frontends/blood/project.blood" "$STAGE"/
+B64="$(base64 < "$SCRIPT_DIR/frontends/blood/validate_capture.py" | tr -d "\n")"
+cat > "$STAGE/capture_validation_source.blood" <<EOF
+namespace vialcheck_capture_validation_source;
+
+pub const B64: str = "$B64";
+EOF
 cd "$STAGE"
 blood pkg fetch
 blood --all-errors build --dev vialcheck.main -o "$OUT_ABS"

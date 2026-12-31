@@ -1,0 +1,57 @@
+namespace components;
+
+// E9 study fixture: advanced constructs and component composition.
+// Supported for capture and mapping: the monomorphized generic, the
+// bounded ring step and the bounded recursion. Blocked at the capture
+// boundary and rejected by the mapping: the dynamic collection, the
+// higher-order boundary and the typed effect boundary. The provider
+// service and its client carry the composition study (see
+// docs/contributors/e9.md).
+
+// Monomorphized generic: one type-parameterized function instantiated at
+// u32 by the capture entry.
+fn first<T>(flag: bool, move a: T, move b: T) -> T {
+    if flag { return a; }
+    return b;
+}
+
+// Capturable entry: scalar arithmetic over the monomorphized u32 generic.
+@export("capture_entry")
+pub fn capture_entry(x: u32, y: u32) -> u64 {
+    let picked = first<u32>(x < y, x, y);
+    return picked.to_u64();
+}
+
+// Bounded variant: a fixed-capacity ring step as scalar arithmetic.
+pub fn bounded_ring_step(size: u32, capacity: u32, value: u32) -> u32 {
+    if size < capacity { return size + 1u32; }
+    return size;
+}
+
+// Dynamic variant: an unbounded Vec push (blocked at the capture boundary).
+pub fn dynamic_push(mut items: Vec<u32>, value: u32) -> u32 {
+    items.push(value);
+    return items.len().to_u32();
+}
+
+// Recursive boundary: bounded countdown.
+pub fn bounded_countdown(n: u32) -> u32 {
+    if n == 0u32 { return 0u32; }
+    return bounded_countdown(n - 1u32);
+}
+
+// Higher-order boundary: a function parameter (blocked at the capture
+// boundary).
+pub fn apply_twice(f: u32 -> u32, x: u32) -> u32 {
+    return f(f(x));
+}
+
+// Provider service: the bounded cell studied in Composition.lean. The
+// scope binding is evidence `assumed`; the formal contracts live in
+// Composition.lean (strong and weak postconditions).
+extern service QueueCell { fn take(slot: u32) -> u32 = "queue_cell_take"; }
+
+// Client boundary: drains one slot through the provider.
+pub fn client_drain(slot: u32) -> u32 needs { QueueCell } {
+    return QueueCell.take(slot);
+}

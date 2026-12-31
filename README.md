@@ -85,14 +85,17 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 - [Generate and check editable Lean drafts](docs/reference/spec.md)
 - [Import and replay Blood unit tests](docs/reference/import.md)
+- [Generate, shrink and save differential regressions](docs/reference/generate.md)
 - [Check Lean ledger mappings](docs/reference/map.md)
 - [Inspect artifact correspondence](docs/reference/infer.md)
 - [Qualify a user project](docs/reference/userproof.md)
 - [Read agent diagnostics](docs/reference/agent.md)
 - [Inspect the trust graph](docs/reference/trust.md)
 - [Review and approve a Lean specification](docs/reference/approval.md)
+- [Follow the portable agent workflows](docs/reference/skills.md)
 - [Generate proof obligations](docs/reference/goals.md)
 - [Check a proof obligation](docs/reference/tactics.md)
+- [Reuse cached runs and proofs](docs/reference/cache.md)
 
 ## Governance
 

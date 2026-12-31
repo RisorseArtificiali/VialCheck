@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "ledger": {
+    "name": "Ledger",
+    "fields": [
+      {
+        "name": "available",
+        "domain": "nat"
+      },
+      {
+        "name": "consumed",
+        "domain": "u32"
+      }
+    ],
+    "operations": [
+      {
+        "name": "charge",
+        "kind": "transfer",
+        "source": "available",
+        "target": "consumed"
+      },
+      {
+        "name": "rollback",
+        "kind": "transfer",
+        "source": "consumed",
+        "target": "available"
+      },
+      {
+        "name": "retransmit",
+        "kind": "idempotent",
+        "source": "",
+        "target": ""
+      }
+    ]
+  },
+  "rules": [
+    {
+      "id": "monotonic-spending",
+      "kind": "monotone",
+      "field": "consumed",
+      "operation": "",
+      "sum": [],
+      "operations": [
+        "charge"
+      ]
+    }
+  ]
+}

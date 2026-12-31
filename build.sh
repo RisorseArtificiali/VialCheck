@@ -9,6 +9,8 @@ trap 'rm -rf "$STAGE"' EXIT
 for f in "$SCRIPT_DIR"/src/cli/*.blood; do
   cp "$f" "$STAGE/"
 done
+# Copied under a distinct stage name: src/toolchains/store.blood would collide.
+cp "$SCRIPT_DIR/src/cache/store.blood" "$STAGE/cache_store.blood"
 for f in "$SCRIPT_DIR"/src/core/*.blood; do
   cp "$f" "$STAGE/"
 done

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck cache report",
+  "description": "Version 1 report of the cached artifact results and checked obligations of a project.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "entries", "counts"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "project": {
+      "type": "string",
+      "description": "Resolved project root the report was produced for."
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "kind", "valid", "payload_sha256", "scope"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Content address of the claim: cache logic version, entry kind and scope."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["artifact", "obligation", "unknown"],
+            "description": "artifact is a complete run result; obligation is a reused individual checked proof. unknown marks unreadable metadata."
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "True only when the entry metadata decodes and the retained payload digest matches. Invalid entries never yield a hit."
+          },
+          "payload_sha256": {
+            "type": "string",
+            "pattern": "^(|[0-9a-f]{64})$",
+            "description": "Digest the entry metadata records for the retained payload; empty when the metadata is unreadable."
+          },
+          "scope": {
+            "type": "object",
+            "description": "The claim the entry was keyed on: captured input identity, toolchain digests and compatibility for artifacts; report, specification, statement, mode, Lean identity and declared limits for obligations."
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact", "obligation", "invalid"],
+      "properties": {
+        "artifact": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Complete artifact results currently retained and valid."
+        },
+        "obligation": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Individual checked obligations currently retained and valid."
+        },
+        "invalid": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Entries whose metadata is unreadable or whose payload digest does not match."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# Build context: the extracted native package produced by
+# packaging/native/build.sh (the qualified Linux-native inputs).
+FROM debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+
+ARG VERSION=unknown
+ARG REVISION=unknown
+ARG NATIVE_BINARY_SHA256=unknown
+
+LABEL org.opencontainers.image.title="vialcheck" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/RisorseArtificiali/VialCheck" \
+      org.vialcheck.native_binary_sha256="${NATIVE_BINARY_SHA256}" \
+      org.vialcheck.external_tool_cache="/cache/bin"
+
+COPY LICENSE THIRD-PARTY-NOTICES.md VERSION /opt/vialcheck/
+COPY share/doc/INSTALL.md /opt/vialcheck/share/doc/INSTALL.md
+COPY share/vialcheck/examples/empty.wasm /opt/vialcheck/share/vialcheck/examples/empty.wasm
+COPY inventory/manifest.json inventory/SHA256SUMS /opt/vialcheck/inventory/
+COPY bin/vialcheck /usr/local/bin/vialcheck
+
+# External tools are discovered from the mounted cache first; the image ships
+# none of them, so a missing required tool surfaces as a specific diagnostic.
+ENV PATH="/usr/local/bin:/cache/bin:/usr/bin:/bin"
+ENTRYPOINT ["/usr/local/bin/vialcheck"]

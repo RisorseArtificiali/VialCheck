@@ -1,0 +1,300 @@
+namespace vialcheck_cache_dependencies;
+
+// Dependency graph over obligation goals. Nodes are the report's goal
+// fragments; edges are the `goal:<id>` dependency references. The closure
+// of a goal covers its transitive dependency fragments, so an edit to an
+// indirect premise changes every dependent goal's scope digest and
+// invalidates its cached proof, while a disjoint goal's evidence stays
+// valid. An unresolvable dependency makes the closure unknown and forces
+// conservative recomputation. See docs/reference/invalidate.md.
+
+@derive(std.Json)
+pub struct ScopeEntry {
+    pub id: str,
+    pub digest: str,
+}
+
+pub struct Closure {
+    pub known: bool,
+    pub scope_sha256: str,
+    pub entries: Vec<ScopeEntry>,
+}
+
+pub struct GoalNode {
+    pub id: str,
+    pub digest: str,
+    pub dependencies: Vec<str>,
+    pub unresolvable: bool,
+}
+
+pub struct Graph {
+    pub goals: Vec<GoalNode>,
+}
+
+fn fragment_digest(goal: std.json.Value) -> str {
+    let bytes = std.bytes.of_str(std.json.encode(goal));
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+fn read_dependencies(goal: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = [];
+    let list = goal.get("dependencies") ?? std.json.Value.Null;
+    match list {
+        std.json.Value.List { items } => {
+            let index: u64 = 0u64;
+            while index < items.len() {
+                let item = items[index];
+                match item.as_str() {
+                    Option.Some { value: text } => out.push(text.clone()),
+                    Option.None => {},
+                }
+                index += 1u64;
+            }
+        },
+        _ => {},
+    }
+    return out;
+}
+
+fn read_id(goal: std.json.Value) -> str {
+    let field = goal.get("id") ?? std.json.Value.Null;
+    match field.as_str() {
+        Option.Some { value: text } => return text.clone(),
+        Option.None => return "",
+    }
+}
+
+// Parse the obligation report into the goal graph. Every goal carries its
+// fragment digest over the full encoded fragment, so any field change is
+// visible to the closure.
+pub fn parse(report_text: str) -> Option<Graph> {
+    let report = std.json.decode<std.json.Value>(report_text) ?? return Option.None;
+    let goals_json = report.get("goals") ?? return Option.None;
+    let goals: Vec<GoalNode> = [];
+    let ids: Vec<str> = [];
+    match goals_json {
+        std.json.Value.List { items } => {
+            let index: u64 = 0u64;
+            while index < items.len() {
+                let goal = items[index];
+                let id = read_id(goal);
+                if id == "" {
+                    return Option.None;
+                }
+                ids.push(id.clone());
+                let dependencies: Vec<str> = [];
+                let unresolvable = false;
+                for dep in read_dependencies(goal) {
+                    if dep.starts_with("goal:") {
+                        dependencies.push(dep[5..dep.len()].clone());
+                    } else {
+                        unresolvable = true;
+                    }
+                }
+                goals.push(GoalNode {
+                    id: id.clone(),
+                    digest: fragment_digest(goal),
+                    dependencies: dependencies,
+                    unresolvable: unresolvable,
+                });
+                index += 1u64;
+            }
+        },
+        _ => return Option.None,
+    }
+    let rebuilt: Vec<GoalNode> = [];
+    for node in goals {
+        let unresolvable = node.unresolvable;
+        for dep in node.dependencies {
+            if !ids.contains(dep) {
+                unresolvable = true;
+            }
+        }
+        rebuilt.push(GoalNode {
+            id: node.id.clone(),
+            digest: node.digest.clone(),
+            dependencies: node.dependencies.clone(),
+            unresolvable: unresolvable,
+        });
+    }
+    return Option.Some { value: Graph { goals: rebuilt } };
+}
+
+// Report-level approved assumption digest, bound into every claim.
+pub fn report_assumptions(report_text: str) -> str {
+    let report = std.json.decode<std.json.Value>(report_text) ?? std.json.Value.Null;
+    let field = report.get("assumptions_sha256") ?? std.json.Value.Null;
+    match field.as_str() {
+        Option.Some { value: text } => return text.clone(),
+        Option.None => return "",
+    }
+}
+
+// One-call helper for the proof flow: parse the report and compute the
+// goal's closure; an unparseable report is unknown scope.
+pub fn scope_for_report(report_text: str, goal_id: str) -> Closure {
+    match parse(report_text) {
+        Option.Some { value: graph } => return closure(graph, goal_id),
+        Option.None => return Closure { known: false, scope_sha256: "", entries: [] },
+    }
+}
+
+fn find(graph: Graph, id: str) -> Option<GoalNode> {
+    for node in graph.goals {
+        if node.id == id {
+            return Option.Some { value: GoalNode {
+                id: node.id.clone(),
+                digest: node.digest.clone(),
+                dependencies: node.dependencies.clone(),
+                unresolvable: node.unresolvable,
+            } };
+        }
+    }
+    return Option.None;
+}
+
+// Transitive dependency closure of one goal, with a digest over the sorted
+// fragment digests. Unknown when the goal is missing or any dependency in
+// the closure is unresolvable.
+pub fn closure(graph: Graph, goal_id: str) -> Closure {
+    let entries: Vec<ScopeEntry> = [];
+    let known = true;
+    let pending: Vec<str> = [];
+    let seen: Vec<str> = [];
+    pending.push(goal_id.clone());
+    while pending.len() > 0u64 {
+        let id = match pending.try_pop() {
+            Option.Some { value: next } => next,
+            Option.None => "",
+        };
+        if seen.contains(id) {
+            continue;
+        }
+        seen.push(id.clone());
+        match find(graph, id) {
+            Option.Some { value: node } => {
+                entries.push(ScopeEntry { id: node.id.clone(), digest: node.digest.clone() });
+                if node.unresolvable {
+                    known = false;
+                }
+                for dep in node.dependencies {
+                    pending.push(dep.clone());
+                }
+            },
+            Option.None => {
+                known = false;
+            },
+        }
+    }
+    if !known {
+        return Closure { known: false, scope_sha256: "", entries: [] };
+    }
+    sort_entries(mut entries);
+    let bytes = std.bytes.of_str(std.json.encode(entries));
+    return Closure {
+        known: true,
+        scope_sha256: std.enc.hex_32(std.crypto.sha256(bytes.view_of())),
+        entries: entries,
+    };
+}
+
+fn sort_entries(mut entries: Vec<ScopeEntry>) {
+    let count = entries.len();
+    let i: u64 = 0u64;
+    while i < count {
+        let j: u64 = i + 1u64;
+        while j < count {
+            if entries[j].id < entries[i].id {
+                entries.swap(i, j);
+            }
+            j += 1u64;
+        }
+        i += 1u64;
+    }
+}
+
+// Chains from a goal to each changed dependency: every shortest reverse
+// path through the graph, so a diamond reports both branches.
+pub fn chains(graph: Graph, goal_id: str, changed: Vec<str>) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = [];
+    for target in changed {
+        for path in shortest_paths(graph, goal_id, target) {
+            out.push(path.clone());
+        }
+    }
+    return out;
+}
+
+fn shortest_paths(graph: Graph, from: str, to: str) -> Vec<Vec<str>> {
+    // Breadth-first enumeration of minimal dependency paths from `from`
+    // down to `to`. The fixture graphs are small; the frontier carries
+    // partial paths.
+    let found: Vec<Vec<str>> = [];
+    let frontier: Vec<Vec<str>> = [];
+    let start: Vec<str> = [];
+    start.push(from.clone());
+    frontier.push(start);
+    let depth: u64 = 0u64;
+    while frontier.len() > 0u64 && found.len() == 0u64 && depth < 64u64 {
+        let next: Vec<Vec<str>> = [];
+        for path in frontier {
+            let tail = path[path.len() - 1u64];
+            if tail == to {
+                found.push(path.clone());
+                continue;
+            }
+            match find(graph, tail) {
+                Option.Some { value: node } => {
+                    for dep in node.dependencies {
+                        if path.contains(dep) {
+                            continue;
+                        }
+                        let extended: Vec<str> = [];
+                        for step in path {
+                            extended.push(step.clone());
+                        }
+                        extended.push(dep.clone());
+                        next.push(extended.clone());
+                    }
+                },
+                Option.None => {},
+            }
+        }
+        frontier = next;
+        depth += 1u64;
+    }
+    return found;
+}
+
+// IDs whose fragment digest differs between a stored scope and the current
+// closure.
+pub fn changed_ids(stored: Vec<ScopeEntry>, current: Vec<ScopeEntry>) -> Vec<str> {
+    let out: Vec<str> = [];
+    for entry in stored {
+        let found = false;
+        let same = false;
+        for other in current {
+            if other.id == entry.id {
+                found = true;
+                if other.digest == entry.digest {
+                    same = true;
+                }
+            }
+        }
+        if !found || !same {
+            out.push(entry.id.clone());
+        }
+    }
+    for entry in current {
+        let found = false;
+        for other in stored {
+            if other.id == entry.id {
+                found = true;
+            }
+        }
+        if !found {
+            out.push(entry.id.clone());
+        }
+    }
+    return out;
+}

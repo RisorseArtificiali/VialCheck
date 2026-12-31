@@ -215,6 +215,9 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
         return invalid("usage: vialcheck bundle create PROJECT GRAPH PROPERTY TARGET OUT | vialcheck bundle check BUNDLE_DIR");
     }
     let command = args[1u64].clone();
+    if command == "portable" {
+        return vialcheck_bundle_portable.run(args);
+    }
     if command == "create" {
         if args.len() != 7u64 { return invalid("usage: vialcheck bundle create PROJECT GRAPH PROPERTY TARGET OUT"); }
         return cmd_create(args[2u64].clone(), args[3u64].clone(), args[4u64].clone(), args[5u64].clone(), args[6u64].clone());

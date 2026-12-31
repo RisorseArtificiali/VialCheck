@@ -1,0 +1,1 @@
+{"version":1,"id":"indicator-two-mode","states":[1,0,0,1,1],"effects":[[{"arguments":[2],"operation":"increment-applied","sequence":0}],[{"arguments":[1],"operation":"increment-applied","sequence":0}],[],[{"arguments":[2],"operation":"increment-applied","sequence":0}],[]]}

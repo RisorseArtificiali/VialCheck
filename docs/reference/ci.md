@@ -1,6 +1,6 @@
 # CI checks
 
-Each pull request runs the checks below on native Linux x86_64 and macOS arm64.
+Each pull request runs the checks below on native Linux x86_64.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ bash tests/acceptance/ci/verify.sh [output-dir]
 
 ## Runners
 
-The workflow runs on `ubuntu-24.04` (x86_64) and `xcode-27` (arm64), with fail-fast disabled.
+The workflow runs on `ubuntu-24.04` (x86_64). [Issue #70](https://github.com/RisorseArtificiali/VialCheck/issues/70) tracks native Apple Silicon qualification and restoration of its automatic PR job.
 
 ## Known limits
 

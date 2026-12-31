@@ -168,6 +168,21 @@ tampered["case"]["expected_value"] = 4294967297
 report = json.loads((d / "report-1.json").read_text())
 report["version"] = 2
 (d / "nc6-foreign-version.json").write_text(json.dumps(report))
+
+# Draw-replay controls. A structurally valid case (0, 0): the canonical
+# draws [0, 0] reproduce it exactly, while the out-of-span draws [0, 5]
+# cannot (uint_span(0, 0) records only 0), so strict replay must refuse
+# them instead of clamping draw 5 down to 0.
+canonical = json.loads(reduced_path.read_text())
+canonical["case"]["id"] = canonical["case"]["id"] + "-zero"
+canonical["case"]["initial_state"]["value"] = 0
+canonical["case"]["steps"][0]["input"] = [0]
+canonical["case"]["expected_value"] = 4294967296
+canonical["draws"] = [0, 0]
+(d / "pc7-canonical-draws.json").write_text(json.dumps(canonical))
+out_of_span = json.loads(json.dumps(canonical))
+out_of_span["draws"] = [0, 5]
+(d / "nc7-out-of-span-draws.json").write_text(json.dumps(out_of_span))
 PYTHON
 
 set +e
@@ -179,6 +194,8 @@ set +e
 "$orig" generate --seed "$SEED" --cases 513 --out "$d/nc5b.json" > /dev/null; nc5b_rc=$?
 "$orig" generate --seed "not-a-number" --cases 2 --out "$d/nc5c.json" > /dev/null; nc5c_rc=$?
 "$orig" check --report "$d/nc6-foreign-version.json" > "$d/nc6.json"; nc6_rc=$?
+"$orig" replay --case "$d/pc7-canonical-draws.json" > "$d/pc7.json"; pc7_rc=$?
+"$orig" replay --case "$d/nc7-out-of-span-draws.json" > "$d/nc7.json"; nc7_rc=$?
 set -e
 
 # --- Assertions -----------------------------------------------------------
@@ -335,8 +352,18 @@ assert $nc5a_rc == 2 and $nc5b_rc == 2 and $nc5c_rc == 2, ($nc5a_rc, $nc5b_rc, $
 assert $nc6_rc == 2, $nc6_rc
 envelope_fail("nc6.json", "unsupported_version")
 
+# Draw-replay controls: the canonical [0, 0] draws of the case (0, 0) replay
+# (a benign pass on both builds), and the out-of-span [0, 5] draws are
+# refused by strict replay with the draw_replay_mismatch diagnostic.
+assert $pc7_rc == 0, $pc7_rc
+envelope_ok("pc7.json", "match", fault_seeded=True)
+assert $nc7_rc == 2, $nc7_rc
+envelope_fail("nc7.json", "draw_replay_mismatch")
+
 print("generate acceptance: determinism, seeded boundary defect, bound-preserving")
-print("shrink and restart replay all verified; all six negative controls held.")
+print("shrink and restart replay all verified; strict draw replay held for the")
+print("canonical [0, 0] and out-of-span [0, 5] controls, with all six prior")
+print("negative controls intact.")
 PYTHON
 
 echo "GENERATE ACCEPTANCE VERIFIED"

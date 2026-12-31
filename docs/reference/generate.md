@@ -44,7 +44,10 @@ inside 0 through `available` with `std.Tape.uint_span`, so no generated
 input can sit outside the dependent bound.
 
 The report records the seed, the domain, the generator identity, one
-scenario per case and the tape draws that produced them:
+scenario per case and the tape draws that produced them. The fragment below
+is an excerpt of the first scenario of an actual invocation of the command
+above (seed `20261231`, 24 cases); the full report holds all 24 scenarios in
+`scenarios` and 48 draw values in `draws`:
 
 ```json
 {
@@ -56,14 +59,14 @@ scenario per case and the tape draws that produced them:
   "scenarios": [
     {
       "version": 1,
-      "id": "generate-budget-005",
+      "id": "generate-budget-001",
       "preconditions": ["available <= 10", "cost <= available"],
-      "initial_state": {"value": 1},
-      "steps": [{"input": [1], "replies": []}],
-      "expected_value": 4294967296
+      "initial_state": {"value": 3},
+      "steps": [{"input": [0], "replies": []}],
+      "expected_value": 4294967299
     }
   ],
-  "draws": [2, 0, 0, 0]
+  "draws": [3, 0, 0, 0]
 }
 ```
 
@@ -125,7 +128,11 @@ is lost. With seed 20261231 and 24 cases, reducing
 `generate-budget-011` (`available == 7, cost == 7`) records six accepted
 reductions down to that witness.
 
-The saved reduced case is a version 1 regression artifact:
+The saved reduced case is a version 1 regression artifact. The file below is
+the complete output of `vialcheck-generate shrink --report report.json --case
+generate-budget-011 --out reduced.json` on the original build with seed
+`20261231` and 24 cases — the six accepted reductions from
+`available == 7` down to the `available == 1, cost == 1` witness, verbatim:
 
 ```json
 {
@@ -134,9 +141,23 @@ The saved reduced case is a version 1 regression artifact:
   "predicate": "budget-debit-divergence-v1",
   "origin_seed": 20261231,
   "domain": {"available_max": 10, "cost_rule": "cost <= available"},
-  "case": {"version": 1, "id": "generate-budget-011-reduced", "initial_state": {"value": 1}, "steps": [{"input": [1], "replies": []}], "expected_value": 4294967296},
+  "case": {
+    "version": 1,
+    "id": "generate-budget-011-reduced",
+    "preconditions": ["available <= 10", "cost <= available"],
+    "initial_state": {"value": 1},
+    "steps": [{"input": [1], "replies": []}],
+    "expected_value": 4294967296
+  },
   "shrunk_from": {"available": 7, "cost": 7},
-  "reductions": [{"available": 6, "cost": 6}],
+  "reductions": [
+    {"available": 6, "cost": 6},
+    {"available": 5, "cost": 5},
+    {"available": 4, "cost": 4},
+    {"available": 3, "cost": 3},
+    {"available": 2, "cost": 2},
+    {"available": 1, "cost": 1}
+  ],
   "draws": [1, 1]
 }
 ```
@@ -155,7 +176,11 @@ vialcheck-generate replay --case reduced.json
 
 Replay is a separate process reading only the saved file. It validates the
 interface, the predicate and the domain, re-derives the case from the
-recorded draws and refuses an artifact whose draws do not reproduce it.
+recorded draws and refuses an artifact whose draws do not reproduce it:
+the draws are replayed strictly, so a draw outside its span width — for
+example the draws `[0, 5]` against the case `available == 0, cost == 0`,
+whose second draw can only ever be recorded as `0` — is refused with the
+`draw_replay_mismatch` diagnostic (exit 2) instead of clamping.
 Exit 0 means the case passed on this build; exit 1 reports the divergence
 with the same envelope shape as `check`. The reduced witness fails on the
 original build and passes on the corrected build, so replay after restart

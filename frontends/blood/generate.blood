@@ -432,8 +432,10 @@ fn cmd_replay(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
     let case_id = case.id.clone();
 
     // The recorded draws must reproduce the case through the same generator
-    // mapping before the case is evaluated.
-    let tape = std.Tape.replaying(reduced.draws.clone());
+    // mapping before the case is evaluated. Strict replay: a draw past its
+    // span width is a drift, so out-of-span draws (for example [0, 5] for a
+    // case (0, 0)) are refused instead of silently clamping to the span.
+    let tape = std.Tape.replaying_strict(reduced.draws.clone());
     let derived_available = tape.uint_span(0u64, AVAILABLE_MAX);
     let derived_cost = tape.uint_span(0u64, derived_available);
     let mismatch = match std.tape.check_exact(tape) {

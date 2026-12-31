@@ -33,11 +33,11 @@ vialcheck bundle check PORTABLE_DIR
 ```
 
 `portable check` refuses, with exit 2 and a distinct diagnostic, a missing
-mandatory file (`portable.json`, `bundle.json`, any member, `SHA256SUMS`,
-`VERSION`, `share/doc/INSTALL.md`), a digest mismatch, an unsafe manifest
-path (absolute or containing `..`), or a portable `external_inputs` list
-that does not bind exactly to the source bundle's `external_tools` (same
-count; every entry matched by name, digest and note).
+mandatory file (`portable.json`, `bundle.json`, any member, `SHA256SUMS`),
+a digest mismatch, an unsafe manifest path (absolute or containing `..`),
+or a portable `external_inputs` list that differs from the source bundle's
+`external_tools`. Each declaration keeps its name, digest, obtaining note
+and source order.
 `bundle check` on the portable directory then reproduces the minimal bundle
 verdict: the recipient replay needs only the copied bundle and the declared
 external inputs, obtained separately.
@@ -79,9 +79,10 @@ The replay runs ONE checker procedure for every case:
    the bundled replay source and check the receipt's statement against its
    proof symbol, recording `kernel_replay: accepted|rejected` as evidence.
 
-The same procedure produces the positive result and both negative
-behaviours; separate valid portable manifests carry the negative variants
-and the positive artifact is never mutated.
+The same procedure checks the matching executable and the refusal cases.
+The verifier exercises removal, digest changes, and duplicate replacement
+on separate copies of the manifest. It also checks that a different
+executable is refused against the intact bundle before replay.
 
 ## Limits
 

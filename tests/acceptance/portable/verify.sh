@@ -23,7 +23,8 @@ wasmtime=${WASMTIME:-wasmtime}
 
 command -v blood >/dev/null || { echo "blood not found in PATH" >&2; exit 1; }
 : "${BLOOD_STD_STORE:?BLOOD_STD_STORE is required}"
-command -v "$LEAN" >/dev/null || { echo "LEAN executable not found: $LEAN" >&2; exit 1; }
+lean_source=$(command -v "$LEAN") || { echo "LEAN executable not found: $LEAN" >&2; exit 1; }
+lean_source="$(cd -- "$(dirname -- "$lean_source")" && pwd)/$(basename -- "$lean_source")"
 command -v python3 >/dev/null || { echo "python3 not found in PATH" >&2; exit 1; }
 command -v wasm-tools >/dev/null || { echo "wasm-tools not found in PATH" >&2; exit 1; }
 command -v "$wasmtime" >/dev/null || { echo "wasmtime not found: $wasmtime" >&2; exit 1; }
@@ -64,7 +65,7 @@ mkdir -p "$project"
 cp "$root/tests/fixtures/trust/Model.lean" "$root/tests/fixtures/trust/Proof.lean" \
    "$root/tests/fixtures/trust/Assumptions.txt" "$project/"
 cp "$work/rollback.wasm" "$cap/consume.bir" "$cap/capture.json" "$project/"
-"$LEAN" --version > "$project/lean-version.txt"
+"$lean_source" --version > "$project/lean-version.txt"
 
 python3 - "$project" <<'PY'
 import hashlib, json, sys
@@ -97,7 +98,7 @@ for target in bir wasm; do
         bir)  statement=debitOrder;     symbol=debit_projection ;;
         wasm) statement=rollbackKeeps;  symbol=rollback_projection ;;
     esac
-    (cd "$project" && "$LEAN" --run "$root/lean/Obligations/Generate.lean" \
+    (cd "$project" && "$lean_source" --run "$root/lean/Obligations/Generate.lean" \
         descriptor-$target.json > obligations-$target.json) || fail "obligation generation ($target)"
     "$cli" proof check --project "$project" --report obligations-$target.json \
         --goal "ledger-transitions/$target/debit/anchor/arithmetic" --statement "$statement" \
@@ -106,7 +107,7 @@ for target in bir wasm; do
         || { cat "$project/$target-proof.json" >&2; fail "proof check ($target)"; }
 done
 
-python3 - "$project" "$LEAN" "$CAPTURE_COMPILER" <<'PY'
+python3 - "$project" "$lean_source" "$CAPTURE_COMPILER" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 project = Path(sys.argv[1])
@@ -241,7 +242,7 @@ assert receipt["goal"]["target_digest"] == record["root_artifact_sha256"]
 spec = next(m for m in record["members"] if m["role"] == "specification")
 proof = next(m for m in record["members"] if m["node"] == "replay.sources")
 symbol = "rollback_projection"
-work = Path(tempfile.mkdtemp())
+work = Path(tempfile.mkdtemp(dir=work_dir))
 (work / "All.lean").write_bytes(
     (bundle / spec["stored"]).read_bytes() + b"\n" + (bundle / proof["stored"]).read_bytes() + b"\n"
     + ("example : %s := %s\n" % (receipt["statement"], symbol)).encode()
@@ -369,18 +370,48 @@ test "$status" -eq 2 || { echo "check-changed: exit $status (expected 2)" >&2; e
 grep -Fq 'external input does not match the source bundle declaration' "$output/check-changed.log" \
     || { echo "check-changed: wrong diagnostic" >&2; exit 1; }
 
+# Replace one declaration with a duplicate of another while keeping the count.
+mkdir -p "$work/check-duplicate"
+cp -R "$recipient/bundle" "$work/check-duplicate/portable"
+python3 - "$work/check-duplicate/portable/portable.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+manifest = json.loads(path.read_text(encoding="utf-8"))
+tools = manifest["external_inputs"]
+assert len(tools) >= 2 and tools[0] != tools[1], tools
+tools[0] = tools[1]
+path.write_text(json.dumps(manifest), encoding="utf-8")
+PYTHON
+status=0
+"$cli" bundle portable check "$work/check-duplicate/portable" > "$output/check-duplicate.log" 2>&1 || status=$?
+test "$status" -eq 2 || fail "check-duplicate: exit $status (expected 2)"
+grep -Fq 'external input does not match the source bundle declaration' "$output/check-duplicate.log" \
+    || fail "check-duplicate: wrong diagnostic"
+
+# A different executable on an intact bundle must be refused before replay.
+status=0
+diagnostic=$(checker_procedure "$recipient/bundle/portable.json" /bin/false "$work" "$work/wrong-checker-result.json") || status=$?
+test "$status" -eq 3 || fail "wrong-checker: exit $status (expected 3)"
+test "$diagnostic" = "external input digest mismatch: the resolved checker does not match the declared digest" \
+    || fail "wrong-checker: wrong diagnostic: $diagnostic"
+test ! -e "$work/wrong-checker-result.json" || fail "wrong-checker: replay produced an output"
+printf '%s\n' "$diagnostic" > "$output/wrong-checker.log"
+
 # --- audit ---------------------------------------------------------------------
 {
     echo "# Portable integration audit"
     echo "revision: $revision"
-    echo "base: the #49 draft flow (real kernel receipts on both targets; the wasm bundle replayed)"
+    echo "base: the merged #49 reference flow (real kernel receipts on both targets; the wasm bundle replayed)"
     echo "structural layer: bundle check (source), portable pack/check, recipient bundle copy"
-    echo "kernel layer: the recipient replay with the staged external checker, verified against"
+    echo "kernel layer: the recipient replay with the resolved external checker, verified against"
     echo "  the declared digest before replaying; outcome recorded as evidence"
     echo "comparison: the portable recipient outcome matches the minimal replay"
     echo "  (structural fields and kernel records compared separately)"
     echo "controls: restricted snapshot excluded; safe-path pack/check refusals;"
-    echo "  missing declared checker refused; mismatched staged checker digest refused"
+    echo "  missing, altered and duplicate declarations refused; wrong checker refused before replay"
     echo "host: $(uname -s)-$(uname -m)"
 } > "$output/audit.txt"
 

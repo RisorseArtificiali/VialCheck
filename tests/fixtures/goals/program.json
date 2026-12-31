@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "property_id": "rollback",
+  "profile": "development",
+  "target": "source",
+  "target_digest": "ddbc0718746b2f60cf91af001dcdc0a7b798418447d8d013f1b86d6508fc87c3",
+  "specification_sha256": "01ec0bbdbdfbea7fb80f2a2fabfe54152fce796423b1ae0cd8ff43d9b5315877",
+  "assumptions_sha256": "395e5be1f691ad2272c6e4295ba6621217df36cb5947d51e009a2031f119ade9",
+  "entrypoints": [
+    "obligation_fixture.pure",
+    "obligation_fixture.machine",
+    "obligation_fixture.effectful"
+  ],
+  "functions": [
+    {
+      "id": "obligation_fixture.pure",
+      "operations": [
+        {
+          "id": "add",
+          "kind": "arithmetic",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 4,
+            "column": 5
+          },
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": []
+        }
+      ]
+    },
+    {
+      "id": "obligation_fixture.machine",
+      "operations": [
+        {
+          "id": "initial",
+          "kind": "initialize",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 8,
+            "column": 5
+          },
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": []
+        },
+        {
+          "id": "iterate",
+          "kind": "loop",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 10,
+            "column": 5
+          },
+          "bound": 3,
+          "callee": null,
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "initial"
+          ]
+        },
+        {
+          "id": "buffer",
+          "kind": "memory",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 12,
+            "column": 9
+          },
+          "bound": 2,
+          "callee": null,
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "iterate"
+          ]
+        },
+        {
+          "id": "call",
+          "kind": "call",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 13,
+            "column": 9
+          },
+          "bound": null,
+          "callee": "obligation_fixture.helper",
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "buffer"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "obligation_fixture.helper",
+      "operations": [
+        {
+          "id": "advance",
+          "kind": "step",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 20,
+            "column": 5
+          },
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "premises": [
+            "P1"
+          ],
+          "dependencies": []
+        }
+      ]
+    },
+    {
+      "id": "obligation_fixture.effectful",
+      "operations": [
+        {
+          "id": "read",
+          "kind": "effect",
+          "source": {
+            "path": "tests/fixtures/goals/program.blood",
+            "line": 28,
+            "column": 5
+          },
+          "bound": null,
+          "callee": null,
+          "contract": "FixtureProvider.read",
+          "premises": [
+            "P1",
+            "P2"
+          ],
+          "dependencies": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,369 @@
+namespace vialcheck_cache;
+
+// CLI surface for the dependency-aware cache (issue 36): the version 1
+// cache report, the per-entry status against the current inputs, and the
+// per-goal invalidation chain explanations. The status and explain commands
+// compare each stored obligation claim with the current report, approved
+// specification and Lean tool identity, and walk the dependency graph to
+// explain every invalidation chain. See docs/reference/invalidate.md.
+
+@derive(std.Json)
+struct Usage {
+    schema_version: u32,
+    ok: bool,
+    diagnostic: str,
+}
+
+@derive(std.Json)
+pub struct StatusRow {
+    pub key: str,
+    pub kind: str,
+    pub goal_id: str,
+    pub status: str,
+    pub reasons: Vec<str>,
+    pub changed: Vec<str>,
+    pub chains: Vec<Vec<str>>,
+}
+
+@derive(std.Json, Copy)
+pub struct StatusCounts {
+    pub valid: u32,
+    pub invalidated: u32,
+    pub unknown: u32,
+    pub unresolved: u32,
+    pub recorded: u32,
+}
+
+@derive(std.Json)
+pub struct StatusReport {
+    pub schema_version: u32,
+    pub report: str,
+    pub entries: Vec<StatusRow>,
+    pub counts: StatusCounts,
+}
+
+@derive(std.Json)
+pub struct Explain {
+    pub schema_version: u32,
+    pub goal: str,
+    pub entries: Vec<StatusRow>,
+}
+
+priv fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print(text)? } catch { std.os.Errno { .. } => () };
+}
+
+fn usage_failure() -> u8 needs { std.os.Libc } {
+    let text = std.json.encode(Usage {
+        schema_version: 1u32,
+        ok: false,
+        diagnostic: "usage: vialcheck cache report [--project PATH] | status --project PATH --report PATH [--lean PATH] | explain --project PATH --report PATH --goal GOAL [--lean PATH]",
+    });
+    emit("${text}\n");
+    return 2u8;
+}
+
+struct Options {
+    ok: bool,
+    diagnostic: str,
+    project: str,
+    report: str,
+    goal: str,
+    lean: str,
+}
+
+priv fn parse_options(args: Vec<str>, start: u64, need_report: bool, need_goal: bool) -> Options {
+    let project = ".";
+    let report = "";
+    let goal = "";
+    let lean = "lean";
+    let index: u64 = start;
+    while index < args.len() {
+        let flag = args[index].clone();
+        if index + 1u64 >= args.len() {
+            return Options { ok: false, diagnostic: "missing option value", project: project, report: report, goal: goal, lean: lean };
+        }
+        let value = args[index + 1u64].clone();
+        if value.is_empty() || value.starts_with("--") {
+            return Options { ok: false, diagnostic: "invalid option value", project: project, report: report, goal: goal, lean: lean };
+        }
+        if flag == "--project" {
+            project = value;
+        } else if flag == "--report" {
+            report = value;
+        } else if flag == "--goal" {
+            goal = value;
+        } else if flag == "--lean" {
+            lean = value;
+        } else {
+            return Options { ok: false, diagnostic: "unknown cache option", project: project, report: report, goal: goal, lean: lean };
+        }
+        index += 2u64;
+    }
+    if need_report && report.is_empty() {
+        return Options { ok: false, diagnostic: "--report is required", project: project, report: report, goal: goal, lean: lean };
+    }
+    if need_goal && goal.is_empty() {
+        return Options { ok: false, diagnostic: "--goal is required", project: project, report: report, goal: goal, lean: lean };
+    }
+    return Options { ok: true, diagnostic: "", project: project, report: report, goal: goal, lean: lean };
+}
+
+fn resolve_tool(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    if name.contains("/") {
+        return name.clone();
+    }
+    for (key, value) in std.sys.Env.vars() {
+        if key != "PATH" {
+            continue;
+        }
+        for dir in value.split(":") {
+            if dir == "" {
+                continue;
+            }
+            let candidate = "${dir}/${name}";
+            let st = std.sys.Fs.stat(candidate) ?? continue;
+            if st.kind is std.sys.FileKind.File {
+                let resolved = std.sys.Fs.resolve(candidate) ?? return candidate.clone();
+                return resolved;
+            }
+        }
+    }
+    return "";
+}
+
+fn read_report_text(project: str, report: str) -> Option<str> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(report)) ?? return Option.None;
+    return Option.Some { value: text };
+}
+
+// One obligation entry's status against the current inputs.
+priv struct CurrentInputs {
+    report_text: str,
+    assumptions_sha256: str,
+    specification_sha256: str,
+    lean_sha256: str,
+}
+
+priv fn evaluate(
+    key: str,
+    payload_text: str,
+    stored_closure: std.json.Value,
+    inputs: CurrentInputs,
+) -> StatusRow {
+    let report_text = inputs.report_text;
+    let assumptions_sha256 = inputs.assumptions_sha256;
+    let specification_sha256 = inputs.specification_sha256;
+    let lean_sha256 = inputs.lean_sha256;
+    let payload = std.json.decode<vialcheck_cache_store.ObligationPayload>(payload_text)
+        ?? return StatusRow {
+            key: key.clone(),
+            kind: "obligation",
+            goal_id: "",
+            status: "unknown",
+            reasons: ["stored payload is unreadable"],
+            changed: [],
+            chains: [],
+        };
+    let claim = payload.claim;
+    let row = StatusRow {
+        key: key.clone(),
+        kind: "obligation",
+        goal_id: claim.goal_id.clone(),
+        status: "valid",
+        reasons: [],
+        changed: [],
+        chains: [],
+    };
+    let graph = match vialcheck_cache_dependencies.parse(report_text) {
+        Option.Some { value: parsed } => parsed,
+        Option.None => {
+            return StatusRow {
+                key: key.clone(),
+                kind: "obligation",
+                goal_id: claim.goal_id.clone(),
+                status: "unknown",
+                reasons: ["the current report is unreadable"],
+                changed: [],
+                chains: [],
+            };
+        },
+    };
+    let present = false;
+    for node in graph.goals {
+        if node.id == claim.goal_id {
+            present = true;
+        }
+    }
+    if !present {
+        row.status = "unresolved";
+        row.reasons.push("the goal is absent from the current report");
+        return row;
+    }
+    let closure = vialcheck_cache_dependencies.closure(graph, claim.goal_id);
+    if !closure.known {
+        row.status = "unknown";
+        row.reasons.push("current dependency scope is unknown; recompute conservatively");
+        return row;
+    }
+    if claim.assumptions_sha256 != assumptions_sha256 {
+        row.reasons.push("the approved assumptions changed");
+    }
+    if claim.specification_sha256 != specification_sha256 {
+        row.reasons.push("the approved specification changed");
+    }
+    if claim.lean_sha256 != lean_sha256 {
+        row.reasons.push("the Lean tool identity changed");
+    }
+    if claim.scope_sha256 == "" {
+        row.reasons.push("recorded under unknown dependency scope");
+    }
+    let stored = decode_scope(stored_closure);
+    let changed = vialcheck_cache_dependencies.changed_ids(stored, closure.entries);
+    for id in changed {
+        row.changed.push(id.clone());
+    }
+    if changed.len() > 0u64 {
+        row.reasons.push("dependency scope changed");
+        for path in vialcheck_cache_dependencies.chains(graph, claim.goal_id, changed) {
+            row.chains.push(path.clone());
+        }
+    }
+    if row.reasons.len() > 0u64 {
+        row.status = "invalidated";
+    }
+    return row;
+}
+
+fn empty_scope() -> Vec<vialcheck_cache_dependencies.ScopeEntry> {
+    let empty: Vec<vialcheck_cache_dependencies.ScopeEntry> = [];
+    return empty;
+}
+
+fn decode_scope(scope: std.json.Value) -> Vec<vialcheck_cache_dependencies.ScopeEntry> {
+    return std.json.decode<Vec<vialcheck_cache_dependencies.ScopeEntry>>(std.json.encode(scope)) ?? empty_scope();
+}
+
+pub fn command_run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.os.Libc } {
+    if args.len() < 2u64 {
+        return usage_failure();
+    }
+    if args[1] == "report" {
+        let options = parse_options(args, 2u64, false, false);
+        if !options.ok {
+            return usage_failure();
+        }
+        let rep = vialcheck_cache_store.report(options.project);
+        emit("${std.json.encode(rep)}\n");
+        return 0u8;
+    }
+    if args[1] == "status" || args[1] == "explain" {
+        let options = parse_options(args, 2u64, true, args[1] == "explain");
+        if !options.ok {
+            let text = std.json.encode(Usage { schema_version: 1u32, ok: false, diagnostic: options.diagnostic });
+            emit("${text}\n");
+            return 2u8;
+        }
+        let report_text = match read_report_text(options.project, options.report) {
+            Option.Some { value: text } => text,
+            Option.None => {
+                let text = std.json.encode(Usage { schema_version: 1u32, ok: false, diagnostic: "cannot read the obligation report" });
+                emit("${text}\n");
+                return 2u8;
+            },
+        };
+        let assumptions_sha256 = vialcheck_cache_dependencies.report_assumptions(report_text);
+        let specification_sha256 = report_specification(report_text);
+        let lean_path = resolve_tool(options.lean);
+        let lean_sha256 = "";
+        if lean_path != "" {
+            lean_sha256 = vialcheck_cache_store.file_sha256(lean_path);
+        }
+        let cache_report = vialcheck_cache_store.report(options.project);
+        let rows: Vec<StatusRow> = [];
+        let counts = StatusCounts { valid: 0u32, invalidated: 0u32, unknown: 0u32, unresolved: 0u32, recorded: 0u32 };
+        for entry in cache_report.entries {
+            if entry.kind != "obligation" || !entry.valid {
+                if entry.kind == "artifact" && entry.valid {
+                    rows.push(StatusRow {
+                        key: entry.key.clone(),
+                        kind: "artifact",
+                        goal_id: "",
+                        status: "recorded",
+                        reasons: [],
+                        changed: [],
+                        chains: [],
+                    });
+                } else {
+                    rows.push(StatusRow {
+                        key: entry.key.clone(),
+                        kind: entry.kind.clone(),
+                        goal_id: "",
+                        status: "invalidated",
+                        reasons: ["the stored entry is corrupt or partial"],
+                        changed: [],
+                        chains: [],
+                    });
+                }
+                continue;
+            }
+            match vialcheck_cache_store.lookup(options.project, "obligation", entry.key) {
+                Option.Some { value: loaded } => {
+                    let row = evaluate(
+                        entry.key,
+                        loaded.payload,
+                        loaded.entry.closure,
+                        CurrentInputs {
+                            report_text: report_text.clone(),
+                            assumptions_sha256: assumptions_sha256.clone(),
+                            specification_sha256: specification_sha256.clone(),
+                            lean_sha256: lean_sha256.clone(),
+                        },
+                    );
+                    if args[1] == "explain" && row.goal_id != options.goal {
+                        continue;
+                    }
+                    rows.push(row);
+                },
+                Option.None => {},
+            }
+        }
+        for row in rows {
+            if row.status == "valid" {
+                counts.valid += 1u32;
+            } else if row.status == "invalidated" {
+                counts.invalidated += 1u32;
+            } else if row.status == "unknown" {
+                counts.unknown += 1u32;
+            } else if row.status == "unresolved" {
+                counts.unresolved += 1u32;
+            } else {
+                counts.recorded += 1u32;
+            }
+        }
+        if args[1] == "explain" {
+            let out = Explain { schema_version: 1u32, goal: options.goal.clone(), entries: rows };
+            emit("${std.json.encode(out)}\n");
+        } else {
+            let out = StatusReport {
+                schema_version: 1u32,
+                report: options.report.clone(),
+                entries: rows,
+                counts: counts,
+            };
+            emit("${std.json.encode(out)}\n");
+        }
+        return 0u8;
+    }
+    return usage_failure();
+}
+
+fn report_specification(report_text: str) -> str {
+    let report = std.json.decode<std.json.Value>(report_text) ?? std.json.Value.Null;
+    let field = report.get("specification_sha256") ?? std.json.Value.Null;
+    match field.as_str() {
+        Option.Some { value: text } => return text.clone(),
+        Option.None => return "",
+    }
+}
+

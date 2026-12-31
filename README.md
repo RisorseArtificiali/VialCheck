@@ -96,6 +96,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Generate proof obligations](docs/reference/goals.md)
 - [Check a proof obligation](docs/reference/tactics.md)
 - [Reuse cached runs and proofs](docs/reference/cache.md)
+- [Invalidate transitive dependencies](docs/reference/invalidate.md)
 
 ## Governance
 

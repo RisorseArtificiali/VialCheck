@@ -1,0 +1,30 @@
+namespace qualify_fixture;
+
+// Invalidations fixture (issue 36): the diamond dependency. The root
+// premise feeds the left and right steps, which feed the combined top;
+// disjoint is independent of all of them. Behavior must match the
+// approved specification on every pinned case.
+pub fn root_premise(balance: u32) -> u32 {
+    return balance;
+}
+
+pub fn left_step(balance: u32) -> u32 {
+    return root_premise(balance);
+}
+
+pub fn right_step(balance: u32) -> u32 {
+    return root_premise(balance);
+}
+
+pub fn top_combine(balance: u32) -> u32 {
+    let l = left_step(balance);
+    let r = right_step(balance);
+    if l < r {
+        return l;
+    }
+    return r;
+}
+
+pub fn disjoint_solo(balance: u32) -> u32 {
+    return balance + 1u32;
+}

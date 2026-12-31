@@ -18,6 +18,7 @@ pub struct Entry {
     pub key: str,
     pub payload_sha256: str,
     pub scope: std.json.Value,
+    pub closure: std.json.Value,
 }
 
 @derive(std.Json)
@@ -32,8 +33,9 @@ pub struct ArtifactClaim {
 
 @derive(std.Json)
 pub struct ObligationClaim {
-    pub report_sha256: str,
+    pub assumptions_sha256: str,
     pub specification_sha256: str,
+    pub scope_sha256: str,
     pub goal_id: str,
     pub statement: str,
     pub proof_symbol: str,
@@ -97,48 +99,6 @@ pub struct Outcome {
 struct Loaded {
     entry: Entry,
     payload: str,
-}
-
-@derive(std.Json)
-struct UsageDiagnostic {
-    schema_version: u32,
-    ok: bool,
-    diagnostic: str,
-}
-
-fn usage_failure() -> u8 needs { std.os.Libc } {
-    let text = std.json.encode(UsageDiagnostic {
-        schema_version: 1u32,
-        ok: false,
-        diagnostic: "usage: vialcheck cache report [--project PATH]",
-    });
-    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
-    return 2u8;
-}
-
-pub fn command_run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
-    if args.len() < 2u64 || args[1] != "report" {
-        return usage_failure();
-    }
-    let project = ".";
-    let index: u64 = 2u64;
-    while index < args.len() {
-        if args[index] != "--project" {
-            return usage_failure();
-        }
-        if index + 1u64 >= args.len() {
-            return usage_failure();
-        }
-        let value = args[index + 1u64];
-        if value.is_empty() || value.starts_with("--") {
-            return usage_failure();
-        }
-        project = value;
-        index += 2u64;
-    }
-    let rep = report(project);
-    let _ = try { std.os.print("${std.json.encode(rep)}\n")? } catch { std.os.Errno { .. } => () };
-    return 0u8;
 }
 
 pub fn file_sha256(path: str) -> str needs { std.sys.Fs } {
@@ -213,7 +173,7 @@ pub fn lookup(project: str, kind: str, key: str) -> Option<Loaded> needs { std.s
     }
 }
 
-pub fn publish(project: str, kind: str, key: str, payload: str, move scope: std.json.Value) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+pub fn publish(project: str, kind: str, key: str, payload: str, move scope: std.json.Value, move closure: std.json.Value) -> Outcome needs { std.sys.Fs, std.sys.Process } {
     match lookup(project, kind, key) {
         Option.Some { value: found } => return outcome_hit(key, found.payload),
         Option.None => {},
@@ -246,6 +206,7 @@ pub fn publish(project: str, kind: str, key: str, payload: str, move scope: std.
         key: key.clone(),
         payload_sha256: digest,
         scope: scope,
+        closure: closure,
     };
     let entry_bytes = std.bytes.of_str(std.json.encode(entry));
     std.sys.Fs.write_atomic("${staged}/entry.json", entry_bytes.view_of()) ?? return outcome_failure(key, "cannot write the staged entry");
@@ -317,7 +278,7 @@ pub fn artifact_publish(project: str, claim: ArtifactClaim, report_value: std.js
     let key = artifact_key(claim);
     let payload_text = "{\"schema_version\":1,\"kind\":\"${KIND_ARTIFACT}\",\"claim\":${claim_text},\"report\":${std.json.encode(report_value)}}";
     let scope = std.json.decode<std.json.Value>(claim_text) ?? std.json.Value.Null;
-    let outcome = publish(project, KIND_ARTIFACT.clone(), key, payload_text, scope);
+    let outcome = publish(project, KIND_ARTIFACT.clone(), key, payload_text, scope, std.json.Value.Null);
     return outcome.ok;
 }
 
@@ -343,12 +304,12 @@ pub fn obligation_lookup(project: str, claim: ObligationClaim) -> Option<Obligat
     }
 }
 
-pub fn obligation_publish(project: str, claim: ObligationClaim, receipt_value: std.json.Value) -> bool needs { std.sys.Fs, std.sys.Process } {
+pub fn obligation_publish(project: str, claim: ObligationClaim, receipt_value: std.json.Value, move closure: std.json.Value) -> bool needs { std.sys.Fs, std.sys.Process } {
     let claim_text = std.json.encode(claim);
     let key = obligation_key(claim);
     let payload_text = "{\"schema_version\":1,\"kind\":\"${KIND_OBLIGATION}\",\"claim\":${claim_text},\"receipt\":${std.json.encode(receipt_value)}}";
     let scope = std.json.decode<std.json.Value>(claim_text) ?? std.json.Value.Null;
-    let outcome = publish(project, KIND_OBLIGATION.clone(), key, payload_text, scope);
+    let outcome = publish(project, KIND_OBLIGATION.clone(), key, payload_text, scope, closure);
     return outcome.ok;
 }
 

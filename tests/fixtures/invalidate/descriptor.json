@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "property_id": "invalidate",
+  "profile": "development",
+  "target": "source",
+  "target_digest": "d1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+  "specification_sha256": "edccfd3cd39ca7751e45800133c67f539303bb49797c228256a06539e0731817",
+  "assumptions_sha256": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3",
+  "entrypoints": [
+    "qualify_fixture.top",
+    "qualify_fixture.left",
+    "qualify_fixture.right",
+    "qualify_fixture.root",
+    "qualify_fixture.disjoint"
+  ],
+  "functions": [
+    {
+      "id": "qualify_fixture.root",
+      "operations": [
+        {
+          "kind": "arithmetic",
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "id": "premise",
+          "source": {
+            "path": "tests/acceptance/invalidate/program.blood",
+            "line": 4,
+            "column": 5
+          },
+          "premises": [
+            "P1"
+          ],
+          "dependencies": []
+        }
+      ]
+    },
+    {
+      "id": "qualify_fixture.left",
+      "operations": [
+        {
+          "kind": "arithmetic",
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "id": "step",
+          "source": {
+            "path": "tests/acceptance/invalidate/program.blood",
+            "line": 8,
+            "column": 5
+          },
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "goal:invalidate/source/qualify_fixture.root/premise/arithmetic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qualify_fixture.right",
+      "operations": [
+        {
+          "kind": "arithmetic",
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "id": "step",
+          "source": {
+            "path": "tests/acceptance/invalidate/program.blood",
+            "line": 12,
+            "column": 5
+          },
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "goal:invalidate/source/qualify_fixture.root/premise/arithmetic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qualify_fixture.top",
+      "operations": [
+        {
+          "kind": "arithmetic",
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "id": "combine",
+          "source": {
+            "path": "tests/acceptance/invalidate/program.blood",
+            "line": 16,
+            "column": 5
+          },
+          "premises": [
+            "P1"
+          ],
+          "dependencies": [
+            "goal:invalidate/source/qualify_fixture.left/step/arithmetic",
+            "goal:invalidate/source/qualify_fixture.right/step/arithmetic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qualify_fixture.disjoint",
+      "operations": [
+        {
+          "kind": "arithmetic",
+          "bound": null,
+          "callee": null,
+          "contract": null,
+          "id": "solo",
+          "source": {
+            "path": "tests/acceptance/invalidate/program.blood",
+            "line": 20,
+            "column": 5
+          },
+          "premises": [
+            "P1"
+          ],
+          "dependencies": []
+        }
+      ]
+    }
+  ],
+  "statement_bindings": [
+    {
+      "goal_id": "invalidate/source/qualify_fixture.root/premise/arithmetic",
+      "statement": "rootRegular"
+    },
+    {
+      "goal_id": "invalidate/source/qualify_fixture.left/step/arithmetic",
+      "statement": "leafRegular"
+    },
+    {
+      "goal_id": "invalidate/source/qualify_fixture.right/step/arithmetic",
+      "statement": "regular"
+    },
+    {
+      "goal_id": "invalidate/source/qualify_fixture.top/combine/arithmetic",
+      "statement": "regular"
+    },
+    {
+      "goal_id": "invalidate/source/qualify_fixture.disjoint/solo/arithmetic",
+      "statement": "regular"
+    }
+  ]
+}

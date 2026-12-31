@@ -80,6 +80,13 @@ rejected and invalidated.
 obligation. `counts` reflects valid entries only; invalid entries stay listed
 with `"valid": false` until a producer republishes or the storage is cleared.
 
+## Transitive invalidation
+
+Cached obligations bind to their dependency closures; an indirect premise
+edit invalidates every dependent proof and preserves disjoint evidence.
+See [invalidate.md](invalidate.md) for the dependency graph, the chain
+explanations and the conservative unknown-scope behavior.
+
 ## Limits
 
 - Entries are retained per project and never evicted by this issue; clearing

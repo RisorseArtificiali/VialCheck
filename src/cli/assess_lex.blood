@@ -1,0 +1,200 @@
+namespace vialcheck_assess_lex;
+
+pub struct Token {
+    pub text: str,
+    pub kind: str,
+    pub line: u64,
+    pub column: u64,
+}
+
+fn is_high_byte(byte: u8) -> bool {
+    byte > 127
+}
+
+fn is_ident_start(byte: u8) -> bool {
+    (byte >= 'a' && byte <= 'z') ||
+        (byte >= 'A' && byte <= 'Z') ||
+        byte == '_' ||
+        is_high_byte(byte)
+}
+
+fn is_ident_continue(byte: u8) -> bool {
+    is_ident_start(byte) || (byte >= '0' && byte <= '9')
+}
+
+fn is_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+pub fn tokenize(source: str) -> Vec<Token> {
+    let tokens: Vec<Token> = [];
+    let i: u64 = 0u64;
+    let line: u64 = 1u64;
+    let column: u64 = 1u64;
+    let len = source.len();
+
+    while i < len {
+        let byte = source.byte(i);
+
+        if byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n' {
+            if byte == '\n' {
+                line = line + 1u64;
+                column = 1u64;
+            } else {
+                column = column + 1u64;
+            }
+            i = i + 1;
+            continue;
+        }
+
+        if byte == '/' && i + 1 < len {
+            let next = source.byte(i + 1);
+            if next == '/' {
+                i = i + 2;
+                column = column + 2u64;
+                while i < len {
+                    let comment_byte = source.byte(i);
+                    if comment_byte == '\n' {
+                        break;
+                    }
+                    i = i + 1;
+                    column = column + 1u64;
+                }
+                continue;
+            }
+            if next == '*' {
+                let start = i;
+                let start_line = line;
+                let start_column = column;
+                i = i + 2;
+                column = column + 2u64;
+                let closed = false;
+                while i + 1 < len {
+                    if source.byte(i) == '*' && source.byte(i + 1) == '/' {
+                        i = i + 2;
+                        column = column + 2u64;
+                        closed = true;
+                        break;
+                    }
+                    if source.byte(i) == '\n' {
+                        i = i + 1;
+                        line = line + 1u64;
+                        column = 1u64;
+                    } else {
+                        i = i + 1;
+                        column = column + 1u64;
+                    }
+                }
+                if !closed {
+                    tokens.push(Token {
+                        text: source[start..i].clone(),
+                        kind: "diagnostic",
+                        line: start_line,
+                        column: start_column,
+                    });
+                    return tokens;
+                }
+                continue;
+            }
+        }
+
+        let start = i;
+        let start_line = line;
+        let start_column = column;
+
+        if byte == '"' {
+            i = i + 1;
+            column = column + 1u64;
+            let closed = false;
+            while i < len {
+                let string_byte = source.byte(i);
+                if string_byte == '\\' {
+                    i = i + 1;
+                    column = column + 1u64;
+                    if i < len {
+                        if source.byte(i) == '\n' {
+                            line = line + 1u64;
+                            column = 1u64;
+                        } else {
+                            column = column + 1u64;
+                        }
+                        i = i + 1;
+                    }
+                    continue;
+                }
+                if string_byte == '"' {
+                    i = i + 1;
+                    column = column + 1u64;
+                    closed = true;
+                    break;
+                }
+                if string_byte == '\n' {
+                    line = line + 1u64;
+                    column = 1u64;
+                } else {
+                    column = column + 1u64;
+                }
+                i = i + 1;
+            }
+            if !closed {
+                tokens.push(Token {
+                    text: source[start..i].clone(),
+                    kind: "diagnostic",
+                    line: start_line,
+                    column: start_column,
+                });
+                return tokens;
+            }
+            tokens.push(Token {
+                text: source[start..i].clone(),
+                kind: "string",
+                line: start_line,
+                column: start_column,
+            });
+            continue;
+        }
+
+        if is_ident_start(byte) {
+            i = i + 1;
+            column = column + 1u64;
+            while i < len && is_ident_continue(source.byte(i)) {
+                i = i + 1;
+                column = column + 1u64;
+            }
+            tokens.push(Token {
+                text: source[start..i].clone(),
+                kind: "identifier",
+                line: start_line,
+                column: start_column,
+            });
+            continue;
+        }
+
+        if is_digit(byte) {
+            i = i + 1;
+            column = column + 1u64;
+            while i < len && is_digit(source.byte(i)) {
+                i = i + 1;
+                column = column + 1u64;
+            }
+            tokens.push(Token {
+                text: source[start..i].clone(),
+                kind: "number",
+                line: start_line,
+                column: start_column,
+            });
+            continue;
+        }
+
+        i = i + 1;
+        column = column + 1u64;
+        tokens.push(Token {
+            text: source[start..i].clone(),
+            kind: "punctuation",
+            line: start_line,
+            column: start_column,
+        });
+    }
+
+    tokens
+}

@@ -1,0 +1,49 @@
+namespace vialcheck_assess_calls;
+
+pub struct Call {
+    pub caller: str,
+    pub callee: str,
+    pub qualifier: str,
+    pub line: u64,
+    pub column: u64,
+}
+
+fn is_keyword(text: str) -> bool {
+    return text == "fn" || text == "let" || text == "mut" ||
+        text == "pub" || text == "public" || text == "private" ||
+        text == "struct" || text == "enum" || text == "namespace" ||
+        text == "use" || text == "for" || text == "while" ||
+        text == "loop" || text == "if" || text == "else" ||
+        text == "match" || text == "return" || text == "break" ||
+        text == "continue" || text == "true" || text == "false";
+}
+
+pub fn calls(tokens: Vec<vialcheck_assess_lex.Token>,
+decls: Vec<vialcheck_assess_decl.Declaration>) -> Vec<Call> {
+    let found: Vec<Call> = [];
+    for decl in decls {
+        let i: u64 = decl.body_start;
+        while i + 1u64 < decl.body_end && i + 1u64 < tokens.len() {
+            if tokens[i].kind == "identifier" &&
+                tokens[i + 1u64].text == "(" &&
+                !is_keyword(tokens[i].text) {
+                let qualifier: str = if i >= decl.body_start + 2u64 &&
+                    tokens[i - 1u64].text == "." &&
+                    tokens[i - 2u64].kind == "identifier" {
+                    tokens[i - 2u64].text.clone()
+                } else {
+                    ""
+                };
+                found.push(Call {
+                    caller: decl.name.clone(),
+                    callee: tokens[i].text.clone(),
+                    qualifier: qualifier,
+                    line: tokens[i].line,
+                    column: tokens[i].column,
+                });
+            }
+            i += 1u64;
+        }
+    }
+    return found;
+}

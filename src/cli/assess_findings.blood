@@ -1,0 +1,161 @@
+namespace vialcheck_assess_findings;
+
+@derive(std.Json)
+pub struct Finding {
+  pub entry: str,
+  pub declaration: str,
+  pub target: str,
+  pub status: str,
+  pub reason: str,
+  pub line: u64,
+  pub column: u64,
+}
+
+fn has_name(names: Vec<str>, name: str) -> bool {
+  let i: u64 = 0;
+  while i < names.len() {
+    if names[i] == name {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+pub fn call_findings(
+  decls: Vec<vialcheck_assess_decl.Declaration>,
+  calls: Vec<vialcheck_assess_calls.Call>,
+  external_services: Vec<str>,
+  entry: str
+) -> Vec<Finding> {
+  let findings: Vec<Finding> = [];
+  let callers: Vec<str> = vialcheck_assess_graph.reachable(decls, calls, entry);
+  let i: u64 = 0;
+  while i < calls.len() {
+    let call = calls[i];
+    if has_name(callers, call.caller) {
+      let qualifier: str = call.qualifier.clone();
+      let callee: str = call.callee.clone();
+      if qualifier.len() > 0 {
+        if has_name(external_services, qualifier) {
+          let target: str = "${qualifier}.${callee}";
+          findings.push(Finding {
+            entry: entry.clone(),
+            declaration: call.caller.clone(),
+            target: target,
+            status: "contract_required".clone(),
+            reason: "external service requires a contract".clone(),
+            line: call.line,
+            column: call.column,
+          });
+        } else {
+          findings.push(Finding {
+            entry: entry.clone(),
+            declaration: call.caller.clone(),
+            target: callee,
+            status: "unsupported".clone(),
+            reason: "unresolved qualified call".clone(),
+            line: call.line,
+            column: call.column,
+          });
+        }
+      } else {
+        let known: bool = false;
+        let j: u64 = 0;
+        while j < decls.len() {
+          if decls[j].name == callee && has_name(callers, decls[j].name) {
+            known = true;
+          }
+          j = j + 1;
+        }
+        if known {
+          let callee_callers: Vec<str> = vialcheck_assess_graph.reachable(
+            decls,
+            calls,
+            callee
+          );
+          if has_name(callee_callers, call.caller) {
+            findings.push(Finding {
+              entry: entry.clone(),
+              declaration: call.caller.clone(),
+              target: callee,
+              status: "unsupported".clone(),
+              reason: "recursive call".clone(),
+              line: call.line,
+              column: call.column,
+            });
+          } else {
+            findings.push(Finding {
+              entry: entry.clone(),
+              declaration: call.caller.clone(),
+              target: callee,
+              status: "supported".clone(),
+              reason: "".clone(),
+              line: call.line,
+              column: call.column,
+            });
+          }
+        } else {
+          findings.push(Finding {
+            entry: entry.clone(),
+            declaration: call.caller.clone(),
+            target: callee,
+            status: "unsupported".clone(),
+            reason: "unresolved or dynamic call".clone(),
+            line: call.line,
+            column: call.column,
+          });
+        }
+      }
+    }
+    i = i + 1;
+  }
+  return findings;
+}
+pub fn operation_findings(
+tokens: Vec<vialcheck_assess_lex.Token>,
+decls: Vec<vialcheck_assess_decl.Declaration>,
+call_edges: Vec<vialcheck_assess_calls.Call>,
+entry: str) -> Vec<Finding> {
+  let out: Vec<Finding> = [];
+  let reachable = vialcheck_assess_graph.reachable(decls.clone(), call_edges, entry);
+  let d: u64 = 0;
+  while d < decls.len() {
+    let decl = decls[d];
+    if has_name(reachable, decl.name) {
+      let i: u64 = decl.body_start;
+      while i < decl.body_end {
+        let tok = tokens[i];
+        let recognized = true;
+        let status: str = "supported".clone();
+        let reason: str = "".clone();
+        if tok.text == "+" || tok.text == "-" || tok.text == "*" || tok.text == "<" || tok.text == ">" {
+          reason = "supported arithmetic or comparison".clone();
+        } else if tok.text == "if" {
+          reason = "supported branch".clone();
+        } else if tok.text == "=" && i > decl.body_start && i + 1u64 < decl.body_end && tokens[i - 1u64].kind == "identifier" && tokens[i + 1u64].text != "=" {
+          reason = "local state update".clone();
+        } else if tok.text == "for" || tok.text == "while" || tok.text == "loop" {
+          status = "unsupported".clone();
+          reason = "unsupported initial control flow".clone();
+        } else {
+          recognized = false;
+        }
+        if recognized {
+          out.push(Finding {
+            entry: entry.clone(),
+            declaration: decl.name.clone(),
+            target: tok.text.clone(),
+            status: status,
+            reason: reason,
+            line: tok.line,
+            column: tok.column,
+          });
+        }
+        i = i + 1u64;
+      }
+    }
+    d = d + 1u64;
+  }
+  return out;
+}

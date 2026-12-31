@@ -1,0 +1,236 @@
+namespace vialcheck_assess;
+
+@derive(std.Json)
+pub struct Counts {
+    pub supported: u64,
+    pub contract_required: u64,
+    pub unsupported: u64,
+}
+
+@derive(std.Json)
+pub struct Report {
+    pub schema_version: u32,
+    pub source: str,
+    pub entries: Vec<str>,
+    pub ok: bool,
+    pub diagnostic: str,
+    pub counts: Counts,
+    pub findings: Vec<vialcheck_assess_findings.Finding>,
+}
+
+pub fn make_report(
+    source: str,
+    entries: Vec<str>,
+    findings: Vec<vialcheck_assess_findings.Finding>,
+    diagnostic: str,
+) -> Report {
+    let supported = 0u64;
+    let contract_required = 0u64;
+    let unsupported = 0u64;
+
+    for finding in findings {
+        if finding.status == "supported" {
+            supported += 1u64;
+        } else if finding.status == "contract_required" {
+            contract_required += 1u64;
+        } else if finding.status == "unsupported" {
+            unsupported += 1u64;
+        }
+    }
+
+    Report {
+        schema_version: 1u32,
+        source: source.clone(),
+        entries: entries.clone(),
+        ok: diagnostic == "",
+        diagnostic: diagnostic.clone(),
+        counts: Counts {
+            supported: supported,
+            contract_required: contract_required,
+            unsupported: unsupported,
+        },
+        findings: findings.clone(),
+    }
+}
+
+fn service_names(tokens: Vec<vialcheck_assess_lex.Token>) -> Vec<str> {
+    let found: Vec<str> = [];
+    let i: u64 = 0u64;
+    while i + 2u64 < tokens.len() {
+        if tokens[i].text == "extern"
+            && tokens[i + 1u64].text == "service"
+            && tokens[i + 2u64].kind == "identifier" {
+            found.push(tokens[i + 2u64].text.clone());
+        }
+        i = i + 1u64;
+    }
+    found
+}
+
+fn selected_entries(decls: Vec<vialcheck_assess_decl.Declaration>, entry: str) -> Vec<str> {
+    let selected: Vec<str> = [];
+    for decl in decls {
+        if (entry == "" && decl.is_public) || decl.name == entry {
+            selected.push(decl.name.clone());
+        }
+    }
+    selected
+}
+
+pub fn assess_source(source: str, label: str, entry: str) -> Report {
+    let tokens = vialcheck_assess_lex.tokenize(source);
+    for token in tokens {
+        if token.kind == "diagnostic" {
+            return make_report(label, [], [], "invalid Blood syntax");
+        }
+    }
+    let decls = vialcheck_assess_decl.declarations(tokens.clone());
+    let entries = selected_entries(decls, entry);
+    if entries.len() == 0u64 {
+        return make_report(label, [], [], "entry not found");
+    }
+    let external = service_names(tokens);
+    let edges = vialcheck_assess_calls.calls(tokens.clone(), decls.clone());
+    let out: Vec<vialcheck_assess_findings.Finding> = [];
+    for selected in entries {
+        let call_results = vialcheck_assess_findings.call_findings(decls, edges, external, selected);
+        for finding in call_results {
+            out.push(finding.clone());
+        }
+        let operation_results = vialcheck_assess_findings.operation_findings(tokens, decls, edges, selected);
+        for finding in operation_results {
+            out.push(finding.clone());
+        }
+    }
+    make_report(label, entries, out, "")
+}
+pub fn emit(report: Report, json: bool) -> u8 needs { std.os.Libc } {
+    if (json) {
+        let _ = try { std.os.print("${std.json.encode(report)}\n")? } catch { std.os.Errno { .. } => () };
+    } else {
+        let diagnostic = report.diagnostic;
+
+        let _ = try { std.os.print("source ${report.source}\n")? } catch { std.os.Errno { .. } => () };
+        for entry in report.entries {
+            let _ = try { std.os.print("entry ${entry}\n")? } catch { std.os.Errno { .. } => () };
+        }
+        let _ = try { std.os.print("supported ${report.counts.supported}\n")? } catch { std.os.Errno { .. } => () };
+        let _ = try { std.os.print("contract_required ${report.counts.contract_required}\n")? } catch { std.os.Errno { .. } => () };
+        let _ = try { std.os.print("unsupported ${report.counts.unsupported}\n")? } catch { std.os.Errno { .. } => () };
+        for finding in report.findings {
+            let line = finding.line;
+            let column = finding.column;
+            let entry = finding.entry;
+            let declaration = finding.declaration;
+            let target = finding.target;
+            let status = finding.status;
+            let reason = finding.reason;
+            let _ = try { std.os.print("${report.source}:${line}:${column} ${entry} ${declaration} ${target} ${status} ${reason}\n")? } catch { std.os.Errno { .. } => () };
+        }
+        if (diagnostic != "") {
+            let _ = try { std.os.print("${diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+        }
+    }
+    if (report.ok) {
+        return 0u8;
+    }
+    return 1u8;
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let project = ".";
+    let source = "";
+    let entry = "";
+    let json = false;
+    let i = 1u64;
+    let project_seen = false;
+    let source_seen = false;
+    let entry_seen = false;
+
+    while i < args.len() {
+
+        if args[i] == "--json" {
+            json = true;
+            i = i + 1u64;
+            continue;
+        }
+
+        if args[i] == "--project" {
+            if project_seen {
+                return emit(make_report(source, [], [], "duplicate --project option; specify --project PATH once"), json);
+            }
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") || args[i + 1u64] == "" {
+                return emit(make_report(source, [], [], "missing value for --project; use --project PATH"), json);
+            }
+            project = args[i + 1u64].clone();
+            project_seen = true;
+            i = i + 2u64;
+            continue;
+        }
+
+        if args[i] == "--source" {
+            if source_seen {
+                return emit(make_report(source, [], [], "duplicate --source option; specify --source PATH once"), json);
+            }
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") || args[i + 1u64] == "" {
+                return emit(make_report(source, [], [], "missing value for --source; use --source PATH"), json);
+            }
+            source = args[i + 1u64].clone();
+            source_seen = true;
+            i = i + 2u64;
+            continue;
+        }
+
+        if args[i] == "--entry" {
+            if entry_seen {
+                return emit(make_report(source, [], [], "duplicate --entry option; specify --entry NAME once"), json);
+            }
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") || args[i + 1u64] == "" {
+                return emit(make_report(source, [], [], "missing value for --entry; use --entry NAME"), json);
+            }
+            entry = args[i + 1u64].clone();
+            entry_seen = true;
+            i = i + 2u64;
+            continue;
+        }
+
+        return emit(make_report(source, [], [], "unknown assess option; use --project PATH, --source PATH, --entry NAME, or --json"), json);
+    }
+
+    if !source_seen {
+        source = discover_source(project) ?? return emit(
+            make_report(project, [], [], "cannot select one Blood source; use --source PATH"), json);
+    }
+
+    let path = if source.starts_with("/") {
+        source.clone()
+    } else {
+        "${project}/${source}"
+    };
+    if !path.ends_with(".blood") {
+        return emit(make_report(path, [], [], "assess expects a Blood source file ending in .blood"), json);
+    }
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))
+        ?? return emit(make_report(source, [], [], "unable to read source; check that --source PATH exists and is readable"), json);
+    return emit(assess_source(text, path, entry), json);
+}
+
+
+fn discover_source(project: str) -> Option<str> needs { std.sys.Fs } {
+    let root = std.sys.Fs.resolve(project) ?? return Option.None;
+    let listing = std.sys.Fs.list_lossless(root) ?? return Option.None;
+    if listing.invalid.len() != 0u64 { return Option.None; }
+    let chosen = "";
+    for entry in listing.entries {
+        if entry.name.ends_with(".blood") && entry.name != "package.blood" {
+            let path = "${root}/${entry.name}";
+            let stat = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return Option.None;
+            if stat.kind is std.sys.FileKind.File {
+                if chosen != "" { return Option.None; }
+                chosen = path.clone();
+            }
+        }
+    }
+    if chosen == "" { return Option.None; }
+    return Option.Some { value: chosen };
+}

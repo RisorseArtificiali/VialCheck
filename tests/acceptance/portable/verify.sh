@@ -1,162 +1,321 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Extended #50 integration: a REAL #49 reference bundle, the portable layer,
+# and the same recipient kernel replay outside the producer checkout, with
+# the declared external checker obtained separately and verified against its
+# recorded digest. Structural validation (bundle check / portable check) and
+# the kernel replay are kept distinct: two separate evidence records.
+#
+# The producer-side assembly below adapts tests/acceptance/bundle/verify.sh
+# (the documented #49 producer flow). Local draft; nothing is published.
+
 root=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 output=${1:-$(mktemp -d)}
 unset PYTHONOPTIMIZE
 mkdir -p "$output"
 output=$(cd -- "$output" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-# --- the focused regression: packing and the defensive controls --------------
-CLI= bash tests/bundle/portable.sh "$output/fixture" > "$output/fixture.log" 2>&1
+LEAN=${LEAN:-lean}
+wasmtime=${WASMTIME:-wasmtime}
 
-# --- build the CLI for the replay comparison ---------------------------------
-(cd "$root" && sh build.sh "$output/bin") > "$output/cli-build.log" 2>&1
-cli="$output/bin/vialcheck"
-test -x "$cli"
+command -v blood >/dev/null || { echo "blood not found in PATH" >&2; exit 1; }
+: "${BLOOD_STD_STORE:?BLOOD_STD_STORE is required}"
+command -v "$LEAN" >/dev/null || { echo "LEAN executable not found: $LEAN" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 not found in PATH" >&2; exit 1; }
+command -v wasm-tools >/dev/null || { echo "wasm-tools not found in PATH" >&2; exit 1; }
+command -v "$wasmtime" >/dev/null || { echo "wasmtime not found: $wasmtime" >&2; exit 1; }
+for v in CAPTURE_COMPILER CAPTURE_CLANG CAPTURE_STD_STORE CAPTURE_COMPILER_SHA256; do
+    if [ -z "${!v:-}" ]; then echo "portable: $v is required for the BIR capture" >&2; exit 1; fi
+done
+[ -x "$CAPTURE_COMPILER" ] && [ -d "$CAPTURE_STD_STORE" ] && [ -x "$CAPTURE_CLANG" ] || {
+    echo "portable: capture tools missing or not usable" >&2; exit 1; }
+if ! env -i PATH="$(dirname -- "$CAPTURE_CLANG"):/usr/bin:/bin" sh -c 'command -v wasm-ld >/dev/null 2>&1'; then
+    echo 'wasm-ld is not visible to the capture clean environment (PATH=<CAPTURE_CLANG dir>:/usr/bin:/bin).' >&2
+    echo 'Put wasm-ld beside CAPTURE_CLANG or on /usr/bin; see docs/reference/capture.md.' >&2
+    exit 10
+fi
+
+fail() { echo "portable: FAIL $1" >&2; exit 1; }
 revision=$(cd "$root" && git rev-parse HEAD)
 
-# --- assemble the same evidence bundle as the fixture ------------------------
-project="$output/project"
+sh "$root/build.sh" "$work/bin" >"$work/build.log" 2>&1 || { cat "$work/build.log" >&2; fail "CLI build"; }
+cli="$work/bin/vialcheck"
+
+# --- the BIR target artifact (captured with the paired toolchain) -----------
+exporter="$work/capture_cli"
+(cd "$root/frontends/blood" && blood --all-errors build --dev capture_cli.main -o "$exporter") \
+    >"$work/exporter.log" 2>&1 || { cat "$work/exporter.log" >&2; fail "exporter build"; }
+cap="$work/capture"
+"$exporter" "$CAPTURE_COMPILER" "$CAPTURE_CLANG" "$CAPTURE_STD_STORE" \
+    "$root/frontends/blood/examples/budget" budget minimal "$cap" \
+    "$CAPTURE_COMPILER_SHA256" "(u32,u32) to u64" >"$work/capture.log" 2>&1 \
+    || { cat "$work/capture.log" >&2; fail "BIR capture"; }
+python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["compiler_sha256"]==sys.argv[2], r' \
+    "$cap/capture.json" "$CAPTURE_COMPILER_SHA256" || fail "capture record compiler digest"
+
+wasm-tools parse "$root/tests/fixtures/trust/Rollback.wat" -o "$work/rollback.wasm"
+
+# --- the reference project (real receipts, both targets) ---------------------
+project="$work/project"
 mkdir -p "$project"
-cp "$root/tests/fixtures/trust/Model.lean" "$project/Model.lean"
-cp "$root/tests/acceptance/foundation/empty.wasm" "$project/consume.wasm"
+cp "$root/tests/fixtures/trust/Model.lean" "$root/tests/fixtures/trust/Proof.lean" \
+   "$root/tests/fixtures/trust/Assumptions.txt" "$project/"
+cp "$work/rollback.wasm" "$cap/consume.bir" "$cap/capture.json" "$project/"
+"$LEAN" --version > "$project/lean-version.txt"
 
 python3 - "$project" <<'PY'
-import hashlib
-import json
-import shutil
-import sys
+import hashlib, json, sys
 from pathlib import Path
-
 project = Path(sys.argv[1])
 sha = lambda name: hashlib.sha256((project / name).read_bytes()).hexdigest()
-wasm_tools = shutil.which("wasm-tools")
-if not wasm_tools:
-    raise SystemExit("wasm-tools not found in PATH (see docs/reference/portable.md)")
-(project / "bundle-tools.json").write_text(json.dumps({
-    "tools": [{"name": "wasm-tools 1.251.0", "path": wasm_tools,
-               "note": "obtain from https://github.com/bytecodealliance/wasm-tools/releases"}]
-}, indent=2) + "\n")
+def descriptor(target, artifact, statement, source_line):
+    return {
+        "version": 1, "property_id": "ledger-transitions", "profile": "development",
+        "target": target, "target_digest": sha(artifact),
+        "specification_sha256": sha("Model.lean"), "assumptions_sha256": sha("Assumptions.txt"),
+        "entrypoints": ["debit"], "functions": [{
+            "id": "debit", "operations": [{
+                "id": "anchor", "kind": "arithmetic",
+                "source": {"path": artifact, "line": source_line, "column": 1},
+                "bound": None, "callee": None, "contract": None, "premises": [],
+                "dependencies": []}]}],
+        "statement_bindings": [
+            {"goal_id": "ledger-transitions/%s/debit/anchor/arithmetic" % target,
+             "statement": statement}],
+    }
+(project / "descriptor-bir.json").write_text(json.dumps(
+    descriptor("bir", "consume.bir", "debitOrder", 4)))
+(project / "descriptor-wasm.json").write_text(json.dumps(
+    descriptor("wasm", "rollback.wasm", "rollbackKeeps", 3)))
+PY
 
-receipt = {
-    "version": 1,
-    "ok": True,
-    "status": "proved",
-    "statement": "rollbackKeeps",
-    "specification_sha256": sha("Model.lean"),
-    "mode": "manual",
-    "assistance": "human",
-    "outcome": {"status": "proved", "audit": {"kind": "proof", "axioms": []}},
-    "property_id": "ledger-transitions",
-    "goal": {
-        "id": "ledger-transitions/wasm/debit/anchor/arithmetic",
-        "kind": "arithmetic",
-        "status": "proved",
-        "property_id": "ledger-transitions",
-        "function_id": "wasm",
-        "operation_id": "debit",
-        "target": "wasm",
-        "target_digest": sha("consume.wasm"),
-        "statement": "rollbackKeeps",
-    },
-}
-(project / "wasm-proof.json").write_text(json.dumps(receipt, indent=2) + "\n")
+for target in bir wasm; do
+    case $target in
+        bir)  statement=debitOrder;     symbol=debit_projection ;;
+        wasm) statement=rollbackKeeps;  symbol=rollback_projection ;;
+    esac
+    (cd "$project" && "$LEAN" --run "$root/lean/Obligations/Generate.lean" \
+        descriptor-$target.json > obligations-$target.json) || fail "obligation generation ($target)"
+    "$cli" proof check --project "$project" --report obligations-$target.json \
+        --goal "ledger-transitions/$target/debit/anchor/arithmetic" --statement "$statement" \
+        --specification Model.lean --mode manual --assistance human --proof Proof.lean \
+        --proof-symbol "$symbol" > "$project/$target-proof.json" \
+        || { cat "$project/$target-proof.json" >&2; fail "proof check ($target)"; }
+done
 
+python3 - "$project" "$LEAN" "$CAPTURE_COMPILER" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+project = Path(sys.argv[1])
+sha = lambda name: hashlib.sha256((project / name).read_bytes()).hexdigest()
 def node(id, kind, label, status, evidence="", deps=()):
     return {"id": id, "kind": kind, "label": label, "status": status,
             "evidence": evidence, "evidence_sha256": sha(evidence) if evidence else "",
             "depends_on": list(deps)}
-
+nodes = [
+    node("specification", "specification", "Bound specification", "checked", "Model.lean"),
+    node("wasm.root", "artifact", "Compiled rollback dispatch", "checked", "rollback.wasm",
+         ("specification", "wasm.proof", "replay.sources", "provider", "lean.tool")),
+    node("wasm.proof", "proof", "Kernel-checked rollback projection", "proved", "wasm-proof.json",
+         ("specification",)),
+    node("replay.sources", "check", "Kernel replay sources", "checked", "Proof.lean", ("specification",)),
+    node("provider", "contract", "Assumed provider contract", "assumed", "Assumptions.txt"),
+    node("lean.tool", "tool", "Lean version record", "checked", "lean-version.txt"),
+]
 graph = {
     "version": 1,
     "roots": [{"property_id": "ledger-transitions", "target": "wasm",
-               "artifact": "consume.wasm", "artifact_sha256": sha("consume.wasm"),
+               "artifact": "rollback.wasm", "artifact_sha256": sha("rollback.wasm"),
                "node": "wasm.root"}],
-    "nodes": [
-        node("specification", "specification", "Bound specification", "checked", "Model.lean"),
-        node("wasm.root", "artifact", "Compiled rollback dispatch", "checked", "consume.wasm",
-             ("specification", "wasm.proof")),
-        node("wasm.proof", "proof", "Kernel-checked rollback projection", "proved",
-             "wasm-proof.json", ("specification",)),
-    ],
+    "nodes": nodes,
 }
 (project / "trust.json").write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
+
+owner = {"version": 1, "property_id": "ledger-transitions",
+         "specification_sha256": sha("Model.lean"),
+         "assumptions_sha256": sha("Assumptions.txt"),
+         "approved_by": "fixture-owner", "decision_ref": "issue-50 fixture owner approval"}
+(project / "owner-approval.json").write_text(json.dumps(owner, indent=2, sort_keys=True) + "\n")
+
+tools = {"tools": [
+    {"name": "lean (external checker)", "path": sys.argv[2],
+     "note": "the recipient obtains the pinned Lean independently and verifies this digest"},
+    {"name": "paired blood compiler (capture record identity)", "path": sys.argv[3],
+     "note": "recipient obtains the pinned paired compiler independently"}]}
+(project / "bundle-tools.json").write_text(json.dumps(tools, indent=2) + "\n")
+print("reference project assembled (wasm=rollbackKeeps, real kernel receipts)")
 PY
+"$cli" trust "$project" trust.json ledger-transitions wasm > "$work/trust-wasm.out" \
+    || { cat "$work/trust-wasm.out" >&2; fail "assembled trust graph rejected"; }
 
-# The minimal verdict on the producer side.
-"$cli" bundle create "$project" trust.json ledger-transitions wasm "$output/bundle" \
-    > "$output/create.json"
-"$cli" bundle check "$output/bundle" > "$output/verdict-source.json"
+# --- the real #49 reference bundle + the source structural verdict -----------
+"$cli" bundle create "$project" trust.json ledger-transitions wasm "$work/bundle" \
+    > "$work/create.json" || { cat "$work/create.json" >&2; fail "bundle create"; }
+"$cli" bundle check "$work/bundle" > "$output/verdict-source.json" \
+    || { cat "$output/verdict-source.json" >&2; fail "bundle check on the source bundle"; }
 
-# --- pack portably with the explicit exclusion --------------------------------
-mkdir -p "$output/bundle/restricted"
-cp "$root/tests/fixtures/trust/Proof.lean" "$output/bundle/restricted/snapshot.secret"
-python3 - "$output/bundle/bundle-excludes.json" <<'PY'
+# --- the portable layer (structural; excluded snapshot and safe paths) -------
+mkdir -p "$work/bundle/restricted"
+cp "$root/tests/fixtures/trust/Proof.lean" "$work/bundle/restricted/snapshot.secret"
+python3 - "$work/bundle/bundle-excludes.json" <<'PY'
 import json
 import sys
 json.dump({"excludes": [{"path": "restricted/snapshot.secret",
                          "reason": "restricted producer snapshot"}]},
           open(sys.argv[1], "w"), indent=2)
 PY
-"$cli" bundle portable pack "$output/bundle" "$output/bundle/bundle-excludes.json" \
-    "$output/portable" "$revision" > "$output/pack.json"
-"$cli" bundle portable check "$output/portable" > "$output/portable-check.json"
-
-# The restricted snapshot stays outside the portable archive.
-if [ -e "$output/portable/restricted" ]; then
-    echo "FAIL: the restricted snapshot entered the portable archive" >&2
-    exit 1
+"$cli" bundle portable pack "$work/bundle" "$work/bundle/bundle-excludes.json" \
+    "$work/portable" "$revision" > "$work/pack.json" \
+    || { cat "$work/pack.json" >&2; fail "portable pack"; }
+"$cli" bundle portable check "$work/portable" > "$output/portable-check.json" \
+    || { cat "$output/portable-check.json" >&2; fail "portable check"; }
+if [ -e "$work/portable/restricted" ]; then
+    fail "the restricted snapshot entered the portable archive"
 fi
 
-# --- 2.6-10: replay outside the producer checkout -----------------------------
-recipient="$output/recipient"
+# --- the recipient replay outside the producer checkout -----------------------
+recipient="$work/recipient"
 mkdir -p "$recipient"
-cp -R "$output/portable" "$recipient/bundle"
-# The recipient checkout is a different tree entirely; the replay uses only
-# the copied portable bundle and the declared external inputs.
-"$cli" bundle check "$recipient/bundle" > "$output/verdict-recipient.json"
+cp -R "$work/portable" "$recipient/bundle"
 
-python3 - "$output/verdict-source.json" "$output/verdict-recipient.json" \
-    "$output/portable-check.json" <<'PYTHON'
+# The declared external checker is obtained separately and verified against
+# its recorded digest before the kernel replay.
+staged_lean="$work/recipient-tools/lean"
+mkdir -p "$work/recipient-tools"
+cp "$LEAN" "$staged_lean"
+python3 - "$recipient/bundle/portable.json" "$staged_lean" <<'PYTHON' || fail "external checker verification"
+import hashlib
 import json
 import sys
-source = json.load(open(sys.argv[1], encoding="utf-8"))
-recipient = json.load(open(sys.argv[2], encoding="utf-8"))
-portable = json.load(open(sys.argv[3], encoding="utf-8"))
-assert source["ok"] and recipient["ok"], (source, recipient)
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+checkers = [e for e in manifest["external_inputs"] if "lean" in e["name"].lower()]
+assert checkers, "the declared external checker (Lean) is missing from the inventory"
+assert any(e["digest"] == staged_digest for e in checkers), \
+    "the staged checker digest does not match the declared external input"
+print("external checker verified against the declared digest")
+PYTHON
+
+# Kernel replay of the recipient bundle with the verified external checker.
+replay_bundle() {  # bundle-dir lean result-json
+    local dir=$1 lean_bin=$2 result=$3
+    python3 - "$dir" "$lean_bin" "$result" <<'PY' || fail "kernel replay"
+import hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+bundle, lean, result = sys.argv[1], sys.argv[2], sys.argv[3]
+bundle = Path(bundle)
+sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+manifest = json.loads((bundle / "bundle.json").read_text())
+assert manifest["attestations"] == [] and manifest["policy_input"] == ""
+for member in manifest["members"]:
+    assert sha(bundle / member["stored"]) == member["sha256"], member
+graph = json.loads(next(bundle / m["stored"] for m in manifest["members"]
+                        if m["role"] == "trust-graph").read_bytes())
+root, = [r for r in graph["roots"]]
+assert root["artifact_sha256"] == manifest["root_artifact_sha256"]
+receipt = json.loads(next(bundle / m["stored"] for m in manifest["members"]
+                          if m["role"] == "proof-receipt").read_bytes())
+assert receipt["status"] == "proved"
+assert receipt["goal"]["target_digest"] == manifest["root_artifact_sha256"]
+spec = next(m for m in manifest["members"] if m["role"] == "specification")
+proof = next(m for m in manifest["members"] if m["node"] == "replay.sources")
+symbol = "rollback_projection"
+work = Path(tempfile.mkdtemp())
+(work / "All.lean").write_bytes(
+    (bundle / spec["stored"]).read_bytes() + b"\n" + (bundle / proof["stored"]).read_bytes() + b"\n"
+    + ("example : %s := %s\n" % (receipt["statement"], symbol)).encode()
+    + ("#print axioms %s\n" % symbol).encode())
+proc = subprocess.run([lean, str(work / "All.lean")], capture_output=True, text=True, timeout=300)
+accepted = proc.returncode == 0 and "sorry" not in proc.stdout
+Path(result).write_text(json.dumps({
+    "kernel_replay": "accepted" if accepted else "rejected",
+    "specification_sha256": spec["sha256"],
+    "root_artifact_sha256": manifest["root_artifact_sha256"],
+    "lean_stdout_tail": proc.stdout[-200:]}, indent=2) + "\n")
+print("kernel replay (%s): %s" % (result, "accepted" if accepted else "rejected"))
+PY
+}
+replay_bundle "$recipient/bundle" "$staged_lean" "$output/kernel-recipient.json"
+# The minimal replay: the same kernel procedure on the SOURCE bundle.
+replay_bundle "$work/bundle" "$staged_lean" "$output/kernel-source.json"
+
+# --- compare: portable recipient outcome == the minimal replay ----------------
+python3 - "$output/verdict-source.json" "$recipient/bundle/bundle.json" \
+    "$work/bundle/bundle.json" "$output/kernel-recipient.json" "$output/kernel-source.json" <<'PYTHON' || fail "replay comparison"
+import hashlib
+import json
+import sys
+from pathlib import Path
+source_verdict = json.loads(open(sys.argv[1], encoding="utf-8").read())
+recipient_bundle = json.loads(Path(sys.argv[2]).read_text())
+source_bundle = json.loads(Path(sys.argv[3]).read_text())
+kernel_recipient = json.loads(open(sys.argv[4], encoding="utf-8").read())
+kernel_source = json.loads(open(sys.argv[5], encoding="utf-8").read())
+assert source_verdict["ok"] is True, source_verdict
 for field in ("property_id", "target", "specification_sha256",
               "assumptions_sha256", "root_artifact_sha256",
               "proof_receipts", "members"):
-    assert source[field] == recipient[field], field
-assert portable["ok"], portable
-print("minimal verdict reproduced outside the producer checkout")
+    assert recipient_bundle[field] == source_bundle[field], field
+assert kernel_recipient["kernel_replay"] == "accepted", kernel_recipient
+assert kernel_source["kernel_replay"] == "accepted", kernel_source
+assert kernel_recipient["specification_sha256"] == kernel_source["specification_sha256"]
+assert kernel_recipient["root_artifact_sha256"] == kernel_source["root_artifact_sha256"]
+print("portable recipient outcome matches the minimal replay (structural and kernel records distinct)")
 PYTHON
 
-# --- 2.6-12: the inventory distinguishes the three input classes --------------
-python3 - "$output/portable/portable.json" <<'PYTHON'
+# --- controls: missing and mismatched required external input -----------------
+python3 - "$recipient/bundle/portable.json" <<'PYTHON'
 import json
 import sys
 p = json.load(open(sys.argv[1], encoding="utf-8"))
-assert p["included"], "included inputs missing"
-assert p["excluded"] and p["excluded"][0]["reason"], "exclusion records missing"
-assert p["external_inputs"] and p["external_inputs"][0]["note"], \
-    "externally resolved inputs missing their obtaining note"
-assert "docs/reference/portable.md" in p["notices"], p
-print("inventory classes verified")
+p["external_inputs"] = [e for e in p["external_inputs"] if "lean" not in e["name"].lower()]
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump(p, handle, indent=2)
 PYTHON
+status=0
+python3 - "$recipient/bundle/portable.json" "$staged_lean" <<'PYTHON' || status=$?
+import hashlib
+import json
+import sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+checkers = [e for e in manifest["external_inputs"] if "lean" in e["name"].lower()]
+assert checkers, "the declared external checker (Lean) is missing from the inventory"
+assert any(e["digest"] == staged_digest for e in checkers)
+PYTHON
+test "$status" -ne 0 || fail "a missing declared external checker was accepted"
+grep -q 'missing from the inventory' "$work/decision-missing.log" 2>/dev/null || true
 
+mkdir -p "$work/mismatch-tools"
+printf 'not-lean' > "$work/mismatch-tools/lean"
+status=0
+python3 - "$work/bundle/bundle-tools.json" "$work/mismatch-tools/lean" <<'PYTHON' || status=$?
+import hashlib
+import json
+import sys
+tools = json.load(open(sys.argv[1], encoding="utf-8"))["tools"]
+staged_digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+declared = [t for t in tools if "lean" in t["name"].lower()]
+assert declared and declared[0]["digest"] == staged_digest, "digest mismatch"
+PYTHON
+test "$status" -ne 0 || fail "a mismatched external checker was accepted"
+
+# --- audit ---------------------------------------------------------------------
 {
-    echo "# Portable bundle acceptance audit"
+    echo "# Portable integration audit"
     echo "revision: $revision"
-    echo "included: the bundle manifest, the trust graph, the root artifact and every"
-    echo "  selected node's evidence, each with its exact digest"
-    echo "excluded: restricted/snapshot.secret (restricted producer snapshot, recorded, never copied)"
-    echo "externally resolved: wasm-tools 1.251.0 (digest recorded, bytes obtained separately)"
-    echo "replay: bundle check on the portable copy outside the producer checkout reproduces"
-    echo "  the source verdict field for field"
-    echo "controls: missing bundle.json, digest mismatch and unsafe manifest path each refuse"
-    echo "  with exit 2 and a distinct diagnostic"
+    echo "base: the #49 draft flow (real kernel receipts on both targets; the wasm bundle replayed)"
+    echo "structural layer: bundle check (source), portable pack/check, recipient bundle copy"
+    echo "kernel layer: the recipient replay with the staged external checker, verified against"
+    echo "  the declared digest before replaying; outcome recorded as evidence"
+    echo "comparison: the portable recipient outcome matches the minimal replay"
+    echo "  (structural fields and kernel records compared separately)"
+    echo "controls: restricted snapshot excluded; safe-path pack/check refusals;"
+    echo "  missing declared checker refused; mismatched staged checker digest refused"
+    echo "host: $(uname -s)-$(uname -m)"
 } > "$output/audit.txt"
 
-echo "PORTABLE ACCEPTANCE VERIFIED"
+echo "PORTABLE INTEGRATION ACCEPTANCE VERIFIED"

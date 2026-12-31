@@ -1,0 +1,66 @@
+# Agent guide (example)
+
+Copy this file to `AGENTS.md` in a project that is verified with VialCheck
+and adapt the paths. It tells an agent how to work here: which workflows to
+use, what evidence to keep, and which decisions stay with the owner.
+
+## What this project uses
+
+VialCheck verifies this project's obligations against its Lean
+specification. Install the `vialcheck` CLI and Lean 4 (see the VialCheck
+README), keep the VialCheck checkout available as `VIALCHECK_ROOT` for the
+Lean obligations generator, and put `blood` on `PATH` when the project
+builds Blood sources. Versioned schemas for every JSON result live in the
+checkout under `schemas/`.
+
+## Workflows
+
+Use the shipped skills, in this order of escalation:
+
+1. `verify-project` — run the documented verification flow and read the
+   terminal verdicts from versioned JSON (`integrations/skills/verify-project/SKILL.md`).
+2. `resolve-proof` — attempt one bounded repair of an open obligation and
+   record the actual outcome (`integrations/skills/resolve-proof/SKILL.md`).
+3. `investigate-divergence` — compare two runs, classify what changed and
+   why, and report it (`integrations/skills/investigate-divergence/SKILL.md`).
+4. `review-specification` — review any proposed specification change and
+   enforce the owner approval gate (`integrations/skills/review-specification/SKILL.md`).
+
+Each skill lists its inputs, decisions, stop conditions and evidence.
+Follow them with the public CLI commands they show; the examples run
+verbatim in a project prepared by the recipe in `docs/reference/skills.md`
+of the VialCheck checkout. Deeper analysis that needs external replay
+engines is documented in that checkout under `docs/reference/` and is out
+of scope for these skills.
+
+## Non-negotiable gates
+
+- No agent approves a specification change. Any proposal that adds,
+  weakens or replaces an approved property or premise goes through
+  `spec review` with its `--origin` recorded, and lands only when the
+  owner's approval record binds the new file digests. The release profile
+  rejects every digest mismatch; a development-profile `provisional`
+  result is development evidence only.
+- Never make a verdict change by editing a statement, a premise or a
+  resource limit silently. Such a change is a proposal, and proposals wait
+  for the owner.
+- Record the actual assistance on every proof receipt (`human` or
+  `agent`) and never resubmit a rejected proof unchanged.
+
+## Evidence discipline
+
+Keep receipts, collected results and run diffs under the project's
+`evidence/` directory as the skills write them. Every JSON follows a
+versioned schema in the VialCheck checkout; a consumer reconstructs each
+terminal verdict from that JSON without the full project history. Name
+runs with the revision string your harness supplies and reuse it for every
+read.
+
+## Scope of this file
+
+This guide covers product use: verifying, repairing, investigating and
+proposing. Building VialCheck itself, its contributor CI and its private
+research inputs are governed by the VialCheck repository's own
+contributor documentation, not by this file. The skills above use only the
+installed CLI and public documentation; scheduling, model selection and
+retries belong to your harness, not to these instructions.

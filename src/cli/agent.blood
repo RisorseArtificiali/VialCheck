@@ -1,0 +1,182 @@
+namespace vialcheck_agent_command;
+
+@derive(std.Json)
+struct Summary {
+    id: str,
+    status: str,
+    reason: str,
+    next_step: str,
+}
+
+@derive(std.Json)
+struct Difference {
+    id: str,
+    previous_status: str,
+    previous_reason: str,
+    current_status: str,
+    current_reason: str,
+}
+
+@derive(std.Json)
+struct Response {
+    version: u32,
+    ok: bool,
+    kind: str,
+    revision: str,
+    previous_revision: str,
+    diagnostic: str,
+    goal: Option<vialcheck_agent_result.Goal>,
+    summaries: Vec<Summary>,
+    differences: Vec<Difference>,
+}
+
+fn response(kind: str, revision: str) -> Response {
+    Response {
+        version: 1u32, ok: true, kind: kind.clone(), revision: revision.clone(), previous_revision: "",
+        diagnostic: "", goal: Option.None, summaries: [], differences: [],
+    }
+}
+
+fn print_line(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn emit(report: Response, text: bool) -> u8 needs { std.os.Libc } {
+    if text {
+        print_line("agent ${report.kind} ${report.revision}");
+        if !report.diagnostic.is_empty() { print_line(report.diagnostic); }
+        for item in report.summaries {
+            print_line("${item.id} ${item.status} ${item.reason} ${item.next_step}");
+        }
+        for change in report.differences {
+            print_line("${change.id} ${change.previous_status} ${change.previous_reason} -> ${change.current_status} ${change.current_reason}");
+        }
+        if report.goal is Option.Some { value: goal } {
+            print_line(std.json.encode(goal));
+        }
+    } else {
+        print_line(std.json.encode(report));
+    }
+    return if report.ok { 0u8 } else { 2u8 };
+}
+
+fn invalid(kind: str, revision: str, message: str, text: bool) -> u8 needs { std.os.Libc } {
+    let report = response(kind, revision);
+    report.ok = false;
+    report.diagnostic = message.clone();
+    return emit(report, text);
+}
+
+fn load(root: str, name: str) -> Option<vialcheck_agent_result.Result> needs { std.sys.Fs } {
+    let input = vialcheck_spec_project_input.read(root, name);
+    if !input.ok { return Option.None; }
+    let decoded = std.json.decode<vialcheck_agent_result.Result>(input.text) ?? return Option.None;
+    return Option.Some { value: decoded };
+}
+
+fn summarize(goal: vialcheck_agent_result.Goal) -> Summary {
+    Summary {
+        id: goal.id.clone(), status: goal.status.clone(), reason: goal.reason.clone(),
+        next_step: vialcheck_agent_result.next_step(goal),
+    }
+}
+
+fn get_goal(goals: Vec<vialcheck_agent_result.Goal>, id: str) -> Option<vialcheck_agent_result.Goal> {
+    for goal in goals {
+        if goal.id == id { return Option.Some { value: goal.clone() }; }
+    }
+    return Option.None;
+}
+
+fn affected(goal: vialcheck_agent_result.Goal, key: str) -> bool {
+    if goal.source.path == key { return true; }
+    for premise in goal.premises {
+        if premise == key { return true; }
+    }
+    for dependency in goal.dependencies {
+        if dependency == key { return true; }
+    }
+    return false;
+}
+
+fn diff(current: vialcheck_agent_result.Result, previous: vialcheck_agent_result.Result) -> Vec<Difference> {
+    let changes: Vec<Difference> = [];
+    for next in current.goals {
+        let old = get_goal(previous.goals, next.id);
+        let before = match old { Option.Some { value } => value.status.clone(), _ => "absent", };
+        let reason = match old { Option.Some { value } => value.reason.clone(), _ => "", };
+        if before != next.status || reason != next.reason {
+            changes.push(Difference {
+                id: next.id.clone(), previous_status: before, previous_reason: reason,
+                current_status: next.status.clone(), current_reason: next.reason.clone(),
+            });
+        }
+    }
+    for old in previous.goals {
+        if get_goal(current.goals, old.id).is_none() {
+            changes.push(Difference {
+                id: old.id.clone(), previous_status: old.status.clone(), previous_reason: old.reason.clone(),
+                current_status: "absent", current_reason: "",
+            });
+        }
+    }
+    return changes;
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.len() < 5u64 {
+        return invalid("invalid", "", "usage: vialcheck agent ACTION PROJECT RESULT REVISION [ARGUMENTS] [--text]", false);
+    }
+    let text = args[args.len() - 1u64] == "--text";
+    let size = args.len() - if text { 1u64 } else { 0u64 };
+    let action = args[1u64].clone();
+    let expected = match action {
+        "collect" => 5u64, "next" => 5u64, "explain" => 6u64, "context" => 6u64,
+        "affected" => 6u64, "diff" => 7u64, _ => 0u64,
+    };
+    if size != expected { return invalid("invalid", "", "invalid agent action or arguments", text); }
+    let root = std.sys.Fs.resolve(args[2u64]) ?? return invalid("invalid", "", "invalid project directory", text);
+    if action == "collect" {
+        if text { return invalid("invalid", "", "collect emits a versioned JSON result", text); }
+        let collection = vialcheck_agent_collect.collect(root, args[3u64], args[4u64]);
+        if !collection.diagnostic.is_empty() { return invalid("invalid", "", collection.diagnostic, false); }
+        print_line(std.json.encode(collection.result));
+        return 0u8;
+    }
+    let current = load(root, args[3u64]) ?? return invalid("invalid", "", "cannot load agent result", text);
+    let diagnostic = vialcheck_agent_result.validate(current);
+    if !diagnostic.is_empty() { return invalid("invalid", "", diagnostic, text); }
+    if current.revision != args[4u64] {
+        return invalid("stale", current.revision, "requested revision differs from the result revision", text);
+    }
+
+    let report = response(action, current.revision);
+    if action == "next" {
+        for goal in current.goals {
+            if goal.status != "proved" {
+                report.summaries.push(summarize(goal));
+                break;
+            }
+        }
+    } else if action == "explain" || action == "context" {
+        let item = get_goal(current.goals, args[5u64]) ??
+            return invalid("stale", current.revision, "goal is absent from the requested revision", text);
+        report.summaries.push(summarize(item));
+        if action == "context" { report.goal = Option.Some { value: item }; }
+    } else if action == "affected" {
+        for goal in current.goals {
+            if affected(goal, args[5u64]) { report.summaries.push(summarize(goal)); }
+        }
+    } else {
+        let previous = load(root, args[5u64]) ??
+            return invalid("invalid", current.revision, "cannot load previous agent result", text);
+        let problem = vialcheck_agent_result.validate(previous);
+        if !problem.is_empty() { return invalid("invalid", current.revision, problem, text); }
+        if previous.revision != args[6u64] {
+            return invalid("stale", previous.revision, "requested previous revision differs from the result revision", text);
+        }
+        report.previous_revision = previous.revision.clone();
+        report.differences = diff(current, previous);
+    }
+    return emit(report, text);
+}

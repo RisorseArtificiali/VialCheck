@@ -10,6 +10,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 fixtures="$root/tests/fixtures/watch"
+LEAN=${LEAN:-lean}
+export LEAN
+command -v "$LEAN" >/dev/null || { echo "watch verify: Lean 4 (LEAN) not found: $LEAN" >&2; exit 1; }
 
 # The wired vialcheck CLI, built through the standard staging so the watch
 # command is part of the product build.
@@ -28,7 +31,7 @@ if [ "$probe_rc" -ne 2 ] || ! grep -q "usage: vialcheck watch" "$work/probe.out"
     exit 1
 fi
 
-python3 - "$cli" "$fixtures" "$output" <<'PYTHON'
+python3 - "$cli" "$fixtures" "$root" "$output" <<'PYTHON'
 import hashlib
 import json
 import os
@@ -37,7 +40,8 @@ import subprocess
 import sys
 import time
 
-cli, fixtures, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+cli, fixtures, root, out_dir = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+LEAN = os.environ.get("LEAN", "lean")
 
 WATCHED = ["proof-receipts.json", "receipts/monotonic-spend.json", "receipts/refund-once.json"]
 SETTLE = 0.4
@@ -361,12 +365,238 @@ if len(completes) == 2:
     check("recover fixed-goals", {g["id"]: g["status"] for g in fixed["goals"]}[
         "ledger.monotonic-spend"] == "open", "recovered state is revision A")
 
-# --- 2.4-09: an external reader reconstructs the one-shot verdict -----------
-for name in ("coalesce", "stale"):
+# --- frozen inputs: a mid-check edit cannot leak into the executing run ------
+# r1 (revision B) starts a slow check; while it executes, the live watched
+# inputs move to C. The check reads the frozen snapshot, so r1 must report
+# B's goal states, and only r2 reports C's.
+def freeze_scenario():
+    project = os.path.join(out_dir, "proj-freeze")
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(f"{fixtures}/revisions/a", project)
+    shutil.copy(f"{fixtures}/check.py", project)
+    open(os.path.join(project, "check-delay-ms"), "w", encoding="utf-8").write("1200")
+    events_path = os.path.join(out_dir, "events-freeze.jsonl")
+    env = dict(os.environ)
+    env["VC_CLI"] = cli
+    with open(events_path, "w", encoding="utf-8") as stream:
+        proc = subprocess.Popen(
+            [cli, "watch", ".", "--watch", WATCHED[0], "--watch", WATCHED[1],
+             "--watch", WATCHED[2], "--settle-ms", "400", "--poll-ms", "25",
+             "--max-runs", "2", "--", "python3", "check.py", "{revision}"],
+            cwd=project, stdout=stream, stderr=subprocess.DEVNULL, env=env,
+            start_new_session=True,
+        )
+    try:
+        def evs():
+            return read_events_path(events_path)
+        def wait_for(pred, timeout=20):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if pred(evs()): return
+                if proc.poll() is not None: return
+                time.sleep(0.02)
+            raise SystemExit("freeze scenario: waited event never arrived")
+        wait_for(lambda es: any(e["event"] == "watch_start" for e in es))
+        write_revision("b")(project)
+        wait_for(lambda es: any(e["event"] == "run_start" and e["run_id"] == "r1" for e in es))
+        # While r1's slow check executes, the live inputs jump to C: the run
+        # must keep reporting B's states from its frozen inputs.
+        write_revision("c")(project)
+        rc = proc.wait(timeout=30)
+    finally:
+        kill_group(proc)
+    events = read_events_path(events_path)
+    log.write(json.dumps({"scenario": "freeze", "exit": rc, "events": len(events)}) + "\n")
+    log.flush()
+    return project, rc, events
+
+project, rc, events = freeze_scenario()
+check_stream("freeze", events)
+check("freeze exit", rc == 0, f"exit {rc}")
+completes = by_type(events, "run_complete")
+check("freeze runs", [c["run_id"] for c in completes] == ["r1", "r2"],
+      f"completions {[c['run_id'] for c in completes]}")
+if len(completes) == 2:
+    frozen, moved = completes
+    check("freeze r1-frozen-goals", {g["id"]: g["status"] for g in frozen["goals"]} == {
+        "ledger.conservation": "proved",
+        "ledger.monotonic-spend": "proved",
+        "ledger.refund-once": "open",
+    }, f"r1 must report B's states from the frozen inputs: {frozen['goals']}")
+    check("freeze r1-verdict", frozen["verdict"] == "pass" and frozen["current"] is False,
+          f"{frozen['verdict']}/{frozen['current']}")
+    check("freeze r2-moved-goals", {g["id"]: g["status"] for g in moved["goals"]} == {
+        "ledger.conservation": "proved",
+        "ledger.monotonic-spend": "proved",
+        "ledger.refund-once": "proved",
+    }, f"r2 must report C's states: {moved['goals']}")
+    check("freeze r2-current", moved["current"] is True, "the moved state is the current one")
+
+# --- rejection controls: wrong-revision and undecodable result documents -----
+for name, wrapper, want_text in [
+    ("wrongrev", "check-wrongrev.py", "does not match the run revision"),
+    ("garbage", "check-garbage.py", "not a bound result document"),
+]:
     project = os.path.join(out_dir, f"proj-{name}")
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(f"{fixtures}/revisions/a", project)
+    shutil.copy(f"{fixtures}/{wrapper}", project)
     events_path = os.path.join(out_dir, f"events-{name}.jsonl")
-    with open(events_path, encoding="utf-8") as handle:
-        events = [json.loads(line) for line in handle if line.strip()]
+    env = dict(os.environ)
+    env["VC_CLI"] = cli
+    with open(events_path, "w", encoding="utf-8") as stream:
+        proc = subprocess.Popen(
+            [cli, "watch", ".", "--watch", WATCHED[1], "--settle-ms", "400",
+             "--max-runs", "1", "--", "python3", wrapper, "{revision}"],
+            cwd=project, stdout=stream, stderr=subprocess.DEVNULL, env=env,
+            start_new_session=True,
+        )
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if any(e["event"] == "watch_start" for e in read_events_path(events_path)):
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.02)
+        write_revision("c")(project)
+        rc = proc.wait(timeout=30)
+    finally:
+        kill_group(proc)
+    events = read_events_path(events_path)
+    log.write(json.dumps({"scenario": name, "exit": rc, "events": len(events)}) + "\n")
+    log.flush()
+    check_stream(name, events)
+    check(f"{name} exit", rc == 0, f"exit {rc}")
+    completes = by_type(events, "run_complete")
+    check(f"{name} single", len(completes) == 1, f"{len(completes)} completions")
+    if completes:
+        done = completes[0]
+        check(f"{name} verdict", done["verdict"] == "error", done["verdict"])
+        check(f"{name} no-results", by_type(events, "run_result") == [],
+              "a rejected output must not emit per-goal results")
+        check(f"{name} no-goals", done["goals"] == [], f"goals {done['goals']}")
+        check(f"{name} diagnostic", want_text in (done.get("diagnostic") or ""),
+              f"expected {want_text!r} in {done.get('diagnostic')!r}")
+
+# --- 2.4-07 affected results: the #36 invalidation contract inside watch -----
+def invalidate_scenario():
+    project = os.path.join(out_dir, "proj-invalidate")
+    shutil.rmtree(project, ignore_errors=True)
+    os.makedirs(project)
+    invalidate_fixtures = os.path.join(root, "tests/fixtures/invalidate")
+    shutil.copy(os.path.join(invalidate_fixtures, "GoalSpec.lean"), project)
+    descriptor = json.load(open(os.path.join(invalidate_fixtures, "descriptor.json"), encoding="utf-8"))
+    for binding in descriptor["statement_bindings"]:
+        leaf = binding["goal_id"].split("/")[2].split(".")[-1]
+        binding["statement"] = {"left": "leafRegular"}.get(leaf, binding["statement"])
+    json.dump(descriptor, open(os.path.join(project, "descriptor.json"), "w", encoding="utf-8"))
+    shutil.copy(os.path.join(invalidate_fixtures, "program.blood"), project)
+    shutil.copy(f"{fixtures}/check-cache.py", project)
+
+    def gen(descriptor_path, obligations_path):
+        generated = subprocess.run([LEAN, "--run", f"{root}/lean/Obligations/Generate.lean",
+                                    descriptor_path],
+                                   check=True, capture_output=True, text=True, timeout=300)
+        with open(obligations_path, "w", encoding="utf-8") as handle:
+            handle.write(generated.stdout)
+
+    gen(os.path.join(project, "descriptor.json"), os.path.join(project, "obligations.json"))
+    goals = json.load(open(os.path.join(project, "obligations.json"), encoding="utf-8"))["goals"]
+    for goal in goals:
+        proc = subprocess.run(
+            [cli, "proof", "check", "--project", ".", "--report", "obligations.json",
+             "--goal", goal["id"], "--statement", goal["statement"],
+             "--specification", "GoalSpec.lean", "--lean", LEAN],
+            cwd=project, capture_output=True, text=True, timeout=300,
+        )
+        if proc.returncode != 0:
+            raise SystemExit(f"cold check failed for {goal['id']}: {proc.returncode}")
+
+    events_path = os.path.join(out_dir, "events-invalidate.jsonl")
+    env = dict(os.environ)
+    env["VC_CLI"] = cli
+    env["LEAN"] = LEAN
+    with open(events_path, "w", encoding="utf-8") as stream:
+        proc = subprocess.Popen(
+            [cli, "watch", ".", "--watch", "descriptor.json", "--watch", "obligations.json",
+             "--settle-ms", "400", "--poll-ms", "25", "--max-runs", "1",
+             "--", "python3", "check-cache.py", "{revision}"],
+            cwd=project, stdout=stream, stderr=subprocess.DEVNULL, env=env,
+            start_new_session=True,
+        )
+    try:
+        def evs():
+            return read_events_path(events_path)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if any(e["event"] == "watch_start" for e in evs()):
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.02)
+        # The indirect premise edit: the shared root premise of the diamond.
+        # The regenerated obligations and the descriptor land together through
+        # atomic renames after the (slow) regeneration, so the settle window
+        # never sees the edited descriptor beside the stale report.
+        staged_descriptor = os.path.join(project, "descriptor.json.new")
+        staged_obligations = os.path.join(project, "obligations.json.new")
+        descriptor = json.load(open(os.path.join(project, "descriptor.json"), encoding="utf-8"))
+        for function in descriptor["functions"]:
+            if function["id"] == "qualify_fixture.root":
+                for operation in function["operations"]:
+                    operation["premises"] = ["P1", "P3"]
+        json.dump(descriptor, open(staged_descriptor, "w", encoding="utf-8"))
+        gen(staged_descriptor, staged_obligations)
+        os.replace(staged_descriptor, os.path.join(project, "descriptor.json"))
+        os.replace(staged_obligations, os.path.join(project, "obligations.json"))
+        rc = proc.wait(timeout=60)
+    finally:
+        kill_group(proc)
+    events = read_events_path(events_path)
+    log.write(json.dumps({"scenario": "invalidate", "exit": rc, "events": len(events)}) + "\n")
+    log.flush()
+    return project, rc, events
+
+project, rc, events = invalidate_scenario()
+check_stream("invalidate", events)
+check("invalidate exit", rc == 0, f"exit {rc}")
+completes = by_type(events, "run_complete")
+check("invalidate single", len(completes) == 1, f"{len(completes)} completions")
+goals_now = json.load(open(os.path.join(out_dir, "proj-invalidate", "obligations.json"),
+                           encoding="utf-8"))["goals"]
+fn_of = {g["id"]: g["id"].split("/")[2].split(".")[-1] for g in goals_now}
+diamond = sorted(gid for gid, fn in fn_of.items() if fn != "disjoint")
+disjoint = [gid for gid, fn in fn_of.items() if fn == "disjoint"]
+if completes:
+    done = completes[0]
+    check("invalidate verdict", done["verdict"] == "pass" and done["current"] is True,
+          f"{done['verdict']}/{done['current']}")
+    check("invalidate affected-exact", sorted(done.get("affected") or []) == diamond,
+          f"affected must be exactly the diamond: {sorted(done.get('affected') or [])} vs {diamond}")
+    check("invalidate affected-not-all",
+          sorted(done.get("affected") or []) != sorted(g["id"] for g in done["goals"]),
+          "affected evidence must not equate every reported goal")
+    states = {g["id"]: g["status"] for g in done["goals"]}
+    check("invalidate disjoint-intact", all(states.get(d) == "proved" for d in disjoint),
+          f"the disjoint goal must stay proved: {states}")
+    check("invalidate diamond-open", all(states.get(g) == "open" for g in diamond),
+          f"the affected diamond goals must be open: {states}")
+    chains = done.get("chains") or []
+    check("invalidate chains-present", len(chains) >= 4, f"chains {chains}")
+    top_chains = [c for c in chains if c.split(" <- ")[0].split("/")[2].split(".")[-1] == "top"]
+    check("invalidate top-branches",
+          len(top_chains) == 2 and all(c.rstrip().endswith("root/premise/arithmetic") for c in top_chains),
+          f"the top goal must explain both branches to the edited premise: {top_chains}")
+
+# --- 2.4-09: an external reader reconstructs the one-shot verdict -----------
+def read_stream(name):
+    events_path = os.path.join(out_dir, f"events-{name}.jsonl")
+    return read_events_path(events_path)
+
+for name in ("coalesce", "stale", "freeze"):
+    project = os.path.join(out_dir, f"proj-{name}")
+    events = read_stream(name)
     current = current_completions(events)[-1]
     revision = current["revision"]
     standalone = subprocess.run(
@@ -381,8 +611,37 @@ for name in ("coalesce", "stale"):
     want = {g["id"]: g["status"] for g in current["goals"]}
     got = {g["id"]: g["status"] for g in result["goals"]}
     check(f"reconstruct-{name} goals", want == got, f"watch {want} vs one-shot {got}")
-    check(f"reconstruct-{name} digest", revision == expected_revision(project),
-          "the reconstructed revision must equal the independently computed content revision")
+    if name != "freeze":
+        check(f"reconstruct-{name} digest", revision == expected_revision(project),
+              "the reconstructed revision must equal the independently computed content revision")
+
+# The invalidation scenario reconstructs with its own one-shot check: the
+# affected goals, the chains and the intact disjoint verdict must match.
+project = os.path.join(out_dir, "proj-invalidate")
+events = read_stream("invalidate")
+current = current_completions(events)[-1]
+revision = current["revision"]
+env = dict(os.environ)
+env["VC_CLI"] = cli
+env["LEAN"] = LEAN
+standalone = subprocess.run(
+    ["python3", "check-cache.py", revision],
+    cwd=project, capture_output=True, text=True, env=env,
+)
+check("reconstruct-invalidate status", standalone.returncode == 0,
+      f"standalone check exit {standalone.returncode}: {standalone.stdout[:160]}")
+result = json.loads(standalone.stdout)
+check("reconstruct-invalidate revision", result["revision"] == revision,
+      "the one-shot result must bind the same revision")
+check("reconstruct-invalidate goals",
+      {g["id"]: g["status"] for g in result["goals"]} == {g["id"]: g["status"] for g in current["goals"]},
+      "goal states must match the one-shot run")
+check("reconstruct-invalidate affected",
+      sorted(result.get("affected") or []) == sorted(current.get("affected") or []),
+      f"affected goals must match: {sorted(result.get('affected') or [])} vs {sorted(current.get('affected') or [])}")
+check("reconstruct-invalidate chains",
+      sorted(result.get("chains") or []) == sorted(current.get("chains") or []),
+      "affected chains must match the one-shot run")
 
 # Determinism: the same edit sequence yields the same stream shape.
 project2, rc2, events2 = scenario("replay", [
@@ -416,7 +675,7 @@ log.close()
 
 # --- audit ----------------------------------------------------------------------
 counts = {}
-for name in ("coalesce", "stale", "recover", "replay"):
+for name in ("coalesce", "stale", "recover", "replay", "freeze", "wrongrev", "garbage", "invalidate"):
     path = os.path.join(out_dir, f"events-{name}.jsonl")
     with open(path, encoding="utf-8") as handle:
         events = [json.loads(line) for line in handle if line.strip()]
@@ -429,7 +688,9 @@ with open(f"{out_dir}/audit.txt", "w", encoding="utf-8") as audit:
     audit.write(f"settle window: {int(SETTLE * 1000)} ms\n")
     for event in sorted(counts):
         audit.write(f"  {event}: {counts[event]}\n")
-    audit.write("streams: events-coalesce.jsonl events-stale.jsonl events-recover.jsonl events-replay.jsonl\n")
+    audit.write("streams: events-coalesce.jsonl events-stale.jsonl events-recover.jsonl events-replay.jsonl events-freeze.jsonl events-wrongrev.jsonl events-garbage.jsonl events-invalidate.jsonl\n")
+    audit.write("affected evidence: from cache status invalidated/unknown rows only;\n")
+    audit.write("  frozen inputs: every run checks a verified private snapshot\n")
 
 if failures:
     for failure in failures:

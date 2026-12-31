@@ -14,7 +14,10 @@
     "goal_status": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "status"],
+      "required": [
+        "id",
+        "status"
+      ],
       "properties": {
         "id": {
           "type": "string",
@@ -52,6 +55,8 @@
         "verdict",
         "check_status",
         "goals",
+        "affected",
+        "chains",
         "current",
         "diagnostic",
         "watched",
@@ -85,129 +90,242 @@
         },
         "run_id": {
           "anyOf": [
-            { "$ref": "#/$defs/run_id" },
-            { "type": "null" }
+            {
+              "$ref": "#/$defs/run_id"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "revision": {
           "anyOf": [
-            { "$ref": "#/$defs/digest" },
-            { "type": "null" }
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "supersedes": {
           "anyOf": [
-            { "$ref": "#/$defs/run_id" },
-            { "type": "null" }
+            {
+              "$ref": "#/$defs/run_id"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "superseded_by": {
           "anyOf": [
-            { "$ref": "#/$defs/run_id" },
-            { "type": "null" }
+            {
+              "$ref": "#/$defs/run_id"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "changed": {
           "anyOf": [
             {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 }
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "goal_id": {
           "anyOf": [
-            { "type": "string", "minLength": 1 },
-            { "type": "null" }
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "status": {
           "anyOf": [
-            { "type": "string", "minLength": 1 },
-            { "type": "null" }
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "reason": {
           "anyOf": [
-            { "type": "string", "minLength": 1 },
-            { "type": "null" }
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "verdict": {
           "anyOf": [
             {
               "type": "string",
-              "enum": ["pass", "fail", "error"]
+              "enum": [
+                "pass",
+                "fail",
+                "error"
+              ]
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "check_status": {
           "anyOf": [
-            { "type": "integer", "minimum": 0 },
-            { "type": "null" }
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "goals": {
           "anyOf": [
             {
               "type": "array",
-              "items": { "$ref": "#/$defs/goal_status" }
+              "items": {
+                "$ref": "#/$defs/goal_status"
+              }
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "current": {
           "anyOf": [
-            { "type": "boolean" },
-            { "type": "null" }
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "diagnostic": {
           "anyOf": [
-            { "type": "string" },
-            { "type": "null" }
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "watched": {
           "anyOf": [
             {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 }
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "check": {
           "anyOf": [
             {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "minItems": 1
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
           ]
         },
         "settle_ms": {
           "anyOf": [
-            { "type": "integer", "minimum": 1 },
-            { "type": "null" }
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "runs": {
           "anyOf": [
-            { "type": "integer", "minimum": 0 },
-            { "type": "null" }
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "stop_reason": {
           "anyOf": [
             {
               "type": "string",
-              "enum": ["max-runs", "max-wait"]
+              "enum": [
+                "max-runs",
+                "max-wait"
+              ]
             },
-            { "type": "null" }
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "affected": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chains": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }

@@ -8,11 +8,18 @@ namespace vialcheck_watch_command;
 // executing supersedes it, so the late completion of a slow prior run can
 // never become the current result; a queued run replaced before execution is
 // reported as skipped. Every event carries the content revision it belongs
-// to, and each completion verifies that the check output is bound to that
-// same revision. The standalone CLI stays the reference: the check command is
-// an ordinary one-shot VialCheck invocation whose `{revision}` argument the
-// watcher substitutes, so an external reader can reconstruct the final
-// verdict from the event stream and compare it with a clean one-shot run.
+// to. Each run executes against a private frozen copy of the project staged
+// after the settle, and the staging is verified against the run's revision,
+// so edits that land while a check runs cannot leak into its results; a
+// staging race fails closed with no goal results. A check output is accepted
+// only when it decodes as a result document bound to the run's revision —
+// wrong-revision and undecodable outputs are rejected before any per-goal
+// result is emitted, and affected-goal evidence declared by the check is
+// carried only when it is bound to the same revision. The standalone CLI
+// stays the reference: the check command is an ordinary one-shot VialCheck
+// invocation whose `{revision}` argument the watcher substitutes, so an
+// external reader can reconstruct the final verdict from the event stream
+// and compare it with a clean one-shot run.
 
 @derive(std.Json)
 pub struct Options {
@@ -35,6 +42,15 @@ struct GoalStatus {
 }
 
 @derive(std.Json)
+struct CheckResult {
+    version: u32,
+    revision: str,
+    goals: Vec<vialcheck_agent_result.Goal>,
+    affected: Option<Vec<str>>,
+    chains: Option<Vec<str>>,
+}
+
+@derive(std.Json)
 struct Event {
     schema_version: u32,
     seq: u64,
@@ -51,6 +67,8 @@ struct Event {
     verdict: Option<str>,
     check_status: Option<u8>,
     goals: Option<Vec<GoalStatus>>,
+    affected: Option<Vec<str>>,
+    chains: Option<Vec<str>>,
     current: Option<bool>,
     diagnostic: Option<str>,
     watched: Option<Vec<str>>,
@@ -156,7 +174,8 @@ fn blank_event(seq: u64, watch_id: str, event: str) -> Event {
         run_id: Option.None, revision: Option.None, supersedes: Option.None,
         superseded_by: Option.None, changed: Option.None, goal_id: Option.None,
         status: Option.None, reason: Option.None, verdict: Option.None,
-        check_status: Option.None, goals: Option.None, current: Option.None,
+        check_status: Option.None, goals: Option.None, affected: Option.None,
+        chains: Option.None, current: Option.None,
         diagnostic: Option.None, watched: Option.None, check: Option.None,
         settle_ms: Option.None, runs: Option.None, stop_reason: Option.None,
     }
@@ -248,6 +267,57 @@ fn brief(text: str) -> str {
         return "${cut}...";
     }
     return trimmed;
+}
+
+fn ensure_dir(path: str) -> bool needs { std.sys.Fs } {
+    if std.sys.Fs.exists(path) ?? false { return true; }
+    let outcome = try { std.sys.Fs.make_dir_all(path)?; "ok" } catch { std.sys.IoError { .. } => "fail" };
+    return outcome == "ok";
+}
+
+fn copy_one(from: str, to: str) -> bool needs { std.sys.Fs } {
+    let outcome = try { std.sys.Fs.copy_file(from, to)?; "ok" } catch { std.sys.IoError { .. } => "fail" };
+    return outcome == "ok";
+}
+
+// Recursive copy of regular files and directories; symlinks and other
+// entry kinds are skipped (documented limit).
+fn copy_tree(from_dir: str, to_dir: str) -> bool needs { std.sys.Fs } {
+    if !ensure_dir(to_dir) { return false; }
+    let entries = try { std.sys.Fs.list(from_dir)? } catch { std.sys.IoError { .. } => return false };
+    for entry in entries {
+        let source = "${from_dir}/${entry.name}";
+        let target = "${to_dir}/${entry.name}";
+        if entry.kind is std.sys.FileKind.Dir {
+            if !copy_tree(source, target) { return false; }
+        } else if entry.kind is std.sys.FileKind.File {
+            if !copy_one(source, target) { return false; }
+        }
+    }
+    return true;
+}
+
+// Stage the frozen inputs for one run: a private copy of the whole project
+// (including the cache) whose watched fingerprint equals the run's revision.
+// Returns "" when staging fails or the inputs changed while staging — the
+// caller must fail closed. The caller owns the returned directory.
+fn stage_snapshot(project: str, watched: Vec<str>, revision: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let allocator = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut allocator, "-d");
+    let allocated = try { std.sys.Process.run_status(allocator)? } catch { std.sys.IoError { .. } => return "" };
+    let code = match allocated.status { std.sys.Exit.Code { code } => code, _ => 1u8 };
+    let temp = allocated.stdout.trim();
+    if code != 0u8 || temp.is_empty() { return ""; }
+    if !copy_tree(project, temp) {
+        std.sys.Fs.remove_tree(temp) ?? ();
+        return "";
+    }
+    let staged = watched_digests(temp, watched);
+    if fingerprint(watched, staged) != revision {
+        std.sys.Fs.remove_tree(temp) ?? ();
+        return "";
+    }
+    return temp;
 }
 
 // Create a run for a settled revision: it becomes the latest run, and any
@@ -343,6 +413,10 @@ fn observe_during_check(mut state: WatchState, watch_id: str, options: Options)
 // Execute the pending run's check while still observing the watched inputs.
 // The late completion of a superseded run is retained as an observation with
 // current=false and can never become the current result.
+fn latest_current(state: WatchState, run_id: str) -> bool {
+    return state.latest_run_id == run_id && state.pending_run_id.is_empty();
+}
+
 fn execute_run(mut state: WatchState, watch_id: str, options: Options)
     needs { std.sys.Fs, std.sys.Process, std.os.Libc, std.tasks.Tasks, std.sys.Clock } {
     let run_id = state.pending_run_id.clone();
@@ -350,11 +424,33 @@ fn execute_run(mut state: WatchState, watch_id: str, options: Options)
     state.pending_run_id = "";
     state.pending_revision = "";
     state.pending_changed = [];
-    let argv = substitute(options.check, revision.clone(), options.project.clone());
-    let project = options.project.clone();
+    // Stage the frozen inputs first: the check reads a private verified copy,
+    // and a staging race fails closed with no goal results at all.
+    let snapshot = stage_snapshot(options.project, options.watched, revision.clone());
+    if snapshot.is_empty() {
+        // No observation can run during staging: the run is current exactly
+        // when it is still the latest and nothing is queued.
+        let current = state.latest_run_id == run_id && state.pending_run_id.is_empty();
+        state.seq = state.seq + 1u64;
+        let closed = blank_event(state.seq, watch_id.clone(), "run_complete");
+        closed.run_id = Option.Some { value: run_id.clone() };
+        closed.revision = Option.Some { value: revision.clone() };
+        closed.verdict = Option.Some { value: "error".clone() };
+        closed.check_status = Option.Some { value: 5u8 };
+        closed.goals = Option.Some { value: [] };
+        closed.current = Option.Some { value: current };
+        closed.diagnostic = Option.Some {
+            value: "watched inputs changed while the run was staged; no check ran".clone() };
+        emit_event(closed);
+        return;
+    }
+    defer { std.sys.Fs.remove_tree(snapshot) ?? (); }
+    let current = latest_current(state, run_id.clone());
+    let argv = substitute(options.check, revision.clone(), snapshot.clone());
+    let cwd = snapshot.clone();
     let timeout = options.check_timeout_ms;
     let outcome = scope {
-        let task = fork { run_check(argv, project, timeout) };
+        let task = fork { run_check(argv, cwd, timeout) };
         let running = true;
         while running {
             if task.is_finished() {
@@ -368,50 +464,68 @@ fn execute_run(mut state: WatchState, watch_id: str, options: Options)
     };
     // A run that settled later already holds the latest slot; the completed
     // run is current only when it is still the latest and nothing is queued.
-    let current = state.latest_run_id == run_id && state.pending_run_id.is_empty();
-    let parsed: Option<vialcheck_agent_result.Result> = try {
-        Option.Some { value: std.json.decode<vialcheck_agent_result.Result>(outcome.stdout)? }
+    let current = latest_current(state, run_id.clone());
+    let parsed: Option<CheckResult> = try {
+        Option.Some { value: std.json.decode<CheckResult>(outcome.stdout)? }
     } catch { std.json.Bad { .. } => Option.None };
     let goals: Vec<GoalStatus> = [];
+    let affected: Vec<str> = [];
+    let chains: Vec<str> = [];
     let diagnostic = "";
-    let revision_mismatch = false;
+    // Rejected outputs never emit per-goal results: only a result document
+    // bound to this run's revision certifies goals. Affected-goal evidence
+    // travels only when the same document declares it bound to that revision.
+    let rejected = parsed is Option.None;
     match parsed {
         Option.Some { value: result } => {
             if result.revision != revision {
-                revision_mismatch = true;
+                rejected = true;
                 diagnostic = "check result revision ${result.revision} does not match the run revision";
-            }
-            for goal in result.goals {
-                goals.push(GoalStatus { id: goal.id.clone(), status: goal.status.clone() });
-            }
-        },
-        Option.None => {
-            if outcome.code != 0u8 {
-                if outcome.stdout.trim().is_empty() {
-                    diagnostic = "check failed with status ${outcome.code}";
-                } else {
-                    diagnostic = brief(outcome.stdout);
+            } else {
+                for goal in result.goals {
+                    goals.push(GoalStatus { id: goal.id.clone(), status: goal.status.clone() });
+                }
+                match result.affected {
+                    Option.Some { value: ids } => affected = ids,
+                    Option.None => {},
+                }
+                match result.chains {
+                    Option.Some { value: paths } => chains = paths,
+                    Option.None => {},
                 }
             }
         },
+        Option.None => {
+            if outcome.stdout.trim().is_empty() {
+                diagnostic = "check produced no result document (status ${outcome.code})";
+            } else {
+                diagnostic = "check output is not a bound result document (status ${outcome.code}): ${brief(outcome.stdout)}";
+            }
+        },
     }
-    for goal in goals {
-        state.seq = state.seq + 1u64;
-        let result_event = blank_event(state.seq, watch_id.clone(), "run_result");
-        result_event.run_id = Option.Some { value: run_id.clone() };
-        result_event.revision = Option.Some { value: revision.clone() };
-        result_event.goal_id = Option.Some { value: goal.id.clone() };
-        result_event.status = Option.Some { value: goal.status.clone() };
-        emit_event(result_event);
+    if !rejected {
+        for goal in goals {
+            state.seq = state.seq + 1u64;
+            let result_event = blank_event(state.seq, watch_id.clone(), "run_result");
+            result_event.run_id = Option.Some { value: run_id.clone() };
+            result_event.revision = Option.Some { value: revision.clone() };
+            result_event.goal_id = Option.Some { value: goal.id.clone() };
+            result_event.status = Option.Some { value: goal.status.clone() };
+            emit_event(result_event);
+        }
     }
     state.seq = state.seq + 1u64;
     let complete = blank_event(state.seq, watch_id.clone(), "run_complete");
     complete.run_id = Option.Some { value: run_id.clone() };
     complete.revision = Option.Some { value: revision.clone() };
-    let verdict = if revision_mismatch { "error" } else { verdict_for(outcome.code) };
+    let verdict = if rejected { "error" } else { verdict_for(outcome.code) };
     complete.verdict = Option.Some { value: verdict.clone() };
     complete.check_status = Option.Some { value: outcome.code };
     complete.goals = Option.Some { value: goals };
+    if !rejected && (affected.len() > 0u64 || chains.len() > 0u64) {
+        complete.affected = Option.Some { value: affected };
+        complete.chains = Option.Some { value: chains };
+    }
     complete.current = Option.Some { value: current };
     if !diagnostic.is_empty() {
         complete.diagnostic = Option.Some { value: diagnostic.clone() };

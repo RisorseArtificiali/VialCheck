@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck watch stream v1",
+  "description": "One JSON object per line, emitted in strict seq order by `vialcheck watch`. Fields not belonging to an event are null.",
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^r[0-9]+$"
+    },
+    "goal_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proved",
+            "refuted",
+            "open",
+            "rejected_proof",
+            "resource_limit",
+            "infrastructure_error"
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "seq",
+        "event",
+        "watch_id",
+        "run_id",
+        "revision",
+        "supersedes",
+        "superseded_by",
+        "changed",
+        "goal_id",
+        "status",
+        "reason",
+        "verdict",
+        "check_status",
+        "goals",
+        "current",
+        "diagnostic",
+        "watched",
+        "check",
+        "settle_ms",
+        "runs",
+        "stop_reason"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "event": {
+          "type": "string",
+          "enum": [
+            "watch_start",
+            "run_start",
+            "run_result",
+            "run_skipped",
+            "run_complete",
+            "watch_stop"
+          ]
+        },
+        "watch_id": {
+          "type": "string",
+          "pattern": "^w-[a-f0-9]{12}$"
+        },
+        "run_id": {
+          "anyOf": [
+            { "$ref": "#/$defs/run_id" },
+            { "type": "null" }
+          ]
+        },
+        "revision": {
+          "anyOf": [
+            { "$ref": "#/$defs/digest" },
+            { "type": "null" }
+          ]
+        },
+        "supersedes": {
+          "anyOf": [
+            { "$ref": "#/$defs/run_id" },
+            { "type": "null" }
+          ]
+        },
+        "superseded_by": {
+          "anyOf": [
+            { "$ref": "#/$defs/run_id" },
+            { "type": "null" }
+          ]
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            { "type": "null" }
+          ]
+        },
+        "goal_id": {
+          "anyOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "null" }
+          ]
+        },
+        "status": {
+          "anyOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "null" }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "null" }
+          ]
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["pass", "fail", "error"]
+            },
+            { "type": "null" }
+          ]
+        },
+        "check_status": {
+          "anyOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        },
+        "goals": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/goal_status" }
+            },
+            { "type": "null" }
+          ]
+        },
+        "current": {
+          "anyOf": [
+            { "type": "boolean" },
+            { "type": "null" }
+          ]
+        },
+        "diagnostic": {
+          "anyOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        },
+        "watched": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            { "type": "null" }
+          ]
+        },
+        "check": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            { "type": "null" }
+          ]
+        },
+        "settle_ms": {
+          "anyOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "null" }
+          ]
+        },
+        "runs": {
+          "anyOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["max-runs", "max-wait"]
+            },
+            { "type": "null" }
+          ]
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/event"
+}

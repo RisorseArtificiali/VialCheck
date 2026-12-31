@@ -1,0 +1,474 @@
+namespace vialcheck_watch_command;
+
+// Watch mode: stream consistent incremental results as versioned ordered
+// JSONL while the watched inputs change.
+//
+// The lifecycle groups rapid edits under run IDs: edits inside the settle
+// window coalesce into one run; a run created while a previous check is still
+// executing supersedes it, so the late completion of a slow prior run can
+// never become the current result; a queued run replaced before execution is
+// reported as skipped. Every event carries the content revision it belongs
+// to, and each completion verifies that the check output is bound to that
+// same revision. The standalone CLI stays the reference: the check command is
+// an ordinary one-shot VialCheck invocation whose `{revision}` argument the
+// watcher substitutes, so an external reader can reconstruct the final
+// verdict from the event stream and compare it with a clean one-shot run.
+
+@derive(std.Json)
+pub struct Options {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub project: str,
+    pub watched: Vec<str>,
+    pub settle_ms: u32,
+    pub poll_ms: u32,
+    pub max_runs: u32,
+    pub max_wait_ms: u32,
+    pub check_timeout_ms: u32,
+    pub check: Vec<str>,
+}
+
+@derive(std.Json)
+struct GoalStatus {
+    id: str,
+    status: str,
+}
+
+@derive(std.Json)
+struct Event {
+    schema_version: u32,
+    seq: u64,
+    event: str,
+    watch_id: str,
+    run_id: Option<str>,
+    revision: Option<str>,
+    supersedes: Option<str>,
+    superseded_by: Option<str>,
+    changed: Option<Vec<str>>,
+    goal_id: Option<str>,
+    status: Option<str>,
+    reason: Option<str>,
+    verdict: Option<str>,
+    check_status: Option<u8>,
+    goals: Option<Vec<GoalStatus>>,
+    current: Option<bool>,
+    diagnostic: Option<str>,
+    watched: Option<Vec<str>>,
+    check: Option<Vec<str>>,
+    settle_ms: Option<u32>,
+    runs: Option<u32>,
+    stop_reason: Option<str>,
+}
+
+@derive(std.Json)
+struct CheckOutcome {
+    code: u8,
+    stdout: str,
+}
+
+struct Settled {
+    revision: str,
+    changed: Vec<str>,
+}
+
+struct WatchState {
+    seq: u64,
+    run_seq: u32,
+    latest_run_id: str,
+    latest_revision: str,
+    digests: Vec<str>,
+    settled_digests: Vec<str>,
+    last_change_ns: u64,
+    pending_run_id: str,
+    pending_revision: str,
+    pending_changed: Vec<str>,
+    start_ns: u64,
+    stop: bool,
+    stop_reason: str,
+}
+
+fn invalid(message: str) -> Options {
+    Options {
+        ok: false, diagnostic: message.clone(), project: "", watched: [], settle_ms: 300u32,
+        poll_ms: 25u32, max_runs: 0u32, max_wait_ms: 600000u32, check_timeout_ms: 120000u32,
+        check: [],
+    }
+}
+
+pub fn parse(args: Vec<str>) -> Options {
+    if args.len() < 3u64 { return invalid("usage: vialcheck watch PROJECT --watch PATH --max-runs N -- CHECK"); }
+    let project = args[1u64].clone();
+    let watched: Vec<str> = [];
+    let check: Vec<str> = [];
+    let settle_ms = 300u32;
+    let poll_ms = 25u32;
+    let max_runs = 0u32;
+    let max_wait_ms = 600000u32;
+    let check_timeout_ms = 120000u32;
+    let index: u64 = 2u64;
+    while index < args.len() {
+        let flag = args[index].clone();
+        if flag == "--" {
+            let rest = index + 1u64;
+            let i = rest;
+            while i < args.len() {
+                check.push(args[i].clone());
+                i = i + 1u64;
+            }
+            break;
+        }
+        if index + 1u64 >= args.len() { return invalid("missing watch option value"); }
+        let value = args[index + 1u64].clone();
+        if value.is_empty() || value.starts_with("--") { return invalid("invalid watch option value"); }
+        if flag == "--watch" {
+            if !vialcheck_agent_result.safe_path(value.clone()) { return invalid("watched paths must be project-relative and simple"); }
+            let duplicate = false;
+            for seen in watched {
+                if seen == value { duplicate = true; }
+            }
+            if !duplicate { watched.push(value); }
+        }
+        else if flag == "--settle-ms" { settle_ms = std.json.decode<u32>(value) ?? return invalid("invalid settle window"); }
+        else if flag == "--poll-ms" { poll_ms = std.json.decode<u32>(value) ?? return invalid("invalid poll interval"); }
+        else if flag == "--max-runs" { max_runs = std.json.decode<u32>(value) ?? return invalid("invalid run cap"); }
+        else if flag == "--max-wait-ms" { max_wait_ms = std.json.decode<u32>(value) ?? return invalid("invalid wait budget"); }
+        else if flag == "--check-timeout-ms" { check_timeout_ms = std.json.decode<u32>(value) ?? return invalid("invalid check timeout"); }
+        else { return invalid("unknown watch option"); }
+        index = index + 2u64;
+    }
+    if max_runs == 0u32 { return invalid("--max-runs is required"); }
+    if watched.is_empty() { return invalid("at least one --watch path is required"); }
+    if check.is_empty() { return invalid("a check command after -- is required"); }
+    return Options {
+        ok: true, diagnostic: "", project: project, watched: watched, settle_ms: settle_ms,
+        poll_ms: poll_ms, max_runs: max_runs, max_wait_ms: max_wait_ms,
+        check_timeout_ms: check_timeout_ms, check: check,
+    };
+}
+
+fn emit_event(event: Event) needs { std.os.Libc } {
+    let _ = try { std.os.print("${std.json.encode(event)}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn blank_event(seq: u64, watch_id: str, event: str) -> Event {
+    Event {
+        schema_version: 1u32, seq: seq, event: event.clone(), watch_id: watch_id.clone(),
+        run_id: Option.None, revision: Option.None, supersedes: Option.None,
+        superseded_by: Option.None, changed: Option.None, goal_id: Option.None,
+        status: Option.None, reason: Option.None, verdict: Option.None,
+        check_status: Option.None, goals: Option.None, current: Option.None,
+        diagnostic: Option.None, watched: Option.None, check: Option.None,
+        settle_ms: Option.None, runs: Option.None, stop_reason: Option.None,
+    }
+}
+
+fn project_digest(project: str, relative: str) -> str needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) { return "absent"; }
+    let path = std.sys.Fs.resolve("${project}/${relative}") ?? return "absent";
+    if !path.starts_with("${project}/") { return "absent"; }
+    let status = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? return "absent";
+    if !(status.kind is std.sys.FileKind.File) { return "absent"; }
+    let digest = vialcheck_cache_store.file_sha256(path);
+    if digest.is_empty() { return "absent"; }
+    return digest;
+}
+
+fn watched_digests(project: str, watched: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let digests: Vec<str> = [];
+    for path in watched {
+        digests.push(project_digest(project, path.clone()));
+    }
+    return digests;
+}
+
+fn fingerprint(watched: Vec<str>, digests: Vec<str>) -> str {
+    let text = "";
+    let i = 0u64;
+    while i < watched.len() {
+        if i == 0u64 {
+            text = "${watched[i]}=${digests[i]}";
+        } else {
+            text = "${text};${watched[i]}=${digests[i]}";
+        }
+        i = i + 1u64;
+    }
+    let bytes = std.bytes.of_str(text);
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+fn changed_paths(watched: Vec<str>, previous: Vec<str>, current: Vec<str>) -> Vec<str> {
+    let changed: Vec<str> = [];
+    let i = 0u64;
+    while i < watched.len() {
+        if previous[i] != current[i] { changed.push(watched[i].clone()); }
+        i = i + 1u64;
+    }
+    return changed;
+}
+
+fn substitute(template: Vec<str>, revision: str, project: str) -> Vec<str> {
+    let argv: Vec<str> = [];
+    for item in template {
+        let replaced = if item == "{revision}" { revision.clone() }
+            else if item == "{project}" { project.clone() }
+            else { item.clone() };
+        argv.push(replaced);
+    }
+    return argv;
+}
+
+fn run_check(argv: Vec<str>, cwd: str, timeout_ms: u32) -> CheckOutcome needs { std.sys.Process } {
+    let cmd = std.sys.command(argv[0u64].clone());
+    cmd.cwd = cwd.clone();
+    cmd.timeout_ns = timeout_ms.to_u64() * 1000000u64;
+    let index = 1u64;
+    while index < argv.len() {
+        std.sys.arg(mut cmd, argv[index].clone());
+        index = index + 1u64;
+    }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => {
+        return CheckOutcome { code: 3u8, stdout: "" };
+    } };
+    match out.status {
+        std.sys.Exit.Code { code } => CheckOutcome { code: code, stdout: out.stdout.clone() },
+        _ => CheckOutcome { code: 4u8, stdout: "" },
+    }
+}
+
+fn verdict_for(code: u8) -> str {
+    if code == 0u8 { return "pass"; }
+    if code == 1u8 { return "fail"; }
+    return "error";
+}
+
+fn brief(text: str) -> str {
+    let trimmed = text.trim();
+    if trimmed.len() > 400u64 {
+        let cut = trimmed[0u64..397u64].clone();
+        return "${cut}...";
+    }
+    return trimmed;
+}
+
+// Create a run for a settled revision: it becomes the latest run, and any
+// queued run that never reached execution is reported as skipped.
+fn create_run(mut state: WatchState, watch_id: str, options: Options, settled: Settled) needs { std.os.Libc } {
+    if state.run_seq >= options.max_runs {
+        state.stop = true;
+        state.stop_reason = "max-runs";
+        return;
+    }
+    state.run_seq = state.run_seq + 1u32;
+    let run_id = "r${state.run_seq}";
+    if !state.pending_run_id.is_empty() {
+        state.seq = state.seq + 1u64;
+        let skipped = blank_event(state.seq, watch_id.clone(), "run_skipped");
+        skipped.run_id = Option.Some { value: state.pending_run_id.clone() };
+        skipped.revision = Option.Some { value: state.pending_revision.clone() };
+        skipped.superseded_by = Option.Some { value: run_id.clone() };
+        emit_event(skipped);
+    }
+    state.seq = state.seq + 1u64;
+    let start = blank_event(state.seq, watch_id.clone(), "run_start");
+    start.run_id = Option.Some { value: run_id.clone() };
+    start.revision = Option.Some { value: settled.revision.clone() };
+    if !state.latest_run_id.is_empty() {
+        start.supersedes = Option.Some { value: state.latest_run_id.clone() };
+    }
+    start.changed = Option.Some { value: settled.changed.clone() };
+    emit_event(start);
+    state.latest_run_id = run_id.clone();
+    state.latest_revision = settled.revision.clone();
+    state.pending_run_id = run_id;
+    state.pending_revision = settled.revision.clone();
+    state.pending_changed = settled.changed.clone();
+    state.settled_digests = state.digests.clone();
+    // The settled change is consumed: no further run may be created for it.
+    state.last_change_ns = 0u64;
+}
+
+// Wait until the watched inputs fall quiet for the settle window, then create
+// the run for the settled revision.
+fn wait_for_settle(mut state: WatchState, watch_id: str, options: Options) needs { std.sys.Fs, std.os.Libc, std.sys.Clock } {
+    let waiting = true;
+    while waiting {
+        if state.stop { return; }
+        // The run cap also bounds waiting: once every allowed run has been
+        // created, an idle watcher stops instead of waiting for more edits.
+        if state.run_seq >= options.max_runs {
+            state.stop = true;
+            state.stop_reason = "max-runs";
+            return;
+        }
+        if std.sys.Clock.now() - state.start_ns > options.max_wait_ms.to_u64() * 1000000u64 {
+            state.stop = true;
+            state.stop_reason = "max-wait";
+            return;
+        }
+        std.sys.Clock.sleep(std.time.Duration { ns: options.poll_ms.to_i64() * 1000000i64 });
+        let digests = watched_digests(options.project, options.watched);
+        if fingerprint(options.watched, digests.clone()) != fingerprint(options.watched, state.digests.clone()) {
+            state.digests = digests;
+            state.last_change_ns = std.sys.Clock.now();
+        }
+        if state.last_change_ns != 0u64 &&
+            std.sys.Clock.now() - state.last_change_ns >= options.settle_ms.to_u64() * 1000000u64 {
+            let revision = fingerprint(options.watched, state.digests.clone());
+            let changed = changed_paths(options.watched, state.settled_digests.clone(), state.digests.clone());
+            create_run(mut state, watch_id, options, Settled { revision: revision, changed: changed });
+            return;
+        }
+    }
+}
+
+// Observe the watched inputs while a check executes: record edits and, once
+// they have been quiet for the settle window, create the superseding run.
+fn observe_during_check(mut state: WatchState, watch_id: str, options: Options)
+    needs { std.sys.Fs, std.os.Libc, std.sys.Clock } {
+    let digests = watched_digests(options.project, options.watched);
+    if fingerprint(options.watched, digests.clone()) != fingerprint(options.watched, state.digests.clone()) {
+        state.digests = digests;
+        state.last_change_ns = std.sys.Clock.now();
+    }
+    // Quiet for the settle window: the settled revision supersedes the run
+    // whose check is still executing.
+    if state.last_change_ns != 0u64 &&
+        std.sys.Clock.now() - state.last_change_ns >= options.settle_ms.to_u64() * 1000000u64 {
+        let revision = fingerprint(options.watched, state.digests.clone());
+        let changed = changed_paths(options.watched, state.settled_digests.clone(), state.digests.clone());
+        create_run(mut state, watch_id, options, Settled { revision: revision, changed: changed });
+    }
+}
+
+// Execute the pending run's check while still observing the watched inputs.
+// The late completion of a superseded run is retained as an observation with
+// current=false and can never become the current result.
+fn execute_run(mut state: WatchState, watch_id: str, options: Options)
+    needs { std.sys.Fs, std.sys.Process, std.os.Libc, std.tasks.Tasks, std.sys.Clock } {
+    let run_id = state.pending_run_id.clone();
+    let revision = state.pending_revision.clone();
+    state.pending_run_id = "";
+    state.pending_revision = "";
+    state.pending_changed = [];
+    let argv = substitute(options.check, revision.clone(), options.project.clone());
+    let project = options.project.clone();
+    let timeout = options.check_timeout_ms;
+    let outcome = scope {
+        let task = fork { run_check(argv, project, timeout) };
+        let running = true;
+        while running {
+            if task.is_finished() {
+                running = false;
+            } else {
+                std.sys.Clock.sleep(std.time.Duration { ns: options.poll_ms.to_i64() * 1000000i64 });
+                observe_during_check(mut state, watch_id.clone(), options);
+            }
+        }
+        task.join_ok()
+    };
+    // A run that settled later already holds the latest slot; the completed
+    // run is current only when it is still the latest and nothing is queued.
+    let current = state.latest_run_id == run_id && state.pending_run_id.is_empty();
+    let parsed: Option<vialcheck_agent_result.Result> = try {
+        Option.Some { value: std.json.decode<vialcheck_agent_result.Result>(outcome.stdout)? }
+    } catch { std.json.Bad { .. } => Option.None };
+    let goals: Vec<GoalStatus> = [];
+    let diagnostic = "";
+    let revision_mismatch = false;
+    match parsed {
+        Option.Some { value: result } => {
+            if result.revision != revision {
+                revision_mismatch = true;
+                diagnostic = "check result revision ${result.revision} does not match the run revision";
+            }
+            for goal in result.goals {
+                goals.push(GoalStatus { id: goal.id.clone(), status: goal.status.clone() });
+            }
+        },
+        Option.None => {
+            if outcome.code != 0u8 {
+                if outcome.stdout.trim().is_empty() {
+                    diagnostic = "check failed with status ${outcome.code}";
+                } else {
+                    diagnostic = brief(outcome.stdout);
+                }
+            }
+        },
+    }
+    for goal in goals {
+        state.seq = state.seq + 1u64;
+        let result_event = blank_event(state.seq, watch_id.clone(), "run_result");
+        result_event.run_id = Option.Some { value: run_id.clone() };
+        result_event.revision = Option.Some { value: revision.clone() };
+        result_event.goal_id = Option.Some { value: goal.id.clone() };
+        result_event.status = Option.Some { value: goal.status.clone() };
+        emit_event(result_event);
+    }
+    state.seq = state.seq + 1u64;
+    let complete = blank_event(state.seq, watch_id.clone(), "run_complete");
+    complete.run_id = Option.Some { value: run_id.clone() };
+    complete.revision = Option.Some { value: revision.clone() };
+    let verdict = if revision_mismatch { "error" } else { verdict_for(outcome.code) };
+    complete.verdict = Option.Some { value: verdict.clone() };
+    complete.check_status = Option.Some { value: outcome.code };
+    complete.goals = Option.Some { value: goals };
+    complete.current = Option.Some { value: current };
+    if !diagnostic.is_empty() {
+        complete.diagnostic = Option.Some { value: diagnostic.clone() };
+    }
+    emit_event(complete);
+}
+
+pub fn run(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.os.Libc, std.tasks.Tasks, std.sys.Clock } {
+    let options = parse(args);
+    if !options.ok {
+        let _ = try { std.os.print("${options.diagnostic}\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    }
+    let root = std.sys.Fs.resolve(options.project) ?? {
+        let _ = try { std.os.print("project path could not be resolved\n")? } catch { std.os.Errno { .. } => () };
+        return 2u8;
+    };
+    options.project = root.clone();
+    provide { std.tasks.PoolTasks, std.sys.Clock.Live } {
+        let identity_source = fingerprint(options.watched, options.check.clone());
+        let identity_bytes = std.bytes.of_str("${root}|${identity_source}");
+        let watch_id = "w-${std.enc.hex_32(std.crypto.sha256(identity_bytes.view_of()))[0u64..12u64]}";
+        let initial = watched_digests(root, options.watched);
+        let state = WatchState {
+            seq: 1u64, run_seq: 0u32, latest_run_id: "", latest_revision: "",
+            digests: initial.clone(), settled_digests: initial, last_change_ns: 0u64,
+            pending_run_id: "", pending_revision: "", pending_changed: [],
+            start_ns: std.sys.Clock.now(), stop: false, stop_reason: "",
+        };
+        let start = blank_event(state.seq, watch_id.clone(), "watch_start");
+        start.watched = Option.Some { value: options.watched.clone() };
+        start.check = Option.Some { value: options.check.clone() };
+        start.settle_ms = Option.Some { value: options.settle_ms };
+        emit_event(start);
+        let running = true;
+        while running {
+            if state.stop {
+                running = false;
+                continue;
+            }
+            if state.pending_run_id.is_empty() {
+                wait_for_settle(mut state, watch_id.clone(), options);
+            }
+            if state.stop {
+                running = false;
+                continue;
+            }
+            if !state.pending_run_id.is_empty() {
+                execute_run(mut state, watch_id.clone(), options);
+            }
+        }
+        state.seq = state.seq + 1u64;
+        let stop = blank_event(state.seq, watch_id.clone(), "watch_stop");
+        stop.runs = Option.Some { value: state.run_seq };
+        stop.stop_reason = Option.Some { value: state.stop_reason.clone() };
+        emit_event(stop);
+        return 0u8;
+    }
+}

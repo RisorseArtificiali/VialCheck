@@ -1,0 +1,134 @@
+namespace vialcheck_spec_compiler_process;
+
+pub struct BuildSignatureResult {
+    pub ok: bool,
+    pub parsed: vialcheck_spec_compiler_signatures.SignatureResult,
+    pub diagnostic: str,
+}
+
+fn failure(
+    entry: str,
+    source: vialcheck_spec_generate.SourceLocation,
+    diagnostic: str,
+) -> BuildSignatureResult {
+    BuildSignatureResult {
+        ok: false,
+        parsed: vialcheck_spec_compiler_signatures.parse_symbol("", entry, source),
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn build_signature(
+    compiler: str,
+    project: str,
+    artifact: str,
+    entry: str,
+    source: vialcheck_spec_generate.SourceLocation,
+) -> BuildSignatureResult needs { std.sys.Fs, std.sys.Process } {
+    let cmd = std.sys.command(compiler);
+    std.sys.arg(mut cmd, "build");
+    std.sys.arg(mut cmd, "--offline");
+    std.sys.arg(mut cmd, "--dev");
+    std.sys.arg(mut cmd, "--emit");
+    std.sys.arg(mut cmd, "cdylib");
+    std.sys.arg(mut cmd, "-o");
+    std.sys.arg(mut cmd, artifact);
+    cmd.cwd = project.clone();
+
+    let result = std.sys.Process.run_status(cmd) ??
+        return failure(entry, source, "build process failed to start");
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 {
+        return failure(entry, source, "build failed: ${result.stderr}");
+    }
+
+    let st = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(artifact)) ??
+        return failure(entry, source, "artifact stat failed: ${artifact}");
+    if !(st.kind is std.sys.FileKind.File) {
+        return failure(entry, source, "artifact is not a file: ${artifact}");
+    }
+
+    let query_cmd = std.sys.command(compiler);
+    std.sys.arg(mut query_cmd, "--json");
+    std.sys.arg(mut query_cmd, "show");
+    std.sys.arg(mut query_cmd, "--sig");
+    std.sys.arg(mut query_cmd, entry);
+    query_cmd.cwd = project.clone();
+
+    let result = std.sys.Process.run_status(query_cmd) ??
+        return failure(entry, source, "signature query failed to start");
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 {
+        return failure(entry, source, "signature query failed: ${result.stderr}");
+    }
+
+    let reply = result.stdout;
+    let parsed = vialcheck_spec_compiler_signatures.parse_symbol(reply, entry, source);
+    BuildSignatureResult {
+        ok: parsed.ok,
+        parsed: parsed,
+        diagnostic: "",
+    }
+}
+
+pub struct SymbolQuery {
+    pub ok: bool,
+    pub reply: str,
+    pub diagnostic: str,
+}
+
+pub fn query_symbol(
+    compiler: str,
+    project: str,
+    name: str,
+    signature: bool,
+) -> SymbolQuery needs { std.sys.Process } {
+    let cmd = std.sys.command(compiler);
+    std.sys.arg(mut cmd, "--json");
+    std.sys.arg(mut cmd, "show");
+    if signature {
+        std.sys.arg(mut cmd, "--sig");
+    }
+    std.sys.arg(mut cmd, name);
+    cmd.cwd = project.clone();
+
+    let result = std.sys.Process.run_status(cmd) ??
+        return SymbolQuery {
+            ok: false,
+            reply: "",
+            diagnostic: "symbol query failed to start: ${compiler}".clone(),
+        };
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 {
+        return SymbolQuery {
+            ok: false,
+            reply: "",
+            diagnostic: "symbol query failed: ${result.stderr}".clone(),
+        };
+    }
+
+    let reply = result.stdout;
+    let parsed = vialcheck_spec_compiler_signatures.read_symbol(reply, name);
+    if !parsed.ok {
+        return SymbolQuery {
+            ok: false,
+            reply: "",
+            diagnostic: "symbol query returned an invalid envelope for: ${name}".clone(),
+        };
+    }
+
+    SymbolQuery {
+        ok: true,
+        reply: reply.clone(),
+        diagnostic: "".clone(),
+    }
+}

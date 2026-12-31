@@ -1,0 +1,165 @@
+namespace vialcheck_spec_compiler_signatures;
+
+@derive(std.Json)
+pub struct CompilerSymbol {
+    pub ok: bool,
+    pub name: str,
+    pub hash: str,
+    pub text: str,
+}
+
+pub fn read_symbol(reply: str, expected_entry: str) -> CompilerSymbol {
+    let decoded = std.json.decode<CompilerSymbol>(reply) ?? unsuccessful_symbol();
+
+    if !decoded.ok
+        || decoded.name != expected_entry
+        || decoded.hash == ""
+        || decoded.text == ""
+    {
+        return unsuccessful_symbol();
+    }
+
+    return decoded;
+}
+
+fn unsuccessful_symbol() -> CompilerSymbol {
+    return CompilerSymbol { ok: false, name: "", hash: "", text: "" };
+}
+
+pub struct SignatureResult {
+    pub ok: bool,
+    pub metadata: vialcheck_spec_generate.FunctionMetadata,
+    pub symbol_hash: str,
+    pub diagnostic: str,
+}
+
+pub fn parse_symbol(
+    reply: str,
+    expected_entry: str,
+    source: vialcheck_spec_generate.SourceLocation,
+) -> SignatureResult {
+    let symbol = read_symbol(reply, expected_entry);
+    if !symbol.ok {
+        return signature_error(source.clone(), symbol.hash.clone(), "invalid compiler symbol envelope");
+    }
+
+    let tokens = vialcheck_assess_lex.tokenize(symbol.text);
+    if tokens.len() < 4 {
+        return signature_error(source.clone(), symbol.hash.clone(), "signature is too short");
+    }
+
+    let index: u64 = 0;
+    if tokens[index].kind == "identifier" && tokens[index].text == "pub" {
+        index = index + 1;
+    }
+    if index >= tokens.len() || tokens[index].kind != "identifier" || tokens[index].text != "fn" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected fn");
+    }
+    index = index + 1;
+    if index >= tokens.len() || tokens[index].kind != "identifier" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected function name");
+    }
+
+    let name = tokens[index].text.clone();
+    index = index + 1;
+    while index < tokens.len() && tokens[index].kind == "punctuation" && tokens[index].text == "." {
+        index = index + 1;
+        if index >= tokens.len() || tokens[index].kind != "identifier" {
+            return signature_error(source.clone(), symbol.hash.clone(), "expected qualified name");
+        }
+        let part = tokens[index].text.clone();
+        name = "${name}.${part}";
+        index = index + 1;
+    }
+
+    if name != expected_entry {
+        return signature_error(source.clone(), symbol.hash.clone(), "signature name mismatch");
+    }
+    if index >= tokens.len() || tokens[index].kind != "punctuation" || tokens[index].text != "(" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected parameter list");
+    }
+    index = index + 1;
+
+    let parameters: Vec<vialcheck_spec_generate.NamedParameter> = [];
+    if index >= tokens.len() || tokens[index].kind != "punctuation" || tokens[index].text != ")" {
+        while index < tokens.len() {
+            if tokens[index].kind != "identifier" {
+                return signature_error(source.clone(), symbol.hash.clone(), "expected parameter name");
+            }
+            let parameter_name = tokens[index].text.clone();
+            index = index + 1;
+            if index >= tokens.len() || tokens[index].kind != "punctuation" || tokens[index].text != ":" {
+                return signature_error(source.clone(), symbol.hash.clone(), "expected parameter type separator");
+            }
+            index = index + 1;
+            if index >= tokens.len() || tokens[index].kind != "identifier" {
+                return signature_error(source.clone(), symbol.hash.clone(), "expected parameter type");
+            }
+            let parameter_type = tokens[index].text.clone();
+            index = index + 1;
+            parameters.push(vialcheck_spec_generate.NamedParameter {
+                name: parameter_name,
+                type_name: parameter_type,
+            });
+            if index < tokens.len() && tokens[index].kind == "punctuation" && tokens[index].text == "," {
+                index = index + 1;
+                if index >= tokens.len() || tokens[index].kind != "identifier" {
+                    return signature_error(source.clone(), symbol.hash.clone(), "expected parameter name after comma");
+                }
+                continue;
+            }
+            break;
+        }
+    }
+
+    if index >= tokens.len() || tokens[index].kind != "punctuation" || tokens[index].text != ")" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected closing parameter list");
+    }
+    index = index + 1;
+    if index + 1 >= tokens.len() || tokens[index].kind != "punctuation" || tokens[index].text != "-" || tokens[index + 1].kind != "punctuation" || tokens[index + 1].text != ">" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected result arrow");
+    }
+    index = index + 2;
+    if index >= tokens.len() || tokens[index].kind != "identifier" {
+        return signature_error(source.clone(), symbol.hash.clone(), "expected result type");
+    }
+    let result = tokens[index].text.clone();
+    index = index + 1;
+    if index != tokens.len() {
+        return signature_error(source.clone(), symbol.hash.clone(), "unexpected signature text");
+    }
+
+    let metadata = vialcheck_spec_generate.FunctionMetadata {
+        source: source.clone(),
+        qualified_name: name.clone(),
+        parameters: parameters,
+        result_type: result.clone(),
+        assumptions: [],
+    };
+    return SignatureResult {
+        ok: true,
+        metadata: metadata,
+        symbol_hash: symbol.hash.clone(),
+        diagnostic: "",
+    };
+}
+
+fn signature_error(
+    source: vialcheck_spec_generate.SourceLocation,
+    symbol_hash: str,
+    diagnostic: str,
+) -> SignatureResult {
+    return SignatureResult {
+        ok: false,
+        metadata: vialcheck_spec_generate.FunctionMetadata {
+            source: source.clone(),
+            qualified_name: "",
+            parameters: [],
+            result_type: "",
+            assumptions: [],
+        },
+        symbol_hash: symbol_hash.clone(),
+        diagnostic: diagnostic.clone(),
+    };
+}
+// Signature parser support; keep the compiler-facing API stable.

@@ -1,0 +1,81 @@
+namespace vialcheck_spec_generate;
+
+pub struct SourceLocation {
+    pub path: str,
+    pub line: u32,
+    pub column: u32,
+}
+
+pub struct NamedParameter {
+    pub name: str,
+    pub type_name: str,
+}
+
+pub struct FunctionMetadata {
+    pub source: SourceLocation,
+    pub qualified_name: str,
+    pub parameters: Vec<NamedParameter>,
+    pub result_type: str,
+    pub assumptions: Vec<str>,
+}
+
+pub struct Diagnostic {
+    pub source: SourceLocation,
+    pub message: str,
+}
+
+pub struct RenderResult {
+    pub declaration: str,
+    pub diagnostic: Diagnostic,
+}
+
+pub fn map_type(type_name: str) -> str {
+    if type_name == "u8" {
+        return "UInt8";
+    } else if type_name == "u16" {
+        return "UInt16";
+    } else if type_name == "u32" {
+        return "UInt32";
+    } else if type_name == "u64" {
+        return "UInt64";
+    } else if type_name == "bool" {
+        return "Bool";
+    } else {
+        return "";
+    }
+}
+
+pub fn render_function_type(metadata: FunctionMetadata) -> RenderResult {
+    let prefix = "";
+    for parameter in metadata.parameters {
+        let mapped = map_type(parameter.type_name);
+        if mapped == "" {
+            return RenderResult {
+                declaration: "",
+                diagnostic: Diagnostic {
+                    source: metadata.source.clone(),
+                    message: "unsupported parameter type",
+                },
+            };
+        }
+        prefix = "${prefix}${mapped} -> ";
+    }
+    let result = map_type(metadata.result_type);
+    if result == "" {
+        return RenderResult {
+            declaration: "",
+            diagnostic: Diagnostic {
+                source: metadata.source.clone(),
+                message: "unsupported result type",
+            },
+        };
+    }
+    let declaration = "abbrev VialCheckDraft.Signature := ${prefix}${result}\n";
+    return RenderResult {
+        declaration: declaration,
+        diagnostic: Diagnostic {
+            source: metadata.source.clone(),
+            message: "",
+        },
+    };
+}

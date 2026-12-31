@@ -1,0 +1,123 @@
+namespace vialcheck_spec_options;
+
+pub struct SpecOptions {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub action: str,
+    pub project: str,
+    pub source: str,
+    pub symbol: str,
+    pub out_dir: str,
+    pub state_symbol: str,
+    pub effect_symbol: str,
+    pub compiler: str,
+    pub lean: str,
+    pub assumptions: Vec<str>,
+}
+
+pub fn parse(args: Vec<str>) -> SpecOptions {
+    let ok = true;
+    let diagnostic = "";
+    let action = if args.len() > 1u64 { args[1u64].clone() } else { "" };
+    let project = ".";
+    let source = "";
+    let symbol = "";
+    let out_dir = "";
+    let state_symbol = "";
+    let effect_symbol = "";
+    let compiler = "blood";
+    let lean = "lean";
+    let assumptions: Vec<str> = [];
+    let index: u64 = 2;
+
+    while index < args.len() {
+        let flag = args[index].clone();
+        index += 1;
+
+        if flag == "--assumption" {
+            if index >= args.len() || args[index].is_empty() {
+                ok = false;
+                diagnostic = "missing value for --assumption";
+                break;
+            }
+            assumptions.push(args[index].clone());
+            index += 1;
+            continue;
+        }
+
+        let value = if index < args.len() {
+            args[index].clone()
+        } else {
+            ok = false;
+            diagnostic = "missing option value";
+            break;
+        };
+
+        if value.is_empty() {
+            ok = false;
+            diagnostic = "empty option value";
+            break;
+        }
+
+        if value.starts_with("--") {
+            ok = false;
+            diagnostic = "option value must not start with --";
+            break;
+        }
+
+        if flag == "--project" {
+            project = value;
+        } else if flag == "--source" {
+            source = value;
+        } else if flag == "--symbol" {
+            symbol = value;
+        } else if flag == "--out" {
+            out_dir = value;
+        } else if flag == "--state" {
+            state_symbol = value;
+        } else if flag == "--effect" {
+            effect_symbol = value;
+        } else if flag == "--compiler" {
+            compiler = value;
+        } else if flag == "--lean" {
+            lean = value;
+        } else {
+            ok = false;
+            diagnostic = "unknown flag";
+            break;
+        }
+        index += 1;
+    }
+
+    if action != "generate" && action != "load" {
+        ok = false;
+        diagnostic = "action must be generate or load";
+    }
+    if source.is_empty() {
+        ok = false;
+        diagnostic = "--source is required";
+    }
+    if action == "generate" && symbol.is_empty() {
+        ok = false;
+        diagnostic = "--symbol is required for generate";
+    }
+    if action == "generate" && out_dir.is_empty() {
+        ok = false;
+        diagnostic = "--out is required for generate";
+    }
+
+    SpecOptions {
+        ok: ok,
+        diagnostic: diagnostic,
+        action: action,
+        project: project,
+        source: source,
+        symbol: symbol,
+        out_dir: out_dir,
+        state_symbol: state_symbol,
+        effect_symbol: effect_symbol,
+        compiler: compiler,
+        lean: lean,
+        assumptions: assumptions,
+    }
+}

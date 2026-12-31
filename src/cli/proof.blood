@@ -1,0 +1,124 @@
+namespace vialcheck_proof;
+
+@derive(std.Json)
+struct Limits {
+    wall_ms: u32,
+    memory_mib: u32,
+    heartbeats: u32,
+}
+
+@derive(std.Json)
+struct Request {
+    action: str,
+    goal_id: str,
+    statement: str,
+    proof_symbol: str,
+    mode: str,
+    assistance: str,
+    specification_sha256: str,
+    limits: Limits,
+}
+
+@derive(std.Json)
+struct Receipt {
+    version: u32,
+    ok: bool,
+    status: str,
+}
+
+@derive(std.Json)
+struct Failure {
+    version: u32,
+    ok: bool,
+    status: str,
+    diagnostic: str,
+}
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print(text)? } catch { std.os.Errno { .. } => () };
+}
+
+fn failure(status: str, message: str) -> u8 needs { std.os.Libc } {
+    let encoded = std.json.encode(Failure { version: 1u32, ok: false, status: status.clone(), diagnostic: message.clone() });
+    emit("${encoded}\n");
+    return 2u8;
+}
+
+fn write_text(path: str, text: str) -> bool needs { std.sys.Fs } {
+    let bytes = std.bytes.of_str(text);
+    std.sys.Fs.write_atomic(path, bytes.view_of()) ?? return false;
+    return true;
+}
+
+fn write_asset(path: str, encoded: str) -> bool needs { std.sys.Fs } {
+    let input = std.bytes.of_str(encoded);
+    let bytes = try { std.enc.base64_decode_vec(input.view_of(), std.enc.Base64.Standard)? } catch { std.Malformed { .. } => return false };
+    std.sys.Fs.write_atomic(path, bytes.view_of()) ?? return false;
+    return true;
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    let options = vialcheck_proof_options.parse(args);
+    if !options.ok { return failure("invalid", options.diagnostic); }
+
+    let root = std.sys.Fs.resolve(options.project) ?? return failure("invalid", "project path could not be resolved");
+    let report = vialcheck_spec_project_input.read(root, options.report);
+    if !report.ok { return failure("invalid", report.diagnostic); }
+    let lean = options.lean.clone();
+    if lean.contains("/") && !std.path.OsPath.is_absolute(std.path.OsPath.from_str(lean)) {
+        lean = std.sys.Fs.resolve("${root}/${lean}") ?? return failure("invalid", "Lean tool path could not be resolved");
+    }
+
+    let allocator = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut allocator, "-d");
+    let allocated = std.sys.Process.run_status(allocator) ?? return failure("infrastructure_error", "cannot allocate proof directory");
+    let code = match allocated.status { std.sys.Exit.Code { code } => code, _ => 1u8, };
+    let temp = allocated.stdout.trim();
+    if code != 0u8 || temp.is_empty() { return failure("infrastructure_error", "cannot allocate proof directory"); }
+    defer { std.sys.Fs.remove_tree(temp) ?? (); }
+
+    std.sys.Fs.make_dir_all("${temp}/Tactics") ?? return failure("infrastructure_error", "cannot stage proof tools");
+    if !write_asset("${temp}/Driver.lean", vialcheck_proof_assets_source.DRIVER)
+        || !write_asset("${temp}/Tactics/Strategies.lean", vialcheck_proof_assets_source.STRATEGIES)
+        || !write_asset("${temp}/Tactics/Audit.lean", vialcheck_proof_assets_source.AUDIT)
+        || !write_text("${temp}/Obligations.json", report.text) {
+        return failure("infrastructure_error", "cannot write proof tools or report");
+    }
+
+    let specification_sha256 = "";
+    if options.action == "check" {
+        let specification = vialcheck_spec_project_input.read(root, options.specification);
+        if !specification.ok { return failure("invalid", specification.diagnostic); }
+        specification_sha256 = specification.sha256.clone();
+        if !write_text("${temp}/GoalSpec.lean", specification.text) { return failure("infrastructure_error", "cannot stage requirement"); }
+        if options.mode != "automatic" {
+            let proof = vialcheck_spec_project_input.read(root, options.proof);
+            if !proof.ok { return failure("invalid", proof.diagnostic); }
+            if !write_text("${temp}/ProofInput.lean", proof.text) { return failure("infrastructure_error", "cannot stage proof"); }
+        }
+    }
+
+    let request = Request {
+        action: options.action.clone(), goal_id: options.goal.clone(), statement: options.statement.clone(),
+        proof_symbol: options.proof_symbol.clone(), mode: options.mode.clone(), assistance: options.assistance.clone(),
+        specification_sha256: specification_sha256,
+        limits: Limits { wall_ms: options.wall_ms, memory_mib: options.memory_mib, heartbeats: options.heartbeats },
+    };
+    if !write_text("${temp}/Request.json", std.json.encode(request)) { return failure("infrastructure_error", "cannot write proof request"); }
+
+    let cmd = std.sys.command(lean);
+    cmd.cwd = temp.clone();
+    std.sys.arg(mut cmd, "-DwarningAsError=true");
+    std.sys.arg(mut cmd, "--run");
+    std.sys.arg(mut cmd, "Driver.lean");
+    std.sys.arg(mut cmd, lean);
+    let output = std.sys.Process.run_status(cmd) ?? return failure("infrastructure_error", "cannot start the Lean proof driver");
+    let exit_code = match output.status { std.sys.Exit.Code { code } => code, _ => 3u8, };
+    let receipt = std.json.decode<Receipt>(output.stdout) ??
+        return failure("infrastructure_error", "invalid Lean driver response: ${output.stdout}\n${output.stderr}");
+    if receipt.version != 1u32 || receipt.status.is_empty() || receipt.ok != (exit_code == 0u8) || exit_code > 2u8 {
+        return failure("infrastructure_error", "inconsistent Lean driver result");
+    }
+    emit(output.stdout);
+    return exit_code;
+}

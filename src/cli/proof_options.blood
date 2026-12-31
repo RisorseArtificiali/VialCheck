@@ -1,0 +1,85 @@
+namespace vialcheck_proof_options;
+
+pub struct Options {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub action: str,
+    pub project: str,
+    pub report: str,
+    pub goal: str,
+    pub specification: str,
+    pub statement: str,
+    pub proof: str,
+    pub proof_symbol: str,
+    pub mode: str,
+    pub assistance: str,
+    pub lean: str,
+    pub wall_ms: u32,
+    pub memory_mib: u32,
+    pub heartbeats: u32,
+}
+
+fn invalid(message: str) -> Options {
+    Options {
+        ok: false, diagnostic: message.clone(), action: "", project: "", report: "", goal: "",
+        specification: "", statement: "", proof: "", proof_symbol: "", mode: "", assistance: "",
+        lean: "", wall_ms: 0u32, memory_mib: 0u32, heartbeats: 0u32,
+    }
+}
+
+pub fn parse(args: Vec<str>) -> Options {
+    if args.len() < 2u64 { return invalid("proof action is required"); }
+    let action = args[1u64].clone();
+    if action != "list" && action != "explain" && action != "export" && action != "check" {
+        return invalid("proof action must be list, explain, export or check");
+    }
+
+    let project = ".";
+    let report = "";
+    let goal = "";
+    let specification = "";
+    let statement = "";
+    let proof = "";
+    let proof_symbol = "candidate";
+    let mode = "automatic";
+    let assistance = "";
+    let lean = "lean";
+    let wall_ms = 8000u32;
+    let memory_mib = 4096u32;
+    let heartbeats = 250000u32;
+    let index: u64 = 2u64;
+    while index < args.len() {
+        let flag = args[index].clone();
+        if index + 1u64 >= args.len() { return invalid("missing proof option value"); }
+        let value = args[index + 1u64].clone();
+        if value.is_empty() || value.starts_with("--") { return invalid("invalid proof option value"); }
+        if flag == "--project" { project = value; }
+        else if flag == "--report" { report = value; }
+        else if flag == "--goal" { goal = value; }
+        else if flag == "--specification" { specification = value; }
+        else if flag == "--statement" { statement = value; }
+        else if flag == "--proof" { proof = value; }
+        else if flag == "--proof-symbol" { proof_symbol = value; }
+        else if flag == "--mode" { mode = value; }
+        else if flag == "--assistance" { assistance = value; }
+        else if flag == "--lean" { lean = value; }
+        else if flag == "--wall-ms" { wall_ms = std.json.decode<u32>(value) ?? return invalid("invalid wall time"); }
+        else if flag == "--memory-mib" { memory_mib = std.json.decode<u32>(value) ?? return invalid("invalid memory limit"); }
+        else if flag == "--heartbeats" { heartbeats = std.json.decode<u32>(value) ?? return invalid("invalid heartbeat limit"); }
+        else { return invalid("unknown proof option"); }
+        index += 2u64;
+    }
+    if report.is_empty() { return invalid("--report is required"); }
+    if action != "list" && goal.is_empty() { return invalid("--goal is required"); }
+    if (action == "check" || action == "export") && statement.is_empty() { return invalid("--statement is required"); }
+    if action == "check" && specification.is_empty() { return invalid("--specification is required"); }
+    if action == "check" && mode != "automatic" && proof.is_empty() { return invalid("--proof is required"); }
+    if assistance.is_empty() { assistance = if mode == "automatic" { "none" } else { "human" }; }
+
+    return Options {
+        ok: true, diagnostic: "", action: action, project: project, report: report, goal: goal,
+        specification: specification, statement: statement, proof: proof, proof_symbol: proof_symbol,
+        mode: mode, assistance: assistance, lean: lean, wall_ms: wall_ms, memory_mib: memory_mib,
+        heartbeats: heartbeats,
+    };
+}

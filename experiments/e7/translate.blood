@@ -1,0 +1,312 @@
+namespace e7_translate;
+
+// E7 study translator: toy ledger rules in a restricted declarative syntax
+// into draft Lean statements. Three rule shapes are supported: a preserved
+// quantity, a monotone field and an idempotent operation. The numeric domain
+// of every field must be declared (nat or u32); a rule that mixes domains is
+// rejected. The output is a draft: every `sorry` marks an unproven statement
+// awaiting review, and Lean approval governs certification.
+// Usage: blood run -- RULES.json OUT.lean  (from this directory).
+
+@derive(std.Json)
+struct FieldDecl {
+    name: str,
+    domain: str,
+}
+
+@derive(std.Json)
+struct OpDecl {
+    name: str,
+    kind: str,
+    source: str,
+    target: str,
+}
+
+@derive(std.Json)
+struct Rule {
+    id: str,
+    kind: str,
+    field: str,
+    operation: str,
+    sum: Vec<str>,
+    operations: Vec<str>,
+}
+
+@derive(std.Json)
+struct LedgerDecl {
+    name: str,
+    fields: Vec<FieldDecl>,
+    operations: Vec<OpDecl>,
+}
+
+@derive(std.Json)
+struct Fixture {
+    version: u32,
+    ledger: LedgerDecl,
+    rules: Vec<Rule>,
+}
+
+struct Draft {
+    ok: bool,
+    text: str,
+    diagnostic: str,
+}
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print(text)? } catch { std.os.Errno { .. } => () };
+}
+
+fn failure(diagnostic: str) -> u8 needs { std.os.Libc } {
+    emit("e7 translate: ${diagnostic}\n");
+    return 2u8;
+}
+
+fn usage() -> u8 needs { std.os.Libc } {
+    emit("e7 translate: usage: blood run -- RULES.json OUT.lean\n");
+    return 2u8;
+}
+
+fn domain_type(domain: str) -> str {
+    if domain == "nat" {
+        return "Nat";
+    }
+    if domain == "u32" {
+        return "UInt32";
+    }
+    return "";
+}
+
+fn sanitize(id: str) -> str {
+    return id.replace("-", "_");
+}
+
+fn field_domain(fields: Vec<FieldDecl>, name: str) -> str {
+    for field in fields {
+        if field.name == name {
+            return field.domain.clone();
+        }
+    }
+    return "";
+}
+
+fn validate(fixture: Fixture) -> str {
+    if fixture.version != 1u32 {
+        return "unsupported rules version";
+    }
+    if fixture.ledger.name == "" {
+        return "ledger name is required";
+    }
+    let seen_fields: Vec<str> = [];
+    for field in fixture.ledger.fields {
+        if field.name == "" {
+            return "field name is required";
+        }
+        if domain_type(field.domain) == "" {
+            return "ambiguous numeric domain for field '${field.name}'";
+        }
+        for seen in seen_fields {
+            if seen == field.name {
+                return "duplicate field '${field.name}'";
+            }
+        }
+        seen_fields.push(field.name.clone());
+    }
+    let seen_ops: Vec<str> = [];
+    for op in fixture.ledger.operations {
+        if op.name == "" {
+            return "operation name is required";
+        }
+        if op.kind != "transfer" && op.kind != "idempotent" {
+            return "unsupported operation kind '${op.kind}'";
+        }
+        for seen in seen_ops {
+            if seen == op.name {
+                return "duplicate operation '${op.name}'";
+            }
+        }
+        seen_ops.push(op.name.clone());
+        if op.kind == "transfer" {
+            if field_domain(fixture.ledger.fields, op.source) == "" {
+                return "operation '${op.name}' references unknown field '${op.source}'";
+            }
+            if field_domain(fixture.ledger.fields, op.target) == "" {
+                return "operation '${op.name}' references unknown field '${op.target}'";
+            }
+        }
+    }
+    for rule in fixture.rules {
+        if rule.id == "" {
+            return "rule id is required";
+        }
+        if rule.kind == "preserved" {
+            if rule.sum.len() < 2u64 {
+                return "rule '${rule.id}' must name at least two sum fields";
+            }
+            let domain = "";
+            for name in rule.sum {
+                let current = field_domain(fixture.ledger.fields, name);
+                if current == "" {
+                    return "rule '${rule.id}' references unknown field '${name}'";
+                }
+                if domain != "" && domain != current {
+                    return "inconsistent domain in rule '${rule.id}'";
+                }
+                domain = current;
+            }
+            for name in rule.operations {
+                let known = false;
+                for op in fixture.ledger.operations {
+                    if op.name == name {
+                        known = true;
+                    }
+                }
+                if !known {
+                    return "rule '${rule.id}' references unknown operation '${name}'";
+                }
+            }
+        } else if rule.kind == "monotone" {
+            if field_domain(fixture.ledger.fields, rule.field) == "" {
+                return "rule '${rule.id}' references unknown field '${rule.field}'";
+            }
+            if rule.operations.len() == 0u64 {
+                return "rule '${rule.id}' must name at least one operation";
+            }
+            for name in rule.operations {
+                let known = false;
+                for op in fixture.ledger.operations {
+                    if op.name == name {
+                        known = true;
+                    }
+                }
+                if !known {
+                    return "rule '${rule.id}' references unknown operation '${name}'";
+                }
+            }
+        } else if rule.kind == "idempotent" {
+            let known = false;
+            for op in fixture.ledger.operations {
+                if op.name == rule.operation {
+                    known = true;
+                }
+            }
+            if !known {
+                return "rule '${rule.id}' references unknown operation '${rule.operation}'";
+            }
+        } else {
+            return "unsupported rule kind '${rule.kind}'";
+        }
+    }
+    // The study keeps one numeric domain per ledger. Rule-level diagnostics
+    // above stay more specific; a ledger whose fields do not share one
+    // domain is rejected here regardless of field order, because the range
+    // obligations and statement meaning would otherwise depend on it.
+    let ledger_domain = "";
+    for field in fixture.ledger.fields {
+        if ledger_domain == "" {
+            ledger_domain = field.domain.clone();
+        } else if ledger_domain != field.domain {
+            return "inconsistent domain in ledger '${fixture.ledger.name}'";
+        }
+    }
+    return "";
+}
+
+fn render_field(fields: Vec<FieldDecl>, name: str) -> str {
+    let domain = field_domain(fields, name);
+    return domain_type(domain);
+}
+
+fn render(fixture: Fixture) -> str {
+    let text = "/-\n";
+    text = "${text}Draft Lean generated by experiments/e7/translate.blood from a\n";
+    text = "${text}restricted declarative rules fixture. Every `sorry` marks an\n";
+    text = "${text}unproven statement awaiting review. Lean approval, not this\n";
+    text = "${text}translation, governs certification.\n";
+    text = "${text}-/\n";
+    text = "${text}namespace VialCheckDraft.E7\n\n";
+    text = "${text}structure ${fixture.ledger.name} where\n";
+    for field in fixture.ledger.fields {
+        text = "${text}  ${field.name} : ${render_field(fixture.ledger.fields, field.name)}\n";
+    }
+    text = "${text}\n";
+    for op in fixture.ledger.operations {
+        text = "${text}axiom ${op.name} : ${fixture.ledger.name} -> ${fixture.ledger.name}\n";
+    }
+    text = "${text}\n";
+    if fixture.ledger.fields.len() > 0u64 {
+        let first_domain = domain_type(fixture.ledger.fields[0u64].domain);
+        if first_domain == "UInt32" {
+            for field in fixture.ledger.fields {
+                text = "${text}theorem range_${field.name} (s : ${fixture.ledger.name}) :\n";
+                text = "${text}    s.${field.name}.toNat < 2 ^ 32 := UInt32.toNat_lt s.${field.name}\n\n";
+            }
+        }
+    }
+    for rule in fixture.rules {
+        let label = sanitize(rule.id);
+        if rule.kind == "preserved" {
+            let quantity = "";
+            for name in rule.sum {
+                if quantity == "" {
+                    quantity = "s.${name}";
+                } else {
+                    quantity = "${quantity} + s.${name}";
+                }
+            }
+            let primed = "";
+            for name in rule.sum {
+                if primed == "" {
+                    primed = "s_prime.${name}";
+                } else {
+                    primed = "${primed} + s_prime.${name}";
+                }
+            }
+            for name in rule.operations {
+                text = "${text}theorem rule_${label}_${name} (s : ${fixture.ledger.name}) (s_prime : ${fixture.ledger.name}) (h_${name} : ${name} s = s_prime) :\n";
+                text = "${text}    ${primed} = ${quantity} := by\n  sorry\n\n";
+            }
+        } else if rule.kind == "monotone" {
+            for name in rule.operations {
+                text = "${text}theorem rule_${label}_${name} (s : ${fixture.ledger.name}) (s_prime : ${fixture.ledger.name}) (h_${name} : ${name} s = s_prime) :\n";
+                text = "${text}    s_prime.${rule.field} >= s.${rule.field} := by\n  sorry\n\n";
+            }
+        } else if rule.kind == "idempotent" {
+            text = "${text}theorem rule_${label} (s : ${fixture.ledger.name}) :\n";
+            text = "${text}    ${rule.operation} (${rule.operation} s) = ${rule.operation} s := by\n  sorry\n\n";
+        }
+    }
+    text = "${text}end VialCheckDraft.E7\n";
+    return text;
+}
+
+pub fn main() -> u8 needs { std.os.Libc } {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } {
+        let args: Vec<str> = [];
+        for raw in std.os.args_bytes() {
+            let converted = std.bytes.to_str(raw.view_of()) ?? return usage();
+            args.push(converted);
+        }
+        if args.len() != 2u64 {
+            return usage();
+        }
+        let rules_path = args[0u64];
+        let out_path = args[1u64];
+        let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(rules_path)) ?? {
+            return failure("cannot read rules file '${rules_path}'");
+        };
+        let fixture = std.json.decode<Fixture>(text) ?? {
+            return failure("cannot decode rules file '${rules_path}'");
+        };
+        let diagnostic = validate(fixture);
+        if diagnostic != "" {
+            return failure(diagnostic);
+        }
+        let draft = render(fixture);
+        let bytes = std.bytes.of_str(draft);
+        std.sys.Fs.write_atomic(out_path, bytes.view_of()) ?? {
+            return failure("cannot write draft '${out_path}'");
+        };
+        emit("e7 translate: wrote ${out_path}\n");
+        return 0u8;
+    }
+}

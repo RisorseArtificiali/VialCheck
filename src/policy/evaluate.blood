@@ -1,0 +1,92 @@
+namespace vialcheck_policy;
+
+@derive(std.Json)
+pub struct Observations {
+    runtime_ok: bool,
+    bir_proof: str,
+    wasm_goal: str,
+    specification_approved: bool,
+    contract_assumed: bool,
+    coverage_known: bool,
+}
+
+@derive(std.Json)
+pub struct Decision {
+    schema_version: u32,
+    policy: str,
+    observations: Observations,
+    verdict: str,
+    certification: str,
+    causes: Vec<str>,
+}
+
+fn known_bir_state(state: str) -> bool {
+    return state == "proved" || state == "refuted" || state == "missing" ||
+        state == "rejected_proof";
+}
+
+fn known_wasm_state(state: str) -> bool {
+    return state == "proved" || state == "timeout" || state == "unresolved" ||
+        state == "missing" || state == "refuted" || state == "rejected_proof";
+}
+
+pub fn valid_observations(obs: Observations) -> bool {
+    return known_bir_state(obs.bir_proof) && known_wasm_state(obs.wasm_goal);
+}
+
+fn blocks_certification(obs: Observations) -> bool {
+    return obs.bir_proof == "refuted" || obs.bir_proof == "missing" ||
+        obs.bir_proof == "rejected_proof" ||
+        obs.wasm_goal == "refuted" || obs.wasm_goal == "missing" ||
+        obs.wasm_goal == "rejected_proof" ||
+        !obs.specification_approved;
+}
+
+fn causes(obs: Observations) -> Vec<str> {
+    let causes: Vec<str> = [];
+    if !obs.runtime_ok { causes.push("runtime-mismatch"); }
+    if obs.bir_proof != "proved" { causes.push("bir-proof:${obs.bir_proof}"); }
+    if obs.wasm_goal != "proved" { causes.push("wasm-goal:${obs.wasm_goal}"); }
+    if !obs.specification_approved { causes.push("specification-provisional"); }
+    if obs.contract_assumed { causes.push("contract-assumed"); }
+    if !obs.coverage_known { causes.push("coverage-unavailable"); }
+    return causes;
+}
+
+pub fn evaluate(obs: Observations, policy: str) -> Decision {
+    let obstruction = blocks_certification(obs);
+    let verdict = if obstruction {
+        "fail"
+    } else if policy == "release" {
+        if obs.runtime_ok && obs.bir_proof == "proved" && obs.wasm_goal == "proved" &&
+            !obs.contract_assumed && obs.coverage_known {
+            "pass"
+        } else {
+            "fail"
+        }
+    } else if policy == "development" {
+        if obs.runtime_ok && obs.bir_proof == "proved" &&
+            (obs.wasm_goal == "proved" || obs.wasm_goal == "unresolved" || obs.wasm_goal == "timeout") {
+            "pass"
+        } else {
+            "fail"
+        }
+    } else {
+        "fail"
+    };
+    let certification = if obstruction {
+        "blocked"
+    } else if policy == "release" && verdict == "pass" {
+        "complete"
+    } else {
+        "incomplete"
+    };
+    return Decision {
+        schema_version: 1u32,
+        policy: policy.clone(),
+        observations: obs.clone(),
+        verdict: verdict.clone(),
+        certification: certification.clone(),
+        causes: causes(obs),
+    };
+}

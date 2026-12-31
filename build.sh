@@ -21,6 +21,7 @@ done
 for f in "$SCRIPT_DIR"/src/spec/*.blood; do
   cp "$f" "$STAGE/"
 done
+cp "$SCRIPT_DIR/src/policy/evaluate.blood" "$STAGE/evaluate.blood"
 cp "$SCRIPT_DIR/src/toolchains/resolve.blood" "$STAGE/resolve.blood"
 cp "$SCRIPT_DIR/src/toolchains/pin.blood" "$STAGE/pin.blood"
 cp "$SCRIPT_DIR/src/toolchains/stage.blood" "$STAGE/stage.blood"

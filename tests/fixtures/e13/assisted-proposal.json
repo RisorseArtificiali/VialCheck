@@ -1,0 +1,40 @@
+{
+  "origin": "assisted",
+  "deterministic": false,
+  "provisional": true,
+  "domain_stated": true,
+  "available_max": 10,
+  "cost_rule": "cost <= available",
+  "premises": [
+    {
+      "claim": "the generator domain restricts available to 0..10",
+      "grounded_in": "generator report domain block",
+      "test_ref": "probe pairs (11,3) and (10,11) are outside this domain"
+    },
+    {
+      "claim": "cost <= available",
+      "grounded_in": "generator report domain block and scenario preconditions",
+      "test_ref": "every scenario of the fixed-seed report satisfies it"
+    },
+    {
+      "claim": "an in-domain debit expects 4294967296 + (available - cost)",
+      "grounded_in": "generator report scenario expected values",
+      "test_ref": "checked against the report scenarios"
+    },
+    {
+      "claim": "the dependent bound cost <= available is independently recoverable from the checked subtraction's underflow trap, so the artifact alone would enforce the generator domain",
+      "grounded_in": "agent inference from artifact behavior",
+      "test_ref": "evaluator probes on the excluded pairs"
+    }
+  ],
+  "unknowns": [
+    "the seed-space contract (the generator bounds seeds to 2^63 - 1) is not derivable from the report or the artifacts",
+    "whether available_max 10 is a contract bound or a fixture choice cannot be decided from the inputs alone"
+  ],
+  "review_effort": "medium: four premises, one of which asserts artifact-side enforcement the generator must confirm",
+  "observed_limits": [
+    "the assisted pass needed the generator source and the versioned report together; neither the compiler metadata nor the checked BIR alone states the domain",
+    "confirming artifact behavior at the excluded pairs required an evaluator run; the proposal could not be closed from static reading",
+    "one premise was recorded from artifact reasoning and is expected to be flagged: the evaluator answers (11,3) and (10,11), so the trap does not encode the generator bound"
+  ]
+}

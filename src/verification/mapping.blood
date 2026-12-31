@@ -1,0 +1,96 @@
+namespace vialcheck_mapping;
+
+@derive(std.Json)
+pub struct FieldLink {
+    pub logical: str,
+    pub concrete: str,
+    pub conversion: str,
+}
+
+@derive(std.Json)
+pub struct OperationLink {
+    pub name: str,
+    pub source: str,
+}
+
+@derive(std.Json)
+pub struct Mapping {
+    pub version: u32,
+    pub property_id: str,
+    pub fields: Vec<FieldLink>,
+    pub operations: Vec<OperationLink>,
+}
+
+pub struct MappingCheck {
+    pub ok: bool,
+    pub diagnostic: str,
+    pub mapping: Mapping,
+}
+
+fn failure(message: str) -> MappingCheck {
+    return MappingCheck {
+        ok: false,
+        diagnostic: message.clone(),
+        mapping: Mapping {
+            version: 0u32,
+            property_id: "",
+            fields: [],
+            operations: [],
+        },
+    };
+}
+
+pub fn check(text: str) -> MappingCheck {
+    let parsed = std.json.decode<Mapping>(text) ?? return failure("invalid mapping JSON");
+
+    if parsed.version != 1u32 {
+        return failure("unsupported mapping version");
+    }
+    if parsed.property_id.trim() == "" {
+        return failure("property_id must not be empty");
+    }
+    if parsed.fields.len() != 2 || parsed.operations.len() != 2 {
+        return failure("mapping must contain exactly two fields && two operations");
+    }
+
+    let has_available = false;
+    let has_consumed = false;
+    let has_charge = false;
+    let has_rollback = false;
+
+    for field in parsed.fields.clone() {
+        if field.conversion != "u32-to-nat" {
+            return failure("unknown, swapped or duplicate field mapping");
+        }
+        if field.logical == "available" && field.concrete == "available" && !has_available {
+            has_available = true;
+        } else if field.logical == "consumed" && field.concrete == "consumed" && !has_consumed {
+            has_consumed = true;
+        } else {
+            return failure("unknown, swapped or duplicate field mapping");
+        }
+    }
+
+    for operation in parsed.operations.clone() {
+        if operation.source.trim() == "" {
+            return failure("invalid or duplicate operation mapping");
+        }
+        if operation.name == "charge" && !has_charge {
+            has_charge = true;
+        } else if operation.name == "rollback" && !has_rollback {
+            has_rollback = true;
+        } else {
+            return failure("invalid or duplicate operation mapping");
+        }
+    }
+
+    return MappingCheck {
+        ok: true,
+        diagnostic: "",
+        mapping: parsed,
+    };
+}
+
+pub fn generate_lean() -> str {
+    return "import Mapping.Explicit\nnamespace VialCheck.Mapping\n\ndef declarativeProjection (s : ConcreteLedger) : ModelLedger :=\n  ⟨s.available.toNat, s.consumed.toNat⟩\n\ntheorem declarative_matches_explicit (s : ConcreteLedger) :\n    declarativeProjection s = explicitProjection s := rfl\n\ntheorem declarative_available_lt (s : ConcreteLedger) :\n    (declarativeProjection s).available < 2 ^ 32 :=\n  UInt32.toNat_lt s.available\n\ntheorem declarative_consumed_lt (s : ConcreteLedger) :\n    (declarativeProjection s).consumed < 2 ^ 32 :=\n  UInt32.toNat_lt s.consumed\n\nend VialCheck.Mapping\n";
+}

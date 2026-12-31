@@ -17,6 +17,10 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
         return 2u8;
     }
 
+    if opt.action == "map" {
+        return vialcheck_mapping_command.run(opt);
+    }
+
     if opt.action == "load" {
         let result = vialcheck_spec_lean_load.check(opt.project, opt.source, opt.lean);
         print_json(std.json.encode(result));

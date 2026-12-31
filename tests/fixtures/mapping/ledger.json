@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "property_id": "ledger",
+  "fields": [
+    {
+      "logical": "available",
+      "concrete": "available",
+      "conversion": "u32-to-nat"
+    },
+    {
+      "logical": "consumed",
+      "concrete": "consumed",
+      "conversion": "u32-to-nat"
+    }
+  ],
+  "operations": [
+    {
+      "name": "charge",
+      "source": "ledger.charge"
+    },
+    {
+      "name": "rollback",
+      "source": "ledger.rollback"
+    }
+  ]
+}

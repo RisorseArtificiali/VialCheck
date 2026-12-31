@@ -4,7 +4,7 @@ fn print_json(encoded: str) needs { std.os.Libc } {
     let _ = try { std.os.print("${encoded}\n")? } catch { std.os.Errno { .. } => () };
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.os.Libc } {
     let opt = vialcheck_spec_options.parse(args);
     if !opt.ok {
         let result = vialcheck_spec_lean_load.LoadResult {
@@ -15,6 +15,14 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
         };
         print_json(std.json.encode(result));
         return 2u8;
+    }
+
+    if opt.action == "review" {
+        return vialcheck_spec_review_command.run(opt);
+    }
+
+    if opt.action == "check-approval" {
+        return vialcheck_approval_command.run(opt);
     }
 
     if opt.action == "map" {

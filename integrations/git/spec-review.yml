@@ -1,0 +1,40 @@
+name: Check Lean specification approval
+description: Check the recorded owner approval for one release obligation.
+inputs:
+  project:
+    description: Project path.
+    required: false
+    default: .
+  specification:
+    description: Project-relative Lean specification file.
+    required: true
+  assumptions:
+    description: Project-relative assumptions file.
+    required: true
+  approval:
+    description: Project-relative owner approval record.
+    required: true
+  property:
+    description: Stable obligation ID.
+    required: true
+  origin:
+    description: Proposal origin, human or agent.
+    required: false
+    default: human
+runs:
+  using: composite
+  steps:
+    - name: Check release approval
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        SPECIFICATION: ${{ inputs.specification }}
+        ASSUMPTIONS: ${{ inputs.assumptions }}
+        APPROVAL: ${{ inputs.approval }}
+        PROPERTY: ${{ inputs.property }}
+        ORIGIN: ${{ inputs.origin }}
+      run: |
+        vialcheck spec check-approval --project "$PROJECT" \
+          --source "$SPECIFICATION" --assumptions "$ASSUMPTIONS" \
+          --approval "$APPROVAL" --property "$PROPERTY" \
+          --origin "$ORIGIN" --profile release

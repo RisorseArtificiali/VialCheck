@@ -1,0 +1,53 @@
+namespace vialcheck_approval_command;
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    origin: str,
+    profile: str,
+    decision: vialcheck_spec_approval.Decision,
+}
+
+fn emit(origin: str, profile: str, decision: vialcheck_spec_approval.Decision) -> u8 needs { std.os.Libc } {
+    let report = Report { version: 1u32, origin: origin.clone(), profile: profile.clone(), decision: decision.clone() };
+    let encoded = std.json.encode(report);
+    let _ = try { std.os.print("${encoded}\n")? } catch { std.os.Errno { .. } => () };
+    if decision.ok { return 0u8; }
+    if decision.status == "provisional" { return 1u8; }
+    return 2u8;
+}
+
+fn invalid(options: vialcheck_spec_options.SpecOptions, message: str) -> u8 needs { std.os.Libc } {
+    let decision = vialcheck_spec_approval.Decision {
+        ok: false, release_eligible: false, status: "invalid",
+        property_id: options.property_id.clone(), specification_sha256: "", assumptions_sha256: "",
+        approved_by: "", decision_ref: "", diagnostic: message.clone(),
+    };
+    return emit(options.origin, options.approval_profile, decision);
+}
+
+pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if options.origin != "human" && options.origin != "agent" {
+        return invalid(options, "origin must be human or agent");
+    }
+
+    let root = std.sys.Fs.resolve(options.project) ?? return invalid(options, "project path could not be resolved");
+    let specification = vialcheck_spec_project_input.read(root, options.source);
+    if !specification.ok { return invalid(options, specification.diagnostic); }
+    let assumptions = vialcheck_spec_project_input.read(root, options.assumptions_file);
+    if !assumptions.ok { return invalid(options, assumptions.diagnostic); }
+
+    let has_approval = !options.approval_file.is_empty();
+    let approval_text = "";
+    if has_approval {
+        let input = vialcheck_spec_project_input.read(root, options.approval_file);
+        if !input.ok { return invalid(options, input.diagnostic); }
+        approval_text = input.text.clone();
+    }
+
+    let decision = vialcheck_spec_approval.assess(
+        options.property_id, specification.sha256, assumptions.sha256,
+        approval_text, has_approval, options.approval_profile,
+    );
+    return emit(options.origin, options.approval_profile, decision);
+}

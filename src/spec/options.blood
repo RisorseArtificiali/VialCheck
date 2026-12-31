@@ -7,6 +7,13 @@ pub struct SpecOptions {
     pub project: str,
     pub source: str,
     pub explicit: str,
+    pub property_id: str,
+    pub assumptions_file: str,
+    pub approval_file: str,
+    pub review_evidence: str,
+    pub prior_assumptions: str,
+    pub origin: str,
+    pub approval_profile: str,
     pub symbol: str,
     pub out_dir: str,
     pub state_symbol: str,
@@ -23,6 +30,14 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
     let project = ".";
     let source = "";
     let explicit = "";
+    let property_id = "";
+    let assumptions_file = "";
+    let approval_file = "";
+    let review_evidence = "";
+    let prior_assumptions = "";
+    let approval_input = action == "check-approval" || action == "review";
+    let origin = "human";
+    let approval_profile = "development";
     let symbol = "";
     let out_dir = "";
     let state_symbol = "";
@@ -75,6 +90,20 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
             source = value;
         } else if flag == "--explicit" && action == "map" {
             explicit = value;
+        } else if approval_input && flag == "--property" {
+            property_id = value;
+        } else if approval_input && flag == "--assumptions" {
+            assumptions_file = value;
+        } else if action == "check-approval" && flag == "--approval" {
+            approval_file = value;
+        } else if approval_input && flag == "--origin" {
+            origin = value;
+        } else if action == "check-approval" && flag == "--profile" {
+            approval_profile = value;
+        } else if action == "review" && flag == "--evidence" {
+            review_evidence = value;
+        } else if action == "review" && flag == "--prior-assumptions" {
+            prior_assumptions = value;
         } else if flag == "--symbol" {
             symbol = value;
         } else if flag == "--out" {
@@ -95,9 +124,9 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
         index += 1;
     }
 
-    if action != "generate" && action != "load" && action != "map" {
+    if action != "generate" && action != "load" && action != "map" && action != "check-approval" && action != "review" {
         ok = false;
-        diagnostic = "action must be generate, load or map";
+        diagnostic = "action must be generate, load, map, review or check-approval";
     }
     if source.is_empty() {
         ok = false;
@@ -106,6 +135,14 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
     if action == "map" && explicit.is_empty() {
         ok = false;
         diagnostic = "--explicit is required for map";
+    }
+    if action == "check-approval" && (property_id.is_empty() || assumptions_file.is_empty()) {
+        ok = false;
+        diagnostic = "--property and --assumptions are required for check-approval";
+    }
+    if action == "review" && (property_id.is_empty() || assumptions_file.is_empty() || review_evidence.is_empty()) {
+        ok = false;
+        diagnostic = "--property, --assumptions and --evidence are required for review";
     }
     if action == "generate" && symbol.is_empty() {
         ok = false;
@@ -123,6 +160,13 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
         project: project,
         source: source,
         explicit: explicit,
+        property_id: property_id,
+        assumptions_file: assumptions_file,
+        approval_file: approval_file,
+        review_evidence: review_evidence,
+        prior_assumptions: prior_assumptions,
+        origin: origin,
+        approval_profile: approval_profile,
         symbol: symbol,
         out_dir: out_dir,
         state_symbol: state_symbol,

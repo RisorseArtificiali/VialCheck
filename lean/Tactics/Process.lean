@@ -48,27 +48,38 @@ def runLean (lean : String) (directory : System.FilePath) (arguments : Array Str
   }
   let stdoutTask ← IO.asTask (collect child.stdout 131072) .dedicated
   let stderrTask ← IO.asTask (collect child.stderr 131072) .dedicated
+  let stopGroup := do
+    let stopped ← IO.Process.output {
+      cmd := "/bin/kill", args := #["-KILL", "--", "-" ++ toString child.pid]
+    }
+    if stopped.exitCode != 0 then
+      try child.kill catch _ => pure ()
   let mut termination := "completed"
   let mut code ← child.tryWait
   try
-    while code.isNone do
-      let now ← IO.monoMsNow
-      if now - begin ≥ limits.wall_ms then
+    while true do
+      let stdoutReady := (← IO.getTaskState stdoutTask) == .finished
+      let stderrReady := (← IO.getTaskState stderrTask) == .finished
+      if code.isSome && stdoutReady && stderrReady then break
+      let elapsed := (← IO.monoMsNow) - begin
+      if elapsed ≥ limits.wall_ms then
         termination := "timeout"
-        try child.kill catch _ => pure ()
-        code := some (← child.wait)
-      else
+        stopGroup
+        if code.isNone then code := some (← child.wait)
+        break
+      if code.isNone then
         let observed ← residentKiB child.pid
         if observed.any (fun kib => decide (kib > limits.memory_mib * 1024)) then
           termination := "memory_exhaustion"
-          try child.kill catch _ => pure ()
+          stopGroup
           code := some (← child.wait)
-        else
-          IO.sleep 20
-          code ← child.tryWait
+          break
+      IO.sleep (min 20 (limits.wall_ms - elapsed)).toUInt32
+      if code.isNone then code ← child.tryWait
   catch error =>
-    try child.kill catch _ => pure ()
-    try discard child.wait catch _ => pure ()
+    try stopGroup catch _ => pure ()
+    if code.isNone then
+      try discard child.wait catch _ => pure ()
     throw error
 
   let out ← IO.ofExcept stdoutTask.get

@@ -56,6 +56,7 @@ run weak 1 check --goal "$goal" --statement regular --specification GoalSpec.lea
 run open 1 check --goal "$unresolved_goal" --statement unresolved --specification GoalSpec.lean
 run repeat-open 1 check --goal "$unresolved_goal" --statement unresolved --specification GoalSpec.lean
 run timeout 1 check --goal "$goal" --statement regular --specification GoalSpec.lean --mode manual --proof Slow.lean --wall-ms 250
+run background 1 check --goal "$goal" --statement regular --specification GoalSpec.lean --mode manual --proof Background.lean --wall-ms 1000
 run memory 1 check --goal "$goal" --statement regular --specification GoalSpec.lean --memory-mib 1
 run stale 2 check --goal "$goal" --statement regular --specification ChangedSpec.lean
 run wrong-statement 2 check --goal "$goal" --statement impossible --specification GoalSpec.lean
@@ -72,7 +73,7 @@ expected = {
     "list":"listed","explain":"explained","export":"exported","auto":"proved","manual":"proved",
     "refuted":"refuted","weak":"rejected_proof","open":"open","repeat-open":"open",
     "timeout":"resource_limit","memory":"resource_limit","stale":"invalid",
-    "wrong-statement":"invalid","unbound":"invalid",
+    "wrong-statement":"invalid","unbound":"invalid","background":"resource_limit",
 }
 for label, status in expected.items():
     r=output(label)
@@ -86,6 +87,8 @@ assert output("refuted")["outcome"]["audit"]["kind"]=="refutation"
 assert output("open")["outcome"]["residuals"],output("open")
 assert output("open")["outcome"]["residuals"]==output("repeat-open")["outcome"]["residuals"]
 assert output("timeout")["outcome"]["reason"]=="timeout", output("timeout")
+assert output("background")["outcome"]["reason"]=="timeout", output("background")
+assert output("background")["stage"]=="proof", output("background")
 assert output("memory")["outcome"]["reason"]=="memory_exhaustion", output("memory")
 assert "digest differs" in output("stale")["diagnostic"]
 assert "differs from the selected goal binding" in output("wrong-statement")["diagnostic"]

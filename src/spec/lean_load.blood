@@ -1,0 +1,71 @@
+namespace vialcheck_spec_lean_load;
+
+@derive(std.Json)
+pub struct LoadResult {
+    pub ok: bool,
+    pub status: str,
+    pub source: str,
+    pub diagnostic: str,
+}
+
+fn failure(source: str, status: str, diagnostic: str) -> LoadResult {
+    LoadResult {
+        ok: false,
+        status: status.clone(),
+        source: source.clone(),
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn check(
+    project: str,
+    source: str,
+    lean: str,
+) -> LoadResult needs { std.sys.Fs, std.sys.Process } {
+    let root = std.sys.Fs.resolve(project) ??
+        return failure(source, "invalid", "project path could not be resolved");
+
+    if source.is_empty() || !source.ends_with(".lean") {
+        return failure(source, "invalid", "source must be a nonempty .lean file");
+    }
+    if std.path.OsPath.is_absolute(std.path.OsPath.from_str(source)) {
+        return failure(source, "invalid", "source must be project-relative");
+    }
+
+    let path = std.sys.Fs.resolve("${root}/${source}") ??
+        return failure(source, "invalid", "source path could not be resolved");
+    if !path.starts_with("${root}/") {
+        return failure(source, "invalid", "source path escapes the project");
+    }
+
+    let st = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ??
+        return failure(source, "invalid", "source stat failed");
+    if !(st.kind is std.sys.FileKind.File) {
+        return failure(source, "invalid", "source is not a file");
+    }
+
+    let cmd = std.sys.command(lean);
+    std.sys.arg(mut cmd, path);
+    cmd.cwd = root.clone();
+
+    let result = std.sys.Process.run_status(cmd) ??
+        return failure(source, "rejected", "lean process failed to start");
+    let code = match result.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code == 0u8 {
+        return LoadResult {
+            ok: true,
+            status: "draft_checked".clone(),
+            source: source.clone(),
+            diagnostic: "".clone(),
+        };
+    }
+
+    return failure(
+        source,
+        "rejected",
+        "lean failed: ${result.stdout}\n${result.stderr}",
+    );
+}

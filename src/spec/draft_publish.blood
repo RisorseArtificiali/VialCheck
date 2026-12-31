@@ -1,0 +1,54 @@
+namespace vialcheck_spec_draft_publish;
+
+pub struct PublishResult {
+    pub ok: bool,
+    pub status: str,
+    pub diagnostic: str,
+}
+
+fn failure(diagnostic: str, status: str) -> PublishResult { return PublishResult { ok: false, status: status.clone(), diagnostic: diagnostic.clone() }; }
+
+pub fn publish(destination: str, lean_text: str, receipt_text: str) -> PublishResult needs { std.sys.Fs, std.sys.Process } {
+    let exists = std.sys.Fs.exists(destination) ?? return failure("cannot check destination", "failed");
+    if exists { return failure("destination exists", "exists"); }
+
+    let parent = std.path.parent(destination) ?? return failure("missing parent", "parent");
+    let template = "${parent}/.vialcheck-draft.XXXXXX";
+
+    let cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut cmd, "-d");
+    std.sys.arg(mut cmd, template);
+
+    let result = std.sys.Process.run_status(cmd) ?? return failure("mktemp failed", "mktemp");
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => 1u8, };
+    if code != 0u8 { return failure("mktemp failed", "mktemp"); }
+
+    let stage = result.stdout.trim();
+    if stage == "" { return failure("mktemp returned no stage", "mktemp"); }
+
+    let spec_path = "${stage}/Spec.lean";
+    let bytes = std.bytes.of_str(lean_text);
+    std.sys.Fs.write_atomic(spec_path, bytes.view_of()) ?? {
+        std.sys.Fs.remove_tree(stage) ?? {};
+        return failure("failed to write Spec.lean", "write");
+    };
+
+    let draft_path = "${stage}/draft.json";
+    let bytes = std.bytes.of_str(receipt_text);
+    std.sys.Fs.write_atomic(draft_path, bytes.view_of()) ?? {
+        std.sys.Fs.remove_tree(stage) ?? {};
+        return failure("failed to write draft.json", "write");
+    };
+
+    std.sys.Fs.rename(stage, destination) ?? {
+        std.sys.Fs.remove_tree(stage) ?? {};
+        let exists = std.sys.Fs.exists(destination) ?? return failure("cannot check destination", "failed");
+        if exists { return failure("destination exists", "exists"); }
+        return failure("rename failed", "rename");
+    };
+
+    let ok = true;
+    let status = "draft";
+    let diagnostic = "";
+    return PublishResult { ok: ok, status: status.clone(), diagnostic: diagnostic.clone() };
+}

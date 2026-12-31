@@ -1,0 +1,140 @@
+namespace vialcheck_spec_prepare_draft
+
+@derive(std.Json)
+struct SymbolRef {
+    name: str,
+    hash: str,
+}
+
+pub struct Prepared {
+    ok: bool,
+    lean_text: str,
+    receipt_text: str,
+    diagnostic: str,
+}
+
+@derive(std.Json)
+struct DraftReceipt {
+    schema_version: u32,
+    status: str,
+    source: str,
+    line: u32,
+    column: u32,
+    compiler: str,
+    symbols: Vec<SymbolRef>,
+    assumptions: Vec<str>,
+}
+
+fn failed(diagnostic: str) -> Prepared {
+    return Prepared {
+        ok: false,
+        lean_text: "",
+        receipt_text: "",
+        diagnostic: diagnostic.clone(),
+    };
+}
+
+pub fn prepare(options: vialcheck_spec_options.SpecOptions, site: vialcheck_spec_source_site.SiteResult, artifact: str) -> Prepared needs { std.sys.Fs, std.sys.Process } {
+    if !site.ok {
+        return failed(site.diagnostic.clone());
+    }
+    let compiled = vialcheck_spec_compiler_process.build_signature(options.compiler, site.root, artifact, options.symbol, site.source);
+    if !compiled.ok {
+        return failed(compiled.diagnostic.clone());
+    }
+    if !compiled.parsed.ok {
+        return failed(compiled.parsed.diagnostic.clone());
+    }
+
+    let enums: Vec<vialcheck_spec_draft_render.EnumDraft> = [];
+    let refs: Vec<SymbolRef> = [];
+    let state_name: str = "";
+    let effect: std.Option<vialcheck_spec_generate.FunctionMetadata> = std.Option.None;
+
+    refs.push(SymbolRef {
+        name: options.symbol.clone(),
+        hash: compiled.parsed.symbol_hash.clone(),
+    });
+
+    if options.state_symbol != "" {
+        let state = vialcheck_spec_draft_symbols.read_enum(options.compiler, site.root, options.state_symbol);
+        if !state.ok {
+            return failed(state.diagnostic.clone());
+        }
+        enums.push(vialcheck_spec_draft_render.EnumDraft {
+            name: state.name.clone(),
+            declaration: state.declaration.clone(),
+        });
+        refs.push(SymbolRef {
+            name: options.state_symbol.clone(),
+            hash: state.hash.clone(),
+        });
+        state_name = state.name.clone();
+    }
+
+    if options.effect_symbol != "" {
+        let reply = vialcheck_spec_compiler_process.query_symbol(options.compiler, site.root, options.effect_symbol, true);
+        if !reply.ok {
+            return failed(reply.diagnostic.clone());
+        }
+        let parsed = vialcheck_spec_compiler_signatures.parse_symbol(reply.reply, options.effect_symbol, site.source);
+        if !parsed.ok {
+            return failed(parsed.diagnostic.clone());
+        }
+
+        refs.push(SymbolRef {
+            name: options.effect_symbol.clone(),
+            hash: parsed.symbol_hash.clone(),
+        });
+
+        if vialcheck_spec_generate.map_type(parsed.metadata.result_type) == "" {
+            let short_name = parsed.metadata.result_type;
+            let found = false;
+            for enum_draft in enums {
+                if enum_draft.name == short_name {
+                    found = true;
+                }
+            }
+            if !found {
+                let qualified_name = "${site.module}.${parsed.metadata.result_type}";
+                let resolved = vialcheck_spec_draft_symbols.read_enum(options.compiler, site.root, qualified_name);
+                if !resolved.ok {
+                    return failed(resolved.diagnostic.clone());
+                }
+                enums.push(vialcheck_spec_draft_render.EnumDraft {
+                    name: resolved.name.clone(),
+                    declaration: resolved.declaration.clone(),
+                });
+                refs.push(SymbolRef {
+                    name: qualified_name.clone(),
+                    hash: resolved.hash.clone(),
+                });
+            }
+        }
+
+        effect = std.Option.Some(parsed.metadata);
+    }
+
+    let rendered = vialcheck_spec_draft_render.render(compiled.parsed.metadata, enums, state_name, effect);
+    if !rendered.ok {
+        return failed(rendered.diagnostic.clone());
+    }
+
+    let receipt = DraftReceipt {
+        schema_version: 1,
+        status: "draft",
+        source: site.source.path.clone(),
+        line: site.source.line,
+        column: site.source.column,
+        compiler: options.compiler.clone(),
+        symbols: refs.clone(),
+        assumptions: options.assumptions.clone(),
+    };
+
+    return Prepared {
+        ok: true,
+        lean_text: rendered.text.clone(),
+        receipt_text: std.json.encode(receipt),
+        diagnostic: "",
+    };
+}

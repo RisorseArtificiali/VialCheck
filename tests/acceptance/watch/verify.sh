@@ -584,10 +584,15 @@ if completes:
           f"the affected diamond goals must be open: {states}")
     chains = done.get("chains") or []
     check("invalidate chains-present", len(chains) >= 4, f"chains {chains}")
+    check("invalidate chains-end-at-edit",
+          all(c.rstrip().endswith("root/premise/arithmetic") for c in chains),
+          f"every chain must explain to the edited premise: {chains}")
+    heads = {c.split(" <- ")[0] for c in chains}
+    check("invalidate chains-heads-affected", heads <= set(done.get("affected") or []),
+          f"chain heads must be affected goals: {sorted(heads)}")
     top_chains = [c for c in chains if c.split(" <- ")[0].split("/")[2].split(".")[-1] == "top"]
-    check("invalidate top-branches",
-          len(top_chains) == 2 and all(c.rstrip().endswith("root/premise/arithmetic") for c in top_chains),
-          f"the top goal must explain both branches to the edited premise: {top_chains}")
+    check("invalidate top-branches", len(top_chains) == 2,
+          f"the top goal must explain both branches: {top_chains}")
 
 # --- 2.4-09: an external reader reconstructs the one-shot verdict -----------
 def read_stream(name):

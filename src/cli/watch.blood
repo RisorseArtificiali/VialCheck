@@ -308,6 +308,10 @@ fn stage_snapshot(project: str, watched: Vec<str>, revision: str) -> str needs {
     let code = match allocated.status { std.sys.Exit.Code { code } => code, _ => 1u8 };
     let temp = allocated.stdout.trim();
     if code != 0u8 || temp.is_empty() { return ""; }
+    // Refuse a snapshot allocated inside the watched project (for example a
+    // TMPDIR below it): the recursive copy would swallow its own destination.
+    let resolved_temp = std.sys.Fs.resolve(temp) ?? return "";
+    if resolved_temp == project || resolved_temp.starts_with("${project}/") { return ""; }
     if !copy_tree(project, temp) {
         std.sys.Fs.remove_tree(temp) ?? ();
         return "";

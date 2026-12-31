@@ -96,9 +96,12 @@ wrong-revision document and a non-document output — both must fail with
 distinct diagnostics and no per-goal results; and the invalidation control,
 which publishes the diamond's five proofs, applies the indirect premise edit
 inside watch and requires the completion to carry exactly the four diamond
-goals as `affected` (never the disjoint goal, never every reported goal)
-with both explained branches to the edited premise, the disjoint goal still
-proved, and the affected goals open. It replays the last current completion
+goals as `affected` (never the disjoint goal, never every reported goal,
+never retained rows) with both explained branches to the edited premise, the
+affected goals open, and the disjoint goal proved only through its served
+receipt — the check replays every served goal against a byte-identical
+non-executable copy of the Lean binary, so a row that cannot actually serve
+fails instead of asserting proof. It replays the last current completion
 against a standalone one-shot run on the frozen inputs — revision, per-goal
 statuses and, for the invalidation scenario, the affected set and chains
 must match exactly (the external reader reconstruction) — recomputes the
@@ -121,7 +124,9 @@ for the invalidation control, python3.
 - The frozen snapshot copies regular files and directories; symbolic links
   and other entry kinds are skipped, and the snapshot is deleted when the
   run completes. A project whose check depends on materialized links must
-  stage them itself.
+  stage them itself. A snapshot allocated inside the watched project (for
+  example a `TMPDIR` below it) is refused before any copying and fails
+  closed.
 - Affected evidence is data declared by the check: watch carries it only when
   the declaring document is bound to the run's revision. Whether it derives
   from [the invalidation contract](invalidate.md) (`cache status` rows with

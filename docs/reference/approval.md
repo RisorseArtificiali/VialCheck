@@ -16,10 +16,11 @@ vialcheck spec review --project . --property rollback \
   --evidence tests/fixtures/approval/corrected_review.lean
 ```
 
-The evidence file is a Lean fragment. VialCheck appends it to the selected
-Lean source, then compiles the combined file in a temporary directory.
+The evidence file is a Lean fragment. VialCheck compiles the selected
+specification on its own. It then imports that module into the review
+fragment and compiles the review in a temporary directory.
 Mark descriptions with `-- Example: `, `-- Edge case: ` and `-- Vacuity: `.
-The JSON result shows these notes, the evidence source, its SHA-256 and
+The JSON result shows these notes, the evidence path, its SHA-256 and
 the added and removed assumption lines. Lean checks the statements in the
 evidence. The reviewer checks that those statements cover the intended
 property and premises. Use `--lean` to select an installed Lean 4 executable.

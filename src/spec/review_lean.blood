@@ -9,7 +9,41 @@ fn failure(message: str) -> Check {
     Check { ok: false, diagnostic: message.clone() }
 }
 
-pub fn verify(lean: str, specification: str, evidence: str) -> Check needs { std.sys.Fs, std.sys.Process } {
+fn compile(lean: str, directory: str, module: str) -> Check needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let entries: Vec<str> = [];
+    let lean_path = directory.clone();
+    for (key, value) in std.sys.Env.vars() {
+        if key == "LEAN_PATH" {
+            if !value.is_empty() { lean_path = "${directory}:${value}"; }
+        } else {
+            entries.push("${key}=${value}");
+        }
+    }
+    entries.push("LEAN_PATH=${lean_path}");
+
+    let cmd = std.sys.command(lean);
+    cmd.cwd = directory.clone();
+    cmd.env = std.Option.Some(entries);
+    std.sys.arg(mut cmd, "-DwarningAsError=true");
+    std.sys.arg(mut cmd, "-o");
+    std.sys.arg(mut cmd, "${module}.olean");
+    std.sys.arg(mut cmd, "${module}.lean");
+
+    let output = std.sys.Process.run_status(cmd) ?? return failure("could not start Lean");
+    let code = match output.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+    if code != 0u8 || output.stdout.contains("declaration uses `sorry`") || output.stderr.contains("declaration uses `sorry`") {
+        return failure("Lean ${module} failed: ${output.stdout}\n${output.stderr}");
+    }
+    let compiled = std.sys.Fs.read("${directory}/${module}.olean") ??
+        return failure("Lean did not produce ${module}.olean");
+    if compiled.len() == 0u64 { return failure("Lean produced an empty review module"); }
+    return Check { ok: true, diagnostic: "" };
+}
+
+pub fn verify(lean: str, specification: str, evidence: str) -> Check needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
     let allocator = std.sys.command("/usr/bin/mktemp");
     std.sys.arg(mut allocator, "-d");
     let allocated = std.sys.Process.run_status(allocator) ?? return failure("could not create review directory");
@@ -23,24 +57,15 @@ pub fn verify(lean: str, specification: str, evidence: str) -> Check needs { std
     }
     defer { std.sys.Fs.remove_tree(directory) ?? (); }
 
-    let combined = "${specification}\n${evidence}\n";
-    let bytes = std.bytes.of_str(combined);
-    std.sys.Fs.write_atomic("${directory}/Review.lean", bytes.view_of()) ?? return failure("could not write review module");
-    let cmd = std.sys.command(lean);
-    cmd.cwd = directory.clone();
-    std.sys.arg(mut cmd, "-DwarningAsError=true");
-    std.sys.arg(mut cmd, "-o");
-    std.sys.arg(mut cmd, "Review.olean");
-    std.sys.arg(mut cmd, "Review.lean");
-    let output = std.sys.Process.run_status(cmd) ?? return failure("could not start Lean");
-    let code = match output.status {
-        std.sys.Exit.Code { code } => code,
-        _ => 1u8,
-    };
-    if code != 0u8 {
-        return failure("Lean review failed: ${output.stdout}\n${output.stderr}");
-    }
-    let compiled = std.sys.Fs.read("${directory}/Review.olean") ?? return failure("Lean did not produce Review.olean");
-    if compiled.len() == 0u64 { return failure("Lean produced an empty review module"); }
-    return Check { ok: true, diagnostic: "" };
+    let spec_bytes = std.bytes.of_str(specification);
+    std.sys.Fs.write_atomic("${directory}/Specification.lean", spec_bytes.view_of()) ??
+        return failure("could not write specification module");
+    let checked = compile(lean, directory, "Specification");
+    if !checked.ok { return checked; }
+
+    let review = "import Specification\n\n${evidence}\n";
+    let review_bytes = std.bytes.of_str(review);
+    std.sys.Fs.write_atomic("${directory}/Review.lean", review_bytes.view_of()) ??
+        return failure("could not write review module");
+    return compile(lean, directory, "Review");
 }

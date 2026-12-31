@@ -11,7 +11,7 @@ struct Report {
     assumptions_sha256: str,
     prior_assumptions_sha256: str,
     evidence_sha256: str,
-    evidence_source: str,
+    evidence_path: str,
     presentation: vialcheck_spec_review_text.Presentation,
     diagnostic: str,
 }
@@ -27,12 +27,12 @@ fn invalid(options: vialcheck_spec_options.SpecOptions, message: str) -> u8 need
         version: 1u32, ok: false, status: "invalid",
         property_id: options.property_id.clone(), origin: options.origin.clone(),
         specification_sha256: "", assumptions_sha256: "", prior_assumptions_sha256: "",
-        evidence_sha256: "", evidence_source: "", presentation: vialcheck_spec_review_text.describe("", "", ""),
+        evidence_sha256: "", evidence_path: "", presentation: vialcheck_spec_review_text.describe("", "", ""),
         diagnostic: message.clone(),
     }, 2u8);
 }
 
-pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.os.Libc } {
     if options.origin != "human" && options.origin != "agent" {
         return invalid(options, "origin must be human or agent");
     }
@@ -67,7 +67,7 @@ pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs
         assumptions_sha256: assumptions.sha256.clone(),
         prior_assumptions_sha256: previous_sha256.clone(),
         evidence_sha256: evidence.sha256.clone(),
-        evidence_source: evidence.text.clone(),
+        evidence_path: options.review_evidence.clone(),
         presentation: presentation,
         diagnostic: checked.diagnostic.clone(),
     }, if checked.ok { 0u8 } else { 1u8 });

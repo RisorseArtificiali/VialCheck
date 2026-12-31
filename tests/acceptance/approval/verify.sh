@@ -98,6 +98,11 @@ expect_rejected() {
 printf 'example : False := by sorry\n' > "$d/project/bad.lean"
 expect_rejected bad --evidence bad.lean
 expect_rejected inert --evidence corrected_review.lean --lean true
+printf 'theorem incomplete : True :=\n' > "$d/project/incomplete.lean"
+printf 'by trivial\n' > "$d/project/suffix.lean"
+printf 'set_option warningAsError false in\nexample : False := by sorry\n' > "$d/project/allow-warning.lean"
+expect_rejected incomplete --source incomplete.lean --evidence suffix.lean
+expect_rejected warning --evidence allow-warning.lean
 
 
 "$cli" spec review --lean "$LEAN" --project "$d/project" --source weak_proposal.lean --assumptions weak_premises.txt --evidence weak_review.lean --property rollback --origin agent > "$d/weak-review.json"

@@ -1,0 +1,79 @@
+namespace vialcheck_mapping_lean;
+
+pub struct ProofResult {
+    pub ok: bool,
+    pub diagnostic: str,
+}
+
+fn failure(message: str) -> ProofResult {
+    ProofResult { ok: false, diagnostic: message.clone() }
+}
+
+fn run(lean: str, directory: str, args: Vec<str>) -> ProofResult needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/env");
+    std.sys.arg(mut cmd, "LEAN_PATH=${directory}");
+    std.sys.arg(mut cmd, lean.clone());
+
+    for arg in args {
+        std.sys.arg(mut cmd, arg.clone());
+    }
+
+    cmd.cwd = directory.clone();
+    let status = std.sys.Process.run_status(cmd) ?? return failure("Lean could not be started");
+    let code = match status.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+
+    if code != 0u8 {
+        return failure("${status.stderr}\n${status.stdout}");
+    }
+
+    ProofResult { ok: true, diagnostic: "" }
+}
+
+fn module_present(path: str) -> bool needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? return false;
+    return bytes.len() > 0u64;
+}
+
+pub fn verify(lean: str, explicit: str, generated: str) -> ProofResult needs { std.sys.Fs, std.sys.Process } {
+    let mktemp = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut mktemp, "-d");
+    let status = std.sys.Process.run_status(mktemp) ?? return failure("mktemp could not be started");
+    let code = match status.status {
+        std.sys.Exit.Code { code } => code,
+        _ => 1u8,
+    };
+
+    if code != 0u8 || status.stdout.trim().is_empty() {
+        return failure("mktemp did not return a directory");
+    }
+
+    let temp = status.stdout.trim().clone();
+    defer { std.sys.Fs.remove_tree(temp) ?? (); }
+
+    std.sys.Fs.make_dir_all("${temp}/Mapping") ?? return failure("Could not create Mapping directory");
+    let explicit_bytes = std.bytes.of_str(explicit);
+    let generated_bytes = std.bytes.of_str(generated);
+    std.sys.Fs.write_atomic("${temp}/Mapping/Explicit.lean", explicit_bytes.view_of()) ?? return failure("Could not write Explicit.lean");
+    std.sys.Fs.write_atomic("${temp}/Mapping/Declared.lean", generated_bytes.view_of()) ?? return failure("Could not write Declared.lean");
+
+    let result = run(lean.clone(), temp.clone(), ["-DwarningAsError=true", "-o", "Mapping/Explicit.olean", "Mapping/Explicit.lean"]);
+    if !result.ok {
+        return result;
+    }
+
+    if !module_present("${temp}/Mapping/Explicit.olean") {
+        return failure("Lean did not produce Mapping/Explicit.olean");
+    }
+
+    let checked = run(lean, temp, ["-DwarningAsError=true", "-o", "Mapping/Declared.olean", "Mapping/Declared.lean"]);
+    if !checked.ok {
+        return checked;
+    }
+    if !module_present("${temp}/Mapping/Declared.olean") {
+        return failure("Lean did not produce Mapping/Declared.olean");
+    }
+    return checked;
+}

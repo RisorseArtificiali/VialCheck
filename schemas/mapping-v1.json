@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mapping v1",
+  "type": "object",
+  "required": ["version", "property_id", "fields", "operations"],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "property_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["logical", "concrete", "conversion"],
+        "properties": {
+          "logical": {
+            "enum": ["available", "consumed"]
+          },
+          "concrete": {
+            "enum": ["available", "consumed"]
+          },
+          "conversion": {
+            "const": "u32-to-nat"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "logical": {
+                  "const": "available"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "concrete": {
+                  "const": "available"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "concrete": {
+                  "const": "consumed"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "allOf": [
+        {
+          "contains": {
+            "required": ["logical", "concrete"],
+            "properties": {
+              "logical": {
+                "const": "available"
+              },
+              "concrete": {
+                "const": "available"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "required": ["logical", "concrete"],
+            "properties": {
+              "logical": {
+                "const": "consumed"
+              },
+              "concrete": {
+                "const": "consumed"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["name", "source"],
+        "properties": {
+          "name": {
+            "enum": ["charge", "rollback"]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "const": "charge"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "const": "rollback"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

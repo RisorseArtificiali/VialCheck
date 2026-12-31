@@ -1,0 +1,84 @@
+namespace vialcheck_mapping_command;
+
+struct Input {
+    ok: bool,
+    text: str,
+    sha256: str,
+    diagnostic: str,
+}
+
+@derive(std.Json)
+struct MapResult {
+    ok: bool,
+    status: str,
+    diagnostic: str,
+    mapping_sha256: str,
+    explicit_sha256: str,
+    property_id: str,
+    generated_lean: str,
+    proved_links: Vec<str>,
+    assumed_operations: Vec<vialcheck_mapping.OperationLink>,
+}
+
+fn invalid_input(message: str) -> Input {
+    Input { ok: false, text: "", sha256: "", diagnostic: message.clone() }
+}
+
+fn read_input(root: str, relative: str) -> Input needs { std.sys.Fs } {
+    if relative.is_empty() || std.path.OsPath.is_absolute(std.path.OsPath.from_str(relative)) {
+        return invalid_input("input must be a project-relative file");
+    }
+    let resolved = std.sys.Fs.resolve("${root}/${relative}") ??
+        return invalid_input("input path could not be resolved");
+    if !resolved.starts_with("${root}/") {
+        return invalid_input("input path escapes the project");
+    }
+    let metadata = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(resolved)) ??
+        return invalid_input("input metadata could not be read");
+    if !(metadata.kind is std.sys.FileKind.File) {
+        return invalid_input("input is not a regular file");
+    }
+    let bytes = std.sys.Fs.read(resolved) ?? return invalid_input("input could not be read");
+    let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+    let text = std.bytes.to_str(bytes.view_of()) ?? return invalid_input("input is not UTF-8");
+    Input { ok: true, text: text.clone(), sha256: digest, diagnostic: "" }
+}
+
+fn emit(report: MapResult, code: u8) -> u8 needs { std.os.Libc } {
+    let encoded = std.json.encode(report);
+    let _ = try { std.os.print("${encoded}\n")? } catch { std.os.Errno { .. } => () };
+    return code;
+}
+
+fn invalid(message: str) -> u8 needs { std.os.Libc } {
+    return emit(MapResult {
+        ok: false, status: "invalid", diagnostic: message.clone(),
+        mapping_sha256: "", explicit_sha256: "", property_id: "",
+        generated_lean: "", proved_links: [], assumed_operations: [],
+    }, 2u8);
+}
+
+pub fn run(options: vialcheck_spec_options.SpecOptions) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    let root = std.sys.Fs.resolve(options.project) ?? return invalid("project path could not be resolved");
+    let mapping_input = read_input(root, options.source);
+    if !mapping_input.ok { return invalid(mapping_input.diagnostic); }
+    let explicit_input = read_input(root, options.explicit);
+    if !explicit_input.ok { return invalid(explicit_input.diagnostic); }
+    let checked = vialcheck_mapping.check(mapping_input.text);
+    if !checked.ok { return invalid(checked.diagnostic); }
+
+    let generated = vialcheck_mapping.generate_lean();
+    let proof = vialcheck_mapping_lean.verify(options.lean, explicit_input.text, generated);
+    let links: Vec<str> = if proof.ok { ["projection equality", "available range", "consumed range"] } else { [] };
+    return emit(MapResult {
+        ok: proof.ok,
+        status: if proof.ok { "checked" } else { "rejected" },
+        diagnostic: proof.diagnostic.clone(),
+        mapping_sha256: mapping_input.sha256.clone(),
+        explicit_sha256: explicit_input.sha256.clone(),
+        property_id: checked.mapping.property_id.clone(),
+        generated_lean: generated.clone(),
+        proved_links: links,
+        assumed_operations: checked.mapping.operations.clone(),
+    }, if proof.ok { 0u8 } else { 1u8 });
+}

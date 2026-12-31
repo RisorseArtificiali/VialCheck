@@ -6,6 +6,7 @@ pub struct SpecOptions {
     pub action: str,
     pub project: str,
     pub source: str,
+    pub explicit: str,
     pub symbol: str,
     pub out_dir: str,
     pub state_symbol: str,
@@ -21,6 +22,7 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
     let action = if args.len() > 1u64 { args[1u64].clone() } else { "" };
     let project = ".";
     let source = "";
+    let explicit = "";
     let symbol = "";
     let out_dir = "";
     let state_symbol = "";
@@ -69,6 +71,10 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
             project = value;
         } else if flag == "--source" {
             source = value;
+        } else if flag == "--mapping" && action == "map" {
+            source = value;
+        } else if flag == "--explicit" && action == "map" {
+            explicit = value;
         } else if flag == "--symbol" {
             symbol = value;
         } else if flag == "--out" {
@@ -89,13 +95,17 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
         index += 1;
     }
 
-    if action != "generate" && action != "load" {
+    if action != "generate" && action != "load" && action != "map" {
         ok = false;
-        diagnostic = "action must be generate or load";
+        diagnostic = "action must be generate, load or map";
     }
     if source.is_empty() {
         ok = false;
         diagnostic = "--source is required";
+    }
+    if action == "map" && explicit.is_empty() {
+        ok = false;
+        diagnostic = "--explicit is required for map";
     }
     if action == "generate" && symbol.is_empty() {
         ok = false;
@@ -112,6 +122,7 @@ pub fn parse(args: Vec<str>) -> SpecOptions {
         action: action,
         project: project,
         source: source,
+        explicit: explicit,
         symbol: symbol,
         out_dir: out_dir,
         state_symbol: state_symbol,

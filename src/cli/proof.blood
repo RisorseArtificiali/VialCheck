@@ -50,6 +50,47 @@ fn write_text(path: str, text: str) -> bool needs { std.sys.Fs } {
     return true;
 }
 
+// Resolve a bare tool name through PATH so the cache can bind its identity.
+fn resolve_tool(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    if name.contains("/") { return name.clone(); }
+    for (key, value) in std.sys.Env.vars() {
+        if key != "PATH" { continue; }
+        for dir in value.split(":") {
+            if dir == "" { continue; }
+            let candidate = "${dir}/${name}";
+            let st = std.sys.Fs.stat(candidate) ?? continue;
+            if st.kind is std.sys.FileKind.File {
+                let resolved = std.sys.Fs.resolve(candidate) ?? return candidate.clone();
+                return resolved;
+            }
+        }
+    }
+    return "";
+}
+
+fn obligation_claim(
+    report_sha256: str,
+    specification_sha256: str,
+    options: vialcheck_proof_options.Options,
+    proof_sha256: str,
+    lean_sha256: str,
+) -> vialcheck_cache_store.ObligationClaim {
+    return vialcheck_cache_store.ObligationClaim {
+        report_sha256: report_sha256.clone(),
+        specification_sha256: specification_sha256.clone(),
+        goal_id: options.goal.clone(),
+        statement: options.statement.clone(),
+        proof_symbol: options.proof_symbol.clone(),
+        mode: options.mode.clone(),
+        assistance: options.assistance.clone(),
+        proof_sha256: proof_sha256.clone(),
+        lean_sha256: lean_sha256.clone(),
+        wall_ms: options.wall_ms,
+        memory_mib: options.memory_mib,
+        heartbeats: options.heartbeats,
+    };
+}
+
 fn write_asset(path: str, encoded: str) -> bool needs { std.sys.Fs } {
     let input = std.bytes.of_str(encoded);
     let bytes = try { std.enc.base64_decode_vec(input.view_of(), std.enc.Base64.Standard)? } catch { std.Malformed { .. } => return false };
@@ -57,7 +98,7 @@ fn write_asset(path: str, encoded: str) -> bool needs { std.sys.Fs } {
     return true;
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.os.Libc } {
     let options = vialcheck_proof_options.parse(args);
     if !options.ok { return failure("invalid", options.diagnostic); }
 
@@ -67,6 +108,36 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
     let lean = options.lean.clone();
     if lean.contains("/") && !std.path.OsPath.is_absolute(std.path.OsPath.from_str(lean)) {
         lean = std.sys.Fs.resolve("${root}/${lean}") ?? return failure("invalid", "Lean tool path could not be resolved");
+    }
+
+    // Inputs are read before staging so a cache hit skips the driver entirely.
+    let specification_sha256 = "";
+    let specification_text = "";
+    let proof_text = "";
+    let proof_sha256 = "";
+    if options.action == "check" {
+        let specification = vialcheck_spec_project_input.read(root, options.specification);
+        if !specification.ok { return failure("invalid", specification.diagnostic); }
+        specification_sha256 = specification.sha256.clone();
+        specification_text = specification.text.clone();
+        if options.mode != "automatic" {
+            let proof = vialcheck_spec_project_input.read(root, options.proof);
+            if !proof.ok { return failure("invalid", proof.diagnostic); }
+            proof_text = proof.text.clone();
+            proof_sha256 = proof.sha256.clone();
+        }
+        let lean_path = resolve_tool(lean);
+        if lean_path != "" {
+            let claim = obligation_claim(report.sha256, specification_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
+            match vialcheck_cache_store.obligation_lookup(root, claim) {
+                Option.Some { value: payload } => {
+                    let text = std.json.encode(payload.receipt);
+                    emit("${text}\n");
+                    return 0u8;
+                },
+                Option.None => {},
+            }
+        }
     }
 
     let allocator = std.sys.command("/usr/bin/mktemp");
@@ -85,23 +156,17 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
         return failure("infrastructure_error", "cannot write proof tools or report");
     }
 
-    let specification_sha256 = "";
     if options.action == "check" {
-        let specification = vialcheck_spec_project_input.read(root, options.specification);
-        if !specification.ok { return failure("invalid", specification.diagnostic); }
-        specification_sha256 = specification.sha256.clone();
-        if !write_text("${temp}/GoalSpec.lean", specification.text) { return failure("infrastructure_error", "cannot stage requirement"); }
+        if !write_text("${temp}/GoalSpec.lean", specification_text) { return failure("infrastructure_error", "cannot stage requirement"); }
         if options.mode != "automatic" {
-            let proof = vialcheck_spec_project_input.read(root, options.proof);
-            if !proof.ok { return failure("invalid", proof.diagnostic); }
-            if !write_text("${temp}/ProofInput.lean", proof.text) { return failure("infrastructure_error", "cannot stage proof"); }
+            if !write_text("${temp}/ProofInput.lean", proof_text) { return failure("infrastructure_error", "cannot stage proof"); }
         }
     }
 
     let request = Request {
         action: options.action.clone(), goal_id: options.goal.clone(), statement: options.statement.clone(),
         proof_symbol: options.proof_symbol.clone(), mode: options.mode.clone(), assistance: options.assistance.clone(),
-        specification_sha256: specification_sha256,
+        specification_sha256: specification_sha256.clone(),
         limits: Limits { wall_ms: options.wall_ms, memory_mib: options.memory_mib, heartbeats: options.heartbeats },
     };
     if !write_text("${temp}/Request.json", std.json.encode(request)) { return failure("infrastructure_error", "cannot write proof request"); }
@@ -118,6 +183,14 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.os.Lib
         return failure("infrastructure_error", "invalid Lean driver response: ${output.stdout}\n${output.stderr}");
     if receipt.version != 1u32 || receipt.status.is_empty() || receipt.ok != (exit_code == 0u8) || exit_code > 2u8 {
         return failure("infrastructure_error", "inconsistent Lean driver result");
+    }
+    if options.action == "check" && exit_code == 0u8 {
+        let lean_path = resolve_tool(lean);
+        if lean_path != "" {
+            let claim = obligation_claim(report.sha256, specification_sha256, options, proof_sha256, vialcheck_cache_store.file_sha256(lean_path));
+            let receipt_value = std.json.decode<std.json.Value>(output.stdout) ?? std.json.Value.Null;
+            let _ = vialcheck_cache_store.obligation_publish(root, claim, receipt_value);
+        }
     }
     emit(output.stdout);
     return exit_code;

@@ -66,6 +66,89 @@ pub fn capture_profile(profile: str) -> str {
     }
 }
 
+// A cache-backed reuse combines the existing receipt validation (receipt,
+// artifact pair, identity) with a valid cache entry keyed on the validated
+// claim. The report keeps the mode distinct so consumers can see when the
+// standalone CLI served a retained result.
+struct CacheReuse {
+    reused: bool,
+    manifest: str,
+    identity: str,
+}
+
+fn cache_reuse(
+    root: str,
+    profile: str,
+    capture: str,
+    compatibility: str,
+    bundle: vialcheck_toolchain_commands.ManagedBundle,
+) -> CacheReuse needs { std.sys.Fs, std.sys.Process } {
+    let miss = CacheReuse { reused: false, manifest: "".clone(), identity: "".clone() };
+    let current = vialcheck_build_transaction.reuse(
+        root,
+        profile.clone(),
+        bundle.compiler,
+        capture.clone(),
+        compatibility.clone(),
+        bundle.store,
+    );
+    if !current.ok {
+        return miss;
+    }
+    let claim = vialcheck_cache_store.ArtifactClaim {
+        identity: current.identity.clone(),
+        compiler_digest: bundle.compiler_digest.clone(),
+        store_digest: bundle.store_digest.clone(),
+        compatibility: compatibility.clone(),
+        profile: profile.clone(),
+        capture_profile: capture.clone(),
+    };
+    match vialcheck_cache_store.artifact_lookup(root, claim) {
+        Option.Some { value: payload } => {
+            let _ = payload;
+            return CacheReuse {
+                reused: true,
+                manifest: current.manifest.clone(),
+                identity: current.identity.clone(),
+            };
+        },
+        Option.None => return miss,
+    }
+}
+
+fn cache_publish(
+    root: str,
+    profile: str,
+    capture: str,
+    compatibility: str,
+    report: BuildReport,
+    bundle: vialcheck_toolchain_commands.ManagedBundle,
+) needs { std.sys.Fs, std.sys.Process } {
+    let claim = vialcheck_cache_store.ArtifactClaim {
+        identity: report.identity.clone(),
+        compiler_digest: bundle.compiler_digest.clone(),
+        store_digest: bundle.store_digest.clone(),
+        compatibility: compatibility.clone(),
+        profile: profile.clone(),
+        capture_profile: capture.clone(),
+    };
+    let report_value = std.json.decode<std.json.Value>(std.json.encode(report)) ?? std.json.Value.Null;
+    let _ = vialcheck_cache_store.artifact_publish(root, claim, report_value);
+}
+
+fn cache_hit_report(profile: str, capture: str, reused: CacheReuse) -> BuildReport {
+    BuildReport {
+        schema_version: 1u32,
+        profile: profile.clone(),
+        capture_profile: capture.clone(),
+        mode: "cache".clone(),
+        ok: true,
+        manifest: reused.manifest.clone(),
+        identity: reused.identity.clone(),
+        diagnostic: "".clone(),
+    }
+}
+
 pub fn intake(
     project: str,
     profile: str,
@@ -73,6 +156,7 @@ pub fn intake(
     mode: str,
     manifest: str,
     argv: Vec<str>,
+    rebuild: bool,
 ) -> BuildReport needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
     let capture = capture_profile(profile);
     let root = std.sys.Fs.resolve(project) ?? return failure(
@@ -118,6 +202,12 @@ pub fn intake(
                 settings.diagnostic,
             );
         }
+        if !rebuild {
+            let reused = cache_reuse(root, profile.clone(), capture.clone(), compatibility, bundle);
+            if reused.reused {
+                return cache_hit_report(profile, capture, reused);
+            }
+        }
         return run_native(
             root,
             profile,
@@ -131,7 +221,7 @@ pub fn intake(
         );
     }
 
-    let result = if mode == "prebuilt" {
+    if mode == "prebuilt" {
         let store = vialcheck_artifact_pair.prebuilt_store(
             manifest,
             bundle.store,
@@ -143,24 +233,34 @@ pub fn intake(
             manifest.clone(),
             "prebuilt standard store does not match the active pin or its capture cannot be read".clone(),
         );
-        vialcheck_build_transaction.existing(
+        let result = vialcheck_build_transaction.existing(
             root,
             bundle.compiler,
             capture.clone(),
             manifest.clone(),
             store,
-        )
-    } else if mode == "reuse" {
-        vialcheck_build_transaction.reuse(
+        );
+        return from_transaction(profile, capture, mode, result);
+    }
+    if mode == "reuse" {
+        let result = vialcheck_build_transaction.reuse(
             root,
             profile.clone(),
             bundle.compiler,
             capture.clone(),
             compatibility,
             bundle.store,
-        )
-    } else if mode == "delegated" {
-        vialcheck_build_transaction.delegated(
+        );
+        return from_transaction(profile, capture, mode, result);
+    }
+    if mode == "delegated" {
+        if !rebuild {
+            let reused = cache_reuse(root, profile.clone(), capture.clone(), compatibility, bundle);
+            if reused.reused {
+                return cache_hit_report(profile, capture, reused);
+            }
+        }
+        let result = vialcheck_build_transaction.delegated(
             root,
             profile.clone(),
             bundle.compiler,
@@ -168,18 +268,20 @@ pub fn intake(
             compatibility,
             argv,
             bundle.store,
-        )
-    } else {
-        return failure(
-            profile.clone(),
-            capture.clone(),
-            mode.clone(),
-            manifest.clone(),
-            "mode must be prebuilt, reuse, delegated, or native".clone(),
         );
-    };
-
-    from_transaction(profile, capture, mode, result)
+        let report = from_transaction(profile.clone(), capture.clone(), mode, result);
+        if report.ok {
+            cache_publish(root, profile, capture, compatibility, report, bundle);
+        }
+        return report;
+    }
+    return failure(
+        profile.clone(),
+        capture.clone(),
+        mode.clone(),
+        manifest.clone(),
+        "mode must be prebuilt, reuse, delegated, or native".clone(),
+    );
 }
 
 pub fn run_native(
@@ -211,7 +313,7 @@ pub fn run_native(
         return failure(profile, capture, "native", "", "native compiler status: ${status}");
     }
     let result = vialcheck_build_transaction.publish_capture(
-        root,
+        root.clone(),
         profile.clone(),
         bundle.compiler,
         capture.clone(),
@@ -219,7 +321,11 @@ pub fn run_native(
         stage.capture,
         bundle.store,
     );
-    from_transaction(profile, capture, "native", result)
+    let report = from_transaction(profile.clone(), capture.clone(), "native", result);
+    if report.ok {
+        cache_publish(root, profile, capture, compatibility, report, bundle);
+    }
+    return report;
 }
 
 struct NativeSettings {

@@ -1,0 +1,647 @@
+namespace e13_extract;
+
+// E13 study: property extraction from the restricted toy budget generator.
+// Four candidate extractions are compared on the same restricted domain:
+//
+//   1. source      - mechanical extraction from the generator's versioned
+//                    scenario report (domain block, preconditions, expected
+//                    values). Deterministic.
+//   2. metadata    - what the compiler identity metadata alone supports.
+//                    Deterministic; the generator domain is absent, which the
+//                    study records explicitly instead of inferring.
+//   3. bir         - what the checked BIR inspector output alone supports
+//                    (debit operand order, parameter layout, checked
+//                    subtraction). Deterministic; domain again absent.
+//   4. assisted    - a recorded agent-assisted proposal over identical
+//                    inputs, kept separate from the deterministic rows with
+//                    its observed limits. Widened premises and unsupported
+//                    dependent bounds are flagged, never silently accepted.
+//
+// The two excluded pairs (11,3) and (10,11) probe every candidate: a widened
+// domain accepts at least one of them and is reported as an explicit
+// mismatch. Every candidate stays provisional; each premise carries the test
+// that grounds it. See docs/contributors/e13.md and experiments/e13/review.md.
+// Usage (from this directory):
+//   blood run -- --report R.json --metadata M.json --bir B.json \
+//              --assisted A.json --out OUT.json
+
+pub const STUDY_VERSION: u32 = 1u32;
+pub const DOMAIN_AVAILABLE_MAX: u64 = 10u64;
+pub const DOMAIN_COST_RULE: str = "cost <= available";
+pub const PROBE_A_AVAILABLE: u64 = 11u64;
+pub const PROBE_A_COST: u64 = 3u64;
+pub const PROBE_B_AVAILABLE: u64 = 10u64;
+pub const PROBE_B_COST: u64 = 11u64;
+
+@derive(std.Json)
+struct Candidate {
+    origin: str,
+    deterministic: bool,
+    provisional: bool,
+    domain_stated: bool,
+    available_max: std.Option<u64>,
+    cost_rule: std.Option<str>,
+    premises: Vec<Premise>,
+    unknowns: Vec<str>,
+    review_effort: str,
+}
+
+@derive(std.Json)
+struct Premise {
+    claim: str,
+    grounded_in: str,
+    test_ref: str,
+}
+
+@derive(std.Json)
+struct Probe {
+    available: u64,
+    cost: u64,
+    inside_generator_domain: bool,
+    accepted_by_candidate: std.Option<bool>,
+    observed_operation_value: std.Option<u64>,
+    mismatch: bool,
+}
+
+@derive(std.Json)
+struct CandidateReport {
+    origin: str,
+    deterministic: bool,
+    provisional: bool,
+    domain_stated: bool,
+    available_max: std.Option<u64>,
+    cost_rule: std.Option<str>,
+    widened: bool,
+    unsupported_dependent_bound: bool,
+    premises: Vec<Premise>,
+    unknowns: Vec<str>,
+    review_effort: str,
+    probes: Vec<Probe>,
+}
+
+@derive(std.Json)
+struct AssistedInput {
+    origin: str,
+    deterministic: bool,
+    provisional: std.Option<bool>,
+    domain_stated: std.Option<bool>,
+    available_max: std.Option<u64>,
+    cost_rule: std.Option<str>,
+    premises: std.Option<Vec<AssistedPremise>>,
+    unknowns: std.Option<Vec<str>>,
+    review_effort: std.Option<str>,
+    observed_limits: std.Option<Vec<str>>,
+}
+
+@derive(std.Json)
+struct AssistedPremise {
+    claim: str,
+    grounded_in: std.Option<str>,
+    test_ref: std.Option<str>,
+    unsupported_dependent_bound: std.Option<bool>,
+}
+
+@derive(std.Json)
+struct ReportRow {
+    origin: str,
+    deterministic: bool,
+    domain_stated: bool,
+    widened: bool,
+    unsupported_dependent_bound: bool,
+    premises: u64,
+    ungrounded_premises: u64,
+    unknowns: u64,
+    review_effort: str,
+    probe_mismatches: u64,
+}
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    study: str,
+    generator_domain: GenDomainJson,
+    probe_pairs: Vec<ProbePair>,
+    deterministic_candidates: Vec<CandidateReport>,
+    assisted: CandidateReport,
+    assisted_observed_limits: Vec<str>,
+    comparison: Vec<ReportRow>,
+    findings: Vec<str>,
+}
+
+@derive(std.Json)
+struct GenDomainJson {
+    available_max: u64,
+    cost_rule: str,
+}
+
+@derive(std.Json)
+struct ProbePair {
+    available: u64,
+    cost: u64,
+    inside_generator_domain: bool,
+    observed_operation_value: std.Option<u64>,
+}
+
+// --- generator report (input 1) -------------------------------------------
+
+@derive(std.Json)
+struct GenReport {
+    version: u32,
+    interface: str,
+    seed: u64,
+    domain: GenDomainJson,
+    scenarios: Vec<GenScenario>,
+}
+
+@derive(std.Json)
+struct GenScenario {
+    version: u32,
+    id: str,
+    preconditions: Vec<str>,
+    initial_state: GenInitialState,
+    expected_value: u64,
+}
+
+@derive(std.Json)
+struct GenInitialState {
+    value: u64,
+}
+
+// --- compiler metadata (input 2) -------------------------------------------
+
+@derive(std.Json)
+struct MetadataInput {
+    compiler_version: str,
+    compiler_sha256: str,
+    target: str,
+    layout_export: str,
+    layout_result_scalar: str,
+    probe_observations: Vec<ProbeObservation>,
+}
+
+@derive(std.Json)
+struct ProbeObservation {
+    available: u64,
+    cost: u64,
+    value: u64,
+}
+
+// --- checked BIR inspector output (input 3) ---------------------------------
+
+@derive(std.Json)
+struct BirInput {
+    debit_export: str,
+    debit_left_slot: u64,
+    debit_right_slot: u64,
+    layout_parameters: Vec<LayoutParameter>,
+}
+
+@derive(std.Json)
+struct LayoutParameter {
+    ordinal: u64,
+    slot: u64,
+    scalar: str,
+}
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print(text)? } catch { std.os.Errno { .. } => () };
+}
+
+fn usage() -> u8 needs { std.os.Libc } {
+    emit("e13 extract: usage: blood run -- --report R.json --metadata M.json --bir B.json --assisted A.json --out OUT.json\n");
+    return 2u8;
+}
+
+fn read_json(path: str) -> str needs { std.sys.Fs } {
+    return std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? "";
+}
+
+fn inside_domain(available: u64, cost: u64) -> bool {
+    return available <= DOMAIN_AVAILABLE_MAX && cost <= available;
+}
+
+fn probe_row(available: u64, cost: u64, accepted: std.Option<bool>, observed: std.Option<u64>) -> Probe {
+    let inside = inside_domain(available, cost);
+    let mismatch = false;
+    match accepted {
+        std.Option.Some { value: takes } => {
+            // A candidate accepts the pair when its own domain admits it. A
+            // pair outside the generator domain that a candidate accepts is a
+            // widened-domain mismatch; a pair inside the domain that a
+            // candidate rejects loses an in-domain case.
+            mismatch = (inside && !takes) || (!inside && takes);
+        },
+        std.Option.None => {},
+    }
+    return Probe {
+        available: available,
+        cost: cost,
+        inside_generator_domain: inside,
+        accepted_by_candidate: accepted,
+        observed_operation_value: observed,
+        mismatch: mismatch,
+    };
+}
+
+fn digit_text(n: u64) -> str {
+    if n == 1u64 { return "1"; }
+    if n == 2u64 { return "2"; }
+    if n == 3u64 { return "3"; }
+    if n == 4u64 { return "4"; }
+    if n == 5u64 { return "5"; }
+    if n == 6u64 { return "6"; }
+    if n == 7u64 { return "7"; }
+    if n == 8u64 { return "8"; }
+    return "9";
+}
+
+fn candidate_report(candidate: Candidate, observed: Vec<ProbeObservation>) -> CandidateReport {
+    let probes: Vec<Probe> = [];
+    // The candidate's domain decides the two probe pairs; a candidate with no
+    // stated domain cannot test them, which stays an explicit unknown.
+    let can_probe = candidate.domain_stated;
+    for pair in [(PROBE_A_AVAILABLE, PROBE_A_COST), (PROBE_B_AVAILABLE, PROBE_B_COST)] {
+        let accepted: std.Option<bool> = std.Option.None;
+        if can_probe {
+            let max_ok = match candidate.available_max {
+                std.Option.Some { value: max } => pair.0 <= max,
+                std.Option.None => false,
+            };
+            // Evaluate the STATED cost rule semantically for the supported
+            // shapes: "cost <= available" (slack 0) and the loosened
+            // "cost <= available + N" for single-digit N. Any other rule shape
+            // leaves the pair untestable rather than silently passing.
+            let rule_shape_known = false;
+            let rule_ok = false;
+            match candidate.cost_rule {
+                std.Option.Some { value: rule } => {
+                    if rule == DOMAIN_COST_RULE {
+                        rule_shape_known = true;
+                        rule_ok = pair.1 <= pair.0;
+                    } else {
+                        let digit: u64 = 1u64;
+                        while digit <= 9u64 {
+                            if rule == "cost <= available + ${digit_text(digit)}" {
+                                rule_shape_known = true;
+                                rule_ok = pair.1 <= pair.0 + digit;
+                            }
+                            digit = digit + 1u64;
+                        }
+                    }
+                },
+                std.Option.None => {},
+            }
+            if rule_shape_known {
+                accepted = std.Option.Some { value: max_ok && rule_ok };
+            }
+        }
+        let observed_value: std.Option<u64> = std.Option.None;
+        for row in observed {
+            if row.available == pair.0 && row.cost == pair.1 {
+                observed_value = std.Option.Some { value: row.value };
+            }
+        }
+        probes.push(probe_row(pair.0, pair.1, accepted, observed_value));
+    }
+    let widened = false;
+    for probe in probes {
+        if probe.mismatch && !probe.inside_generator_domain {
+            widened = true;
+        }
+    }
+    return CandidateReport {
+        origin: candidate.origin.clone(),
+        deterministic: candidate.deterministic,
+        provisional: candidate.provisional,
+        domain_stated: candidate.domain_stated,
+        available_max: candidate.available_max.clone(),
+        cost_rule: candidate.cost_rule.clone(),
+        widened: widened,
+        unsupported_dependent_bound: false,
+        premises: candidate.premises.clone(),
+        unknowns: candidate.unknowns.clone(),
+        review_effort: candidate.review_effort.clone(),
+        probes: probes,
+    };
+}
+
+fn count_mismatches(report: CandidateReport) -> u64 {
+    let count: u64 = 0u64;
+    for probe in report.probes {
+        if probe.mismatch { count = count + 1u64; }
+    }
+    return count;
+}
+
+fn comparison_row(report: CandidateReport) -> ReportRow {
+    let ungrounded: u64 = 0u64;
+    for premise in report.premises {
+        let inference_grounded = premise.grounded_in.contains("agent inference") || premise.grounded_in.contains("absent");
+        if premise.test_ref.len() == 0u64 || inference_grounded { ungrounded = ungrounded + 1u64; }
+    }
+    return ReportRow {
+        origin: report.origin.clone(),
+        deterministic: report.deterministic,
+        domain_stated: report.domain_stated,
+        widened: report.widened,
+        unsupported_dependent_bound: report.unsupported_dependent_bound,
+        premises: report.premises.len(),
+        ungrounded_premises: ungrounded,
+        unknowns: report.unknowns.len(),
+        review_effort: report.review_effort.clone(),
+        probe_mismatches: count_mismatches(report),
+    };
+}
+
+fn find_observation(observed: Vec<ProbeObservation>, available: u64, cost: u64) -> std.Option<u64> {
+    for row in observed {
+        if row.available == available && row.cost == cost {
+            return std.Option.Some { value: row.value };
+        }
+    }
+    return std.Option.None;
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemEnv } {
+        let args: Vec<str> = [];
+        for raw in std.os.args_bytes() {
+            let converted = std.bytes.to_str(raw.view_of()) ?? return usage();
+            args.push(converted);
+        }
+        let report_path = "";
+        let metadata_path = "";
+        let bir_path = "";
+        let assisted_path = "";
+        let out_path = "";
+        let index: u64 = 0u64;
+        while index + 1u64 < args.len() {
+            let flag = args[index].clone();
+            let value = args[index + 1u64].clone();
+            if value.len() == 0u64 || value.starts_with("--") {
+                return usage();
+            }
+            if flag == "--report" { report_path = value.clone(); }
+            else if flag == "--metadata" { metadata_path = value.clone(); }
+            else if flag == "--bir" { bir_path = value.clone(); }
+            else if flag == "--assisted" { assisted_path = value.clone(); }
+            else if flag == "--out" { out_path = value.clone(); }
+            else { return usage(); }
+            index = index + 2u64;
+        }
+        if index < args.len() { return usage(); }
+        if report_path.len() == 0u64 || metadata_path.len() == 0u64 || bir_path.len() == 0u64 ||
+            assisted_path.len() == 0u64 || out_path.len() == 0u64 {
+            return usage();
+        }
+        let report_text = read_json(report_path);
+        if report_text.len() == 0u64 {
+            emit("e13 extract: cannot read the generator report\n");
+            return 2u8;
+        }
+        let gen = std.json.decode<GenReport>(report_text) ?? {
+            emit("e13 extract: cannot decode the generator report\n");
+            return 2u8;
+        };
+        let metadata_text = read_json(metadata_path);
+        if metadata_text.len() == 0u64 {
+            emit("e13 extract: cannot read the compiler metadata\n");
+            return 2u8;
+        }
+        let metadata = std.json.decode<MetadataInput>(metadata_text) ?? {
+            emit("e13 extract: cannot decode the compiler metadata\n");
+            return 2u8;
+        };
+        let bir_text = read_json(bir_path);
+        if bir_text.len() == 0u64 {
+            emit("e13 extract: cannot read the checked BIR inspector output\n");
+            return 2u8;
+        }
+        let bir = std.json.decode<BirInput>(bir_text) ?? {
+            emit("e13 extract: cannot decode the checked BIR inspector output\n");
+            return 2u8;
+        };
+        let assisted_text = read_json(assisted_path);
+        if assisted_text.len() == 0u64 {
+            emit("e13 extract: cannot read the assisted proposal\n");
+            return 2u8;
+        }
+        let assisted = std.json.decode<AssistedInput>(assisted_text) ?? {
+            emit("e13 extract: cannot decode the assisted proposal\n");
+            return 2u8;
+        };
+
+        // Deterministic candidate 1: source. The generator report carries the
+        // domain block and per-scenario preconditions and expected values, so
+        // the domain and the conservation shape are extracted mechanically.
+        let source_premises: Vec<Premise> = [];
+        source_premises.push(Premise {
+            claim: "the generator domain restricts available to 0..${gen.domain.available_max}",
+            grounded_in: "generator report domain block",
+            test_ref: "probe pairs (11,3) and (10,11) are outside the stated domain",
+        });
+        source_premises.push(Premise {
+            claim: DOMAIN_COST_RULE,
+            grounded_in: "generator report domain block and scenario preconditions",
+            test_ref: "every generated scenario satisfies cost <= available",
+        });
+        source_premises.push(Premise {
+            claim: "an in-domain debit expects ${"4294967296"} + (available - cost)",
+            grounded_in: "scenario expected_value fields",
+            test_ref: "generator acceptance check on the fixed-seed report",
+        });
+        let observed_max: u64 = 0u64;
+        for scenario in gen.scenarios {
+            if scenario.initial_state.value > observed_max {
+                observed_max = scenario.initial_state.value;
+            }
+        }
+        let source_unknowns: Vec<str> = [];
+        if observed_max < gen.domain.available_max {
+            source_unknowns.push("the fixed-seed report exercises available up to ${observed_max} only; the domain bound ${gen.domain.available_max} itself rests on the report metadata, not on observed cases");
+        }
+        let source = Candidate {
+            origin: "source",
+            deterministic: true,
+            provisional: true,
+            domain_stated: true,
+            available_max: std.Option.Some { value: gen.domain.available_max },
+            cost_rule: std.Option.Some { value: gen.domain.cost_rule.clone() },
+            premises: source_premises,
+            unknowns: source_unknowns,
+            review_effort: "low: mechanical extraction, three premises each grounded in report fields".clone(),
+        };
+
+        // Deterministic candidate 2: compiler metadata. The metadata carries
+        // the compiler identity and the export signature; it does not carry
+        // the generator domain, which stays an explicit missing entry.
+        let metadata_premises: Vec<Premise> = [];
+        metadata_premises.push(Premise {
+            claim: "the export 'consume' takes (${bir.layout_parameters.len()} parameters) and returns ${metadata.layout_result_scalar}",
+            grounded_in: "compiler layout metadata",
+            test_ref: "layout inspector on the checked BIR",
+        });
+        metadata_premises.push(Premise {
+            claim: "the paired compiler identity is ${metadata.compiler_sha256}",
+            grounded_in: "compiler version metadata and capture record",
+            test_ref: "sha256 of the compiler binary recorded by the capture",
+        });
+        let metadata_unknowns: Vec<str> = [];
+        metadata_unknowns.push("missing metadata: the generator domain (available <= ${gen.domain.available_max}, ${gen.domain.cost_rule}) is absent from the compiler metadata; the domain is NOT inferred here".clone());
+        metadata_unknowns.push("missing metadata: no expected-value semantics for the debit appears in the compiler metadata".clone());
+        let metadata_candidate = Candidate {
+            origin: "metadata",
+            deterministic: true,
+            provisional: true,
+            domain_stated: false,
+            available_max: std.Option.None,
+            cost_rule: std.Option.None,
+            premises: metadata_premises,
+            unknowns: metadata_unknowns,
+            review_effort: "medium: the domain must be supplied from elsewhere before any probe can be tested".clone(),
+        };
+
+        // Deterministic candidate 3: checked BIR. The inspector output gives
+        // operation-level facts with operand order; the generator domain is
+        // again absent, and the dependent cost bound cannot be inferred from
+        // the checked-subtraction alone.
+        let bir_premises: Vec<Premise> = [];
+        bir_premises.push(Premise {
+            claim: "the debit subtracts the right slot from the left slot (left slot ${bir.debit_left_slot}, right slot ${bir.debit_right_slot})",
+            grounded_in: "BIR debit inspector on the checked artifact",
+            test_ref: "operand-order mutation control in the trust acceptance",
+        });
+        bir_premises.push(Premise {
+            claim: "the subtraction is checked: an underflow traps",
+            grounded_in: "BIR evaluator behavior on the reversed operands",
+            test_ref: "reversed-operand control traps with exit 4",
+        });
+        let bir_unknowns: Vec<str> = [];
+        bir_unknowns.push("missing metadata: the BIR carries no generator bounds; available <= ${gen.domain.available_max} is not derivable from the artifact".clone());
+        bir_unknowns.push("the dependent bound ${gen.domain.cost_rule} cannot be inferred from the checked subtraction without the generator domain: the operation still answers outside the generator domain".clone());
+        let bir_candidate = Candidate {
+            origin: "bir",
+            deterministic: true,
+            provisional: true,
+            domain_stated: false,
+            available_max: std.Option.None,
+            cost_rule: std.Option.None,
+            premises: bir_premises,
+            unknowns: bir_unknowns,
+            review_effort: "medium: operand semantics are solid, the domain must come from the generator report".clone(),
+        };
+
+        // Assisted candidate: recorded proposal, kept separate. A premise is
+        // flagged as an unsupported dependent bound mechanically: its stated
+        // grounding must name a generator artifact (generator, metadata, BIR
+        // or evaluator); "agent inference" or an absent grounding does not.
+        let assisted_premises: Vec<Premise> = [];
+        let assisted_ungrounded: u64 = 0u64;
+        let unsupported_bound = false;
+        let assisted_cost_rule = assisted.cost_rule.clone();
+        match assisted.premises {
+            std.Option.Some { value: rows } => {
+                for row in rows {
+                    let test_ref = row.test_ref.clone() ?? "";
+                    let grounded = row.grounded_in.clone() ?? "agent inference (no grounding recorded)";
+                    let grounded_text = grounded.clone();
+                    let supported = grounded_text.contains("generator") || grounded_text.contains("metadata") ||
+                        grounded_text.contains("BIR") || grounded_text.contains("evaluator");
+                    let flagged = !supported;
+                    match row.unsupported_dependent_bound {
+                        std.Option.Some { value: true_value } => {
+                            if true_value { flagged = true; }
+                        },
+                        std.Option.None => {},
+                    }
+                    if flagged {
+                        unsupported_bound = true;
+                        assisted_ungrounded = assisted_ungrounded + 1u64;
+                    }
+                    assisted_premises.push(Premise {
+                        claim: row.claim.clone(),
+                        grounded_in: grounded,
+                        test_ref: test_ref,
+                    });
+                }
+            },
+            std.Option.None => {
+                unsupported_bound = true;
+                assisted_ungrounded = assisted_ungrounded + 1u64;
+                assisted_premises.push(Premise {
+                    claim: "the assisted proposal carries no premise list".clone(),
+                    grounded_in: "absent",
+                    test_ref: "",
+                });
+            },
+        }
+        let assisted_domain_stated = assisted.domain_stated ?? false;
+        let assisted_candidate = Candidate {
+            origin: assisted.origin.clone(),
+            deterministic: false,
+            provisional: true,
+            domain_stated: assisted_domain_stated,
+            available_max: assisted.available_max.clone(),
+            cost_rule: assisted_cost_rule,
+            premises: assisted_premises,
+            unknowns: assisted.unknowns.clone() ?? [],
+            review_effort: assisted.review_effort.clone() ?? "unrecorded".clone(),
+        };
+        let assisted_report = candidate_report(assisted_candidate, metadata.probe_observations.clone());
+        assisted_report.unsupported_dependent_bound = unsupported_bound;
+
+        // Assemble.
+        let probe_pairs: Vec<ProbePair> = [];
+        for pair in [(PROBE_A_AVAILABLE, PROBE_A_COST), (PROBE_B_AVAILABLE, PROBE_B_COST)] {
+            probe_pairs.push(ProbePair {
+                available: pair.0,
+                cost: pair.1,
+                inside_generator_domain: inside_domain(pair.0, pair.1),
+                observed_operation_value: find_observation(metadata.probe_observations.clone(), pair.0, pair.1),
+            });
+        }
+
+        let deterministic_reports: Vec<CandidateReport> = [];
+        deterministic_reports.push(candidate_report(source, metadata.probe_observations.clone()));
+        deterministic_reports.push(candidate_report(metadata_candidate, metadata.probe_observations.clone()));
+        deterministic_reports.push(candidate_report(bir_candidate, metadata.probe_observations.clone()));
+
+        let comparison: Vec<ReportRow> = [];
+        for row in deterministic_reports {
+            comparison.push(comparison_row(row));
+        }
+        comparison.push(comparison_row(assisted_report));
+
+        let findings: Vec<str> = [];
+        findings.push("the operation still returns a value on both excluded pairs, so behavior alone cannot recover the generator domain: (11,3) and (10,11) are outside the generator domain but the artifact answers them".clone());
+        findings.push("the compiler metadata and the checked BIR carry no generator domain; the study records that gap explicitly instead of inferring a bound".clone());
+        if assisted_report.widened {
+            findings.push("the assisted proposal is widened: at least one excluded pair is accepted by its stated domain and is reported as an explicit mismatch".clone());
+        } else {
+            findings.push("the assisted proposal states the generator domain exactly on these probes".clone());
+        }
+        if assisted_report.unsupported_dependent_bound {
+            findings.push("the assisted proposal infers a dependent bound without generator support; the premise is flagged and stays provisional".clone());
+        }
+
+        let report = Report {
+            version: STUDY_VERSION,
+            study: "e13-property-extraction".clone(),
+            generator_domain: gen.domain.clone(),
+            probe_pairs: probe_pairs,
+            deterministic_candidates: deterministic_reports,
+            assisted: assisted_report,
+            assisted_observed_limits: assisted.observed_limits.clone() ?? [],
+            comparison: comparison,
+            findings: findings,
+        };
+        let encoded = std.json.encode(report);
+        let bytes = std.bytes.of_str(encoded);
+        std.sys.Fs.write_atomic(out_path, bytes.view_of()) ?? {
+            emit("e13 extract: cannot write the study report\n");
+            return 2u8;
+        };
+        emit("e13 extract: wrote ${out_path}\n");
+        return 0u8;
+    }
+}

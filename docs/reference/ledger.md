@@ -18,7 +18,8 @@ theorem types in `lean/Reference/Terminal.lean`.
 - Success needs a positive reply. The success and rejected terminals absorb
   every later request.
 - Allowed transitions: `charge` (fresh identity, affordable cost), `retransmit`
-  (known identity, no new charge), `retry` (fresh identity, new cost),
+  (no new charge; the identity is not consulted in this model and every
+  retransmission is absorbed), `retry` (fresh identity, new cost),
   `replyPositive`, `replyNegative`, `rollback`, `succeed`.
 - Bounds: `available + spent = budget`, `0 <= spent <= budget`, outbox
   identities never exceed the watermark.

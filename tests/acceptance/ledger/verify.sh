@@ -152,7 +152,7 @@ fi
     echo "# Ledger reference audit"
     echo "revision: $(cd "$root" && git rev-parse HEAD)"
     echo "scenario: budget 10, initial charge 3, retry cost 2, retransmission retains identity and cost"
-    echo "allowed transitions: charge(fresh id, cost <= available), retransmit(known id, no new charge),"
+    echo "allowed transitions: charge(fresh id, cost <= available), retransmit(no new charge; identity not consulted in this model),"
     echo "  retry(fresh id, new cost), replyPositive, replyNegative, rollback(keeps charges, rejected),"
     echo "  succeed(requires positive outcome, success)"
     echo "bounds: available + spent = budget, 0 <= spent <= budget, outbox identities <= highest"

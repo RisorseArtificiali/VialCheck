@@ -81,6 +81,8 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 
 [Check a reference WASM proof with external Talos](docs/reference/backend.md)
 
+[Inspect scope and contract coverage](docs/reference/scope.md)
+
 ## Governance
 
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

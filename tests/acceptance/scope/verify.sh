@@ -12,14 +12,14 @@ project="$out/project with spaces"
 mkdir -p "$project/src/core"
 cat > "$project/src/core/scheduler.blood" <<'BLOOD'
 namespace scheduler;
-pub fn dispatch(key: u32) -> u32 { return helper.persist(key); }
+pub fn dispatch(key: u32) -> u32 { return storage.helper.persist(key); }
 BLOOD
 cat > "$project/src/core/helper.blood" <<'BLOOD'
-namespace helper;
+namespace storage.helper;
 extern service Storage { fn read(key: u32) -> u32 = "storage_read"; }
 pub fn persist(key: u32) -> u32 needs { Storage } { return Storage.read(key); }
 BLOOD
-printf '%s\n' '{"schema_version":1,"contracts":[{"operation":"helper.Storage.read","contract_id":"storage-read-v1"}]}' > "$project/contracts.json"
+printf '%s\n' '{"schema_version":1,"contracts":[{"operation":"storage.helper.Storage.read","contract_id":"storage-read-v1"}]}' > "$project/contracts.json"
 vialcheck="$out/bin/vialcheck"
 "$vialcheck" scope --project "$project" --source src/core/scheduler.blood --source src/core/helper.blood \
     --function scheduler.dispatch --property p1 --contracts contracts.json > "$out/bound.json"
@@ -52,7 +52,7 @@ def finding(name):
     return row
 
 bound = finding("bound")
-assert bound["operation"] == "helper.Storage.read" and bound["caller"] == "helper.persist", bound
+assert bound["operation"] == "storage.helper.Storage.read" and bound["caller"] == "storage.helper.persist", bound
 assert bound["path"] == "src/core/helper.blood" and bound["status"] == "contract_bound", bound
 assert bound["contract_id"] == "storage-read-v1", bound
 missing = finding("unbound")
@@ -60,13 +60,24 @@ assert missing["status"] == "missing_contract" and missing["contract_id"] == "",
 unresolved = finding("unresolved")
 assert unresolved["status"] == "unresolved_boundary" and unresolved["contract_id"] == "", unresolved
 
+for row in (bound, missing, unresolved):
+    expected_evidence_status = "assumed" if row["status"] == "contract_bound" else "unresolved"
+    assert row["evidence_status"] == expected_evidence_status, row
+
+bound_response = json.loads((out / "bound.json").read_text())
+unbound_response = json.loads((out / "unbound.json").read_text())
+unresolved_response = json.loads((out / "unresolved.json").read_text())
+assert bound_response["contract_coverage_complete"] is True, bound_response
+assert unbound_response["contract_coverage_complete"] is False, unbound_response
+assert unresolved_response["contract_coverage_complete"] is False, unresolved_response
+
 module = json.loads((out / "module.json").read_text())
 assert module["schema_version"] == 1 and module["ok"], module
 assert module["roots"] == ["scheduler.dispatch"], module
 
 path = json.loads((out / "path.json").read_text())
 assert path["schema_version"] == 1 and path["ok"], path
-assert path["roots"] == ["scheduler.dispatch", "helper.persist"], path
+assert path["roots"] == ["scheduler.dispatch", "storage.helper.persist"], path
 PYTHON
 echo PROJECT SCOPE CLI VERIFIED
 

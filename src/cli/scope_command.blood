@@ -8,6 +8,7 @@ pub struct ScopeFinding {
     path: str,
     contract_id: str,
     status: str,
+    evidence_status: str,
     line: u64,
     column: u64,
 }
@@ -16,6 +17,7 @@ pub struct ScopeFinding {
 pub struct ScopeResponse {
     schema_version: u32,
     ok: bool,
+    contract_coverage_complete: bool,
     diagnostic: str,
     roots: Vec<str>,
     findings: Vec<ScopeFinding>,
@@ -25,6 +27,7 @@ fn failure(diagnostic: str) -> ScopeResponse {
     ScopeResponse {
         schema_version: 1u32,
         ok: false,
+        contract_coverage_complete: false,
         diagnostic: diagnostic.clone(),
         roots: [],
         findings: [],
@@ -37,6 +40,7 @@ fn analyze_root(
     properties: Vec<str>,
     contracts: Vec<vialcheck_scope.ContractBinding>,
 ) -> ScopeResponse {
+    let contract_coverage_complete = true;
     let project = vialcheck_scope_project.project_scope(
         sources.clone(),
         root.qualified_name.clone(),
@@ -65,6 +69,14 @@ fn analyze_root(
             contracts.clone(),
         );
         for binding in bindings {
+            let evidence_status = if binding.status == "contract_bound" {
+                "assumed"
+            } else {
+                "unresolved"
+            };
+            if binding.status != "contract_bound" {
+                contract_coverage_complete = false;
+            }
             findings.push(ScopeFinding {
                 property_id: binding.property_id.clone(),
                 operation: boundary.operation.clone(),
@@ -72,6 +84,7 @@ fn analyze_root(
                 path: boundary.path.clone(),
                 contract_id: binding.contract_id.clone(),
                 status: binding.status.clone(),
+                evidence_status: evidence_status,
                 line: boundary.line,
                 column: boundary.column,
             });
@@ -81,6 +94,7 @@ fn analyze_root(
     ScopeResponse {
         schema_version: 1u32,
         ok: true,
+        contract_coverage_complete: contract_coverage_complete,
         diagnostic: project.diagnostic,
         roots: [root.qualified_name.clone()],
         findings: findings,
@@ -94,6 +108,7 @@ pub fn analyze(
     properties: Vec<str>,
     contracts: Vec<vialcheck_scope.ContractBinding>,
 ) -> ScopeResponse {
+    let contract_coverage_complete = true;
     let selection = vialcheck_scope_selection.select_roots(
         sources.clone(),
         kind,
@@ -117,6 +132,9 @@ pub fn analyze(
         if !report.ok {
             return failure(report.diagnostic);
         }
+        if !report.contract_coverage_complete {
+            contract_coverage_complete = false;
+        }
         diagnostic = report.diagnostic;
         for finding in report.findings {
             findings.push(finding.clone());
@@ -126,6 +144,7 @@ pub fn analyze(
     ScopeResponse {
         schema_version: 1u32,
         ok: true,
+        contract_coverage_complete: contract_coverage_complete,
         diagnostic: diagnostic,
         roots: roots,
         findings: findings,

@@ -27,13 +27,19 @@ decls: Vec<vialcheck_assess_decl.Declaration>) -> Vec<Call> {
             if tokens[i].kind == "identifier" &&
                 tokens[i + 1u64].text == "(" &&
                 !is_keyword(tokens[i].text) {
-                let qualifier: str = if i >= decl.body_start + 2u64 &&
-                    tokens[i - 1u64].text == "." &&
-                    tokens[i - 2u64].kind == "identifier" {
-                    tokens[i - 2u64].text.clone()
-                } else {
-                    ""
-                };
+                let qualifier: str = "";
+                let cursor: u64 = i;
+                while cursor >= decl.body_start + 2u64 &&
+                    tokens[cursor - 1u64].text == "." &&
+                    tokens[cursor - 2u64].kind == "identifier" {
+                    let part: str = tokens[cursor - 2u64].text.clone();
+                    if cursor == i {
+                        qualifier = part;
+                    } else {
+                        qualifier = "${part}.${qualifier}";
+                    }
+                    cursor -= 2u64;
+                }
                 found.push(Call {
                     caller: decl.name.clone(),
                     callee: tokens[i].text.clone(),

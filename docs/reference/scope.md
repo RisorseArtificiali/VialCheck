@@ -8,13 +8,14 @@ version 1 contracts that cover them.
 ```sh
 vialcheck scope --project PROJECT --source SOURCE [--source SOURCE ...] \
   (--function FUNCTION | --module MODULE | --path PATH) \
-  [--property PROPERTY] [--contracts CONTRACTS]
+  [--property PROPERTY ...] [--contracts CONTRACTS]
 ```
 
 - `--project` selects the project root.
-- Repeat `--source` to provide source locations or scope roots.
+- Repeat `--source` to provide explicit Blood files. Each path is relative to
+  the project root.
 - Choose exactly one of `--function`, `--module`, or `--path`.
-- Use `--property` to narrow a selection to one property.
+- Repeat `--property` to narrow a selection to the listed properties.
 - Use `--contracts` to read a version 1 contract document.
 
 ## Two-module example
@@ -77,6 +78,22 @@ Without it, the default property is the selected entry for each root.
 - **unresolved_boundary** means the analyzer could not resolve a call, such as
   a call to a missing helper.
 
+The ok field records whether scope analysis completed. Use contract_coverage_complete to check contract coverage.
+
+`contract_coverage_complete` is `false` when any boundary is missing, invalid,
+or unresolved. This blocks full certification. A `true` value means all
+boundaries were covered by contract bindings. Approval and proof remain
+separate requirements.
+
+`evidence_status: assumed` describes a plain bound contract.
+`evidence_status: unresolved` describes a gap. `tested` means verified against
+concrete provider observations. `proved` means a discharged, kernel-checked
+contract. Both `tested` and `proved` are independent of a binding in the JSON
+contract file.
+
+The analysis covers explicit effects, internal providers, and imports
+conservatively. Unresolved edges remain visible in the report.
+
 An unreadable or malformed contract document is an input error.
 
 ## Contract test evidence
@@ -85,6 +102,8 @@ The provider case tests are contract test evidence: they exercise provider
 operations against the declared contracts. The executable acceptance check is
 [tests/acceptance/scope/verify.sh](../../tests/acceptance/scope/verify.sh).
 Its fixture requires Blood, Clang, and Python.
+
+The storage cases are `tested` evidence.
 
 ```sh
 bash tests/acceptance/scope/verify.sh

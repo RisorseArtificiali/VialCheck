@@ -20,15 +20,22 @@ cp "$root/package.lock" "$work/stage/package.lock"
 (cd "$work/stage" && blood --all-errors build --dev vialcheck_policy_runner.main -o "$work/policy-runner")
 runner="$work/policy-runner"
 
+# The wired vialcheck CLI, built through the standard staging so the pure
+# policy module and the policy command are part of the product build.
+(cd "$root" && sh build.sh "$work/bin")
+cli="$work/bin/vialcheck"
+test -x "$cli"
+
 # The reviewed decision table: curated rows with exact expected decisions for
 # both policies, from tests/fixtures/policy/rows.json.
-python3 - "$runner" "$root/tests/fixtures/policy/rows.json" "$output" <<'PYTHON'
+python3 - "$runner" "$root/tests/fixtures/policy/rows.json" "$output" "$cli" <<'PYTHON'
 import itertools
 import json
 import subprocess
 import sys
 
 runner, rows_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+cli = sys.argv[4]
 fixture = json.load(open(rows_path, encoding="utf-8"))
 
 DIMENSIONS = {
@@ -135,6 +142,30 @@ obs = fixture["rows"][0]["observations"]
 first = run("development", obs)
 second = run("development", obs)
 check("determinism", first == second, f"{first} vs {second}")
+
+# CLI view: the vialcheck policy command renders the same decision document
+# with the verdict as the exit status, for pass and blocked evidence alike.
+import os
+obs_path = f"{out_dir}/cli-observations.json"
+for probe in fixture["rows"]:
+    if probe["name"] in ("dev-unresolved-wasm", "all-green", "bir-refuted"):
+        expected = probe["expected"]["development"]
+        obs_path = f"{out_dir}/cli-{probe['name']}.json"
+        with open(obs_path, "w", encoding="utf-8") as handle:
+            json.dump(probe["observations"], handle)
+        proc = subprocess.run([cli, "policy", "decide", obs_path, "development"],
+                              capture_output=True, text=True)
+        want_status = 0 if expected["verdict"] == "pass" else 1
+        check(f"cli {probe['name']} status", proc.returncode == want_status,
+              f"expected {want_status} got {proc.returncode}: {proc.stderr}")
+        try:
+            got = json.loads(proc.stdout)
+        except ValueError:
+            check(f"cli {probe['name']} json", False, f"unparseable: {proc.stdout[:120]}")
+            continue
+        for field in ("verdict", "certification", "causes"):
+            check(f"cli {probe['name']} {field}", got.get(field) == expected[field],
+                  f"expected {expected[field]!r} got {got.get(field)!r}")
 
 decisions_log.close()
 

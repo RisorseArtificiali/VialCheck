@@ -32,6 +32,11 @@ fn run(lean: str, directory: str, args: Vec<str>) -> ProofResult needs { std.sys
     ProofResult { ok: true, diagnostic: "" }
 }
 
+fn module_present(path: str) -> bool needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? return false;
+    return bytes.len() > 0u64;
+}
+
 pub fn verify(lean: str, explicit: str, generated: str) -> ProofResult needs { std.sys.Fs, std.sys.Process } {
     let mktemp = std.sys.command("/usr/bin/mktemp");
     std.sys.arg(mut mktemp, "-d");
@@ -59,5 +64,16 @@ pub fn verify(lean: str, explicit: str, generated: str) -> ProofResult needs { s
         return result;
     }
 
-    run(lean, temp, ["-DwarningAsError=true", "Mapping/Declared.lean"])
+    if !module_present("${temp}/Mapping/Explicit.olean") {
+        return failure("Lean did not produce Mapping/Explicit.olean");
+    }
+
+    let checked = run(lean, temp, ["-DwarningAsError=true", "-o", "Mapping/Declared.olean", "Mapping/Declared.lean"]);
+    if !checked.ok {
+        return checked;
+    }
+    if !module_present("${temp}/Mapping/Declared.olean") {
+        return failure("Lean did not produce Mapping/Declared.olean");
+    }
+    return checked;
 }

@@ -56,4 +56,5 @@ expect_failure 2 swapped --mapping swapped.json --explicit Explicit.lean
 expect_failure 2 missing --mapping missing.json --explicit Explicit.lean
 expect_failure 1 range --mapping map.json --explicit range.lean
 expect_failure 2 absolute --mapping "$d/project/map.json" --explicit Explicit.lean
+expect_failure 1 lean_noop --mapping map.json --explicit Explicit.lean --lean true
 echo MAPPING PUBLIC ACCEPTANCE VERIFIED

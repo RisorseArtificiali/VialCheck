@@ -1,0 +1,80 @@
+namespace storage_contract_cases;
+
+pub fn main() -> u8 {
+    return 0u8;
+}
+
+struct StorageState {
+    value: u32,
+}
+
+struct WriteReply {
+    outcome: str,
+    returned: StorageState,
+}
+
+fn state(value: u32) -> StorageState {
+    return StorageState { value: value };
+}
+
+fn provider_write(mode: str, requested: u32, prior: StorageState) -> WriteReply {
+    if mode == "persist" {
+        return WriteReply { outcome: "success", returned: state(requested) };
+    } else if mode == "fail" {
+        return WriteReply { outcome: "atomic-failure", returned: prior.clone() };
+    } else if mode == "timeout" {
+        return WriteReply { outcome: "indeterminate", returned: prior.clone() };
+    } else {
+        return WriteReply { outcome: "success", returned: prior.clone() };
+    }
+}
+
+fn contract_verdict(mode: str, requested: u32, prior: StorageState) -> str {
+    let reply = provider_write(mode, requested, prior);
+    let readback = reply.returned;
+    if reply.outcome == "success" {
+        if readback.value == requested {
+            return "success";
+        } else {
+            return "failure";
+        }
+    } else if reply.outcome == "atomic-failure" {
+        if readback.value == prior.value {
+            return "atomic-failure";
+        } else {
+            return "failure";
+        }
+    } else {
+        return "indeterminate";
+    }
+}
+
+test "storage-write-persists" {
+    let prior = state(10u32);
+    let requested = 20u32;
+    let verdict = contract_verdict("persist", requested, prior);
+    assert verdict == "success";
+    let idempotent = contract_verdict("persist", 10u32, prior);
+    assert idempotent == "success";
+}
+
+test "storage-atomic-failure-preserves" {
+    let prior = state(10u32);
+    let requested = 20u32;
+    let verdict = contract_verdict("fail", requested, prior);
+    assert verdict == "atomic-failure";
+}
+
+test "storage-timeout-indeterminate" {
+    let prior = state(10u32);
+    let requested = 20u32;
+    let verdict = contract_verdict("timeout", requested, prior);
+    assert verdict == "indeterminate";
+}
+
+test "storage-ack-without-write-fails" {
+    let prior = state(10u32);
+    let requested = 20u32;
+    let verdict = contract_verdict("dishonest", requested, prior);
+    assert verdict == "failure";
+}

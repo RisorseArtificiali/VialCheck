@@ -1,0 +1,75 @@
+namespace vialcheck_scope_selection;
+
+pub struct SourceInput {
+    pub path: str,
+    pub module: str,
+    pub text: str,
+}
+
+pub struct ScopeRoot {
+    pub qualified_name: str,
+    pub path: str,
+    pub entry: str,
+}
+
+pub struct Selection {
+    pub ok: bool,
+    pub roots: Vec<ScopeRoot>,
+    pub diagnostic: str,
+}
+
+pub fn select_roots(sources: Vec<SourceInput>, kind: str, value: str) -> Selection {
+    let roots: Vec<ScopeRoot> = [];
+
+    for source in sources {
+        let tokens = vialcheck_assess_lex.tokenize(source.text.clone());
+        let declarations = vialcheck_assess_decl.declarations(tokens.clone());
+        for declaration in declarations {
+            let qualified_name = "${source.module}.${declaration.name}";
+            let selected = kind == "function" && qualified_name == value
+                || kind == "module" && source.module == value && declaration.is_public
+                || kind == "path" && (source.path == value || source.path.starts_with("${value}/")) && declaration.is_public;
+            if selected {
+                roots.push(ScopeRoot {
+                    qualified_name: qualified_name.clone(),
+                    path: source.path.clone(),
+                    entry: declaration.name.clone(),
+                });
+            }
+        }
+    }
+
+    if kind != "function" && kind != "module" && kind != "path" {
+        return Selection {
+            ok: false,
+            roots: Vec.new(),
+            diagnostic: "unknown mode",
+        };
+    }
+
+    if roots.is_empty() {
+        return Selection {
+            ok: false,
+            roots: Vec.new(),
+            diagnostic: "empty selection",
+        };
+    }
+
+    let seen: Vec<str> = [];
+    for root in roots.clone() {
+        if seen.contains(root.qualified_name) {
+            return Selection {
+                ok: false,
+                roots: Vec.new(),
+                diagnostic: "repeated qualified root",
+            };
+        }
+        seen.push(root.qualified_name.clone());
+    }
+
+    Selection {
+        ok: true,
+        roots: roots,
+        diagnostic: "",
+    }
+}

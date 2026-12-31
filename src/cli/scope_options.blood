@@ -1,0 +1,136 @@
+namespace vialcheck_scope_options;
+
+pub struct ScopeOptions {
+    pub ok: bool,
+    pub project: str,
+    pub sources: Vec<str>,
+    pub kind: str,
+    pub value: str,
+    pub properties: Vec<str>,
+    pub contracts: str,
+    pub diagnostic: str,
+}
+
+pub fn parse(args: Vec<str>) -> ScopeOptions {
+    let ok: bool = true;
+    let project: str = ".".clone();
+    let sources: Vec<str> = [];
+    let kind: str = "";
+    let value: str = "";
+    let properties: Vec<str> = [];
+    let contracts: str = "";
+    let diagnostic: str = "";
+    let index: u64 = 1u64;
+
+    if args.len() == 0u64 || args[0u64] != "scope" {
+        diagnostic = "expected scope command".clone();
+        return ScopeOptions {
+            ok: false,
+            project: project,
+            sources: sources,
+            kind: kind,
+            value: value,
+            properties: properties,
+            contracts: contracts,
+            diagnostic: diagnostic.clone(),
+        };
+    }
+
+    while index < args.len() {
+        if index + 1u64 >= args.len() {
+            diagnostic = "missing flag value".clone();
+            return ScopeOptions {
+                ok: false,
+                project: project,
+                sources: sources,
+                kind: kind,
+                value: value,
+                properties: properties,
+                contracts: contracts,
+                diagnostic: diagnostic.clone(),
+            };
+        }
+
+        let flag: str = args[index].clone();
+        let flag_value: str = args[index + 1u64].clone();
+
+        if flag_value.len() == 0u64 || flag_value.starts_with("--") {
+            diagnostic = "flag value must be nonempty and not start with --".clone();
+            return ScopeOptions {
+                ok: false,
+                project: project,
+                sources: sources,
+                kind: kind,
+                value: value,
+                properties: properties,
+                contracts: contracts,
+                diagnostic: diagnostic.clone(),
+            };
+        }
+
+        if flag == "--source" {
+            sources.push(flag_value);
+        } else if flag == "--property" {
+            properties.push(flag_value);
+        } else if flag == "--project" {
+            project = flag_value;
+        } else if flag == "--contracts" {
+            contracts = flag_value;
+        } else if flag == "--function" || flag == "--module" || flag == "--path" {
+            if kind.len() != 0u64 {
+                diagnostic = "duplicate selector".clone();
+                return ScopeOptions {
+                    ok: false,
+                    project: project,
+                    sources: sources,
+                    kind: kind,
+                    value: value,
+                    properties: properties,
+                    contracts: contracts,
+                    diagnostic: diagnostic.clone(),
+                };
+            }
+            kind = flag[2u64..flag.len()].clone();
+            value = flag_value;
+        } else {
+            diagnostic = "unknown flag".clone();
+            return ScopeOptions {
+                ok: false,
+                project: project,
+                sources: sources,
+                kind: kind,
+                value: value,
+                properties: properties,
+                contracts: contracts,
+                diagnostic: diagnostic.clone(),
+            };
+        }
+
+        index += 2u64;
+    }
+
+    if kind.len() == 0u64 {
+        diagnostic = "missing selector".clone();
+        return ScopeOptions {
+            ok: false,
+            project: project,
+            sources: sources,
+            kind: kind,
+            value: value,
+            properties: properties,
+            contracts: contracts,
+            diagnostic: diagnostic.clone(),
+        };
+    }
+
+    return ScopeOptions {
+        ok: ok,
+        project: project,
+        sources: sources,
+        kind: kind,
+        value: value,
+        properties: properties,
+        contracts: contracts,
+        diagnostic: diagnostic,
+    };
+}

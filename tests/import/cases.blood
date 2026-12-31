@@ -1,0 +1,28 @@
+namespace blood_import_cases;
+
+service FixtureTape {
+    fn read(key: u32) -> u32
+}
+
+layer FixtureTape.Recorded: FixtureTape {
+    fn read(key: u32) -> u32 {
+        if key == 1u32 { return 17u32; }
+        return 20u32;
+    }
+}
+
+extern service FixtureUnavailable {
+    fn read(key: u32) -> u32 = "vialcheck_fixture_unavailable";
+}
+
+test "blood-import-supported-001" {
+    let state: u32 = 5u32;
+    let first: u32 = provide { FixtureTape.Recorded } { FixtureTape.read(1u32) };
+    let second: u32 = provide { FixtureTape.Recorded } { FixtureTape.read(2u32) };
+    assert state + first + second == 42u32;
+}
+
+test "blood-import-unavailable-001" {
+    let observed: u32 = provide { FixtureUnavailable } { FixtureUnavailable.read(7u32) };
+    assert observed == 7u32;
+}

@@ -2,6 +2,10 @@ namespace capture_cli;
 
 pub fn main() -> u8 {
     let args = provide { std.sys.SystemEnv } { std.os.args() };
+    return provide { std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } { run(args) };
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
     if args.len() < 9 {
         return 2;
     }
@@ -41,6 +45,10 @@ pub fn main() -> u8 {
     find_cmd.cwd = source_dir.clone();
     std.sys.arg(mut find_cmd, "-L");
     std.sys.arg(mut find_cmd, ".");
+    std.sys.arg(mut find_cmd, "-path");
+    std.sys.arg(mut find_cmd, "./.vialcheck");
+    std.sys.arg(mut find_cmd, "-prune");
+    std.sys.arg(mut find_cmd, "-o");
     std.sys.arg(mut find_cmd, "-type");
     std.sys.arg(mut find_cmd, "f");
     std.sys.arg(mut find_cmd, "-name");
@@ -88,6 +96,19 @@ pub fn main() -> u8 {
     env_strings.push("BLOOD_CAPTURE_BIR=${dest}/consume.bir");
     env_strings.push("BLOOD_STD_STORE=${std_store}");
     env_strings.push("BLOOD_CC=${clang}");
+    let source_root = std.sys.Fs.resolve(source_dir) ?? return 3u8;
+    let capture_root = std.sys.Fs.resolve(dest) ?? return 3u8;
+    let cache_dir = "";
+    defer {
+        if cache_dir != "" {
+            std.sys.Fs.remove_tree(cache_dir) ?? ();
+        }
+    }
+    if capture_root.starts_with("${source_root}/") {
+        cache_dir = outside_cache(source_root);
+        if cache_dir == "" { return 7u8; }
+        env_strings.push("BLOOD_CACHE_DIR=${cache_dir}");
+    }
     for e in env_strings {
         std.sys.arg(mut cmd, e);
     }
@@ -230,4 +251,31 @@ struct BuildEvidence {
     source: str,
     profile: str,
     compiler_revision: str,
+}
+
+fn outside_cache(source_dir: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let temp_root = "/tmp";
+    for (key, value) in std.sys.Env.vars() {
+        if key == "TMPDIR" {
+            temp_root = value.clone();
+        }
+    }
+    let source = std.sys.Fs.resolve(source_dir) ?? return "";
+    let temp = std.sys.Fs.resolve(temp_root) ?? return "";
+    if temp == source || temp.starts_with("${source}/") {
+        return "";
+    }
+    let cmd = std.sys.command("/usr/bin/mktemp");
+    std.sys.arg(mut cmd, "-d");
+    std.sys.arg(mut cmd, "${temp}/vialcheck-cache.XXXXXXXX");
+    let result = std.sys.Process.run_status(cmd) ?? return "";
+    let code = match result.status { std.sys.Exit.Code { code } => code, _ => return "", };
+    if code != 0u8 {
+        return "";
+    }
+    let tmp = result.stdout.trim();
+    if tmp == "" {
+        return "";
+    }
+    return std.sys.Fs.resolve(tmp) ?? "";
 }

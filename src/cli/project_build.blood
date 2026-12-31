@@ -1,0 +1,284 @@
+namespace vialcheck_project_build;
+
+@derive(std.Json)
+pub struct BuildReport {
+    pub schema_version: u32,
+    pub profile: str,
+    pub capture_profile: str,
+    pub mode: str,
+    pub ok: bool,
+    pub manifest: str,
+    pub identity: str,
+    pub diagnostic: str,
+}
+
+@derive(std.Json)
+struct CompatibilityFingerprint {
+    config: str,
+    profile: str,
+    capture_profile: str,
+    compiler_digest: str,
+    store_digest: str,
+}
+
+fn from_transaction(
+    profile: str,
+    capture_profile: str,
+    mode: str,
+    result: vialcheck_build_transaction.Result,
+) -> BuildReport {
+    BuildReport {
+        schema_version: 1u32,
+        profile: profile.clone(),
+        capture_profile: capture_profile.clone(),
+        mode: mode.clone(),
+        ok: result.ok,
+        manifest: result.manifest.clone(),
+        identity: result.identity.clone(),
+        diagnostic: result.diagnostic.clone(),
+    }
+}
+
+fn failure(
+    profile: str,
+    capture_profile: str,
+    mode: str,
+    manifest: str,
+    diagnostic: str,
+) -> BuildReport {
+    BuildReport {
+        schema_version: 1u32,
+        profile: profile.clone(),
+        capture_profile: capture_profile.clone(),
+        mode: mode.clone(),
+        ok: false,
+        manifest: manifest.clone(),
+        identity: "".clone(),
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn capture_profile(profile: str) -> str {
+    if profile == "ci" || profile == "release" {
+        "production".clone()
+    } else {
+        "minimal".clone()
+    }
+}
+
+pub fn intake(
+    project: str,
+    profile: str,
+    config: str,
+    mode: str,
+    manifest: str,
+    argv: Vec<str>,
+) -> BuildReport needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let capture = capture_profile(profile);
+    let root = std.sys.Fs.resolve(project) ?? return failure(
+        profile.clone(),
+        capture.clone(),
+        mode.clone(),
+        manifest.clone(),
+        "project path could not be resolved".clone(),
+    );
+    let active_bundle = vialcheck_toolchain_commands.resolve_bundle(root);
+    let bundle = match active_bundle {
+        Option.Some { value: bundle } => bundle,
+        Option.None => {
+            return failure(
+                profile.clone(),
+                capture.clone(),
+                mode.clone(),
+                manifest.clone(),
+                "no active bundle is available for this project".clone(),
+            );
+        },
+    };
+
+    let fingerprint_source = CompatibilityFingerprint {
+        config: config.clone(),
+        profile: profile.clone(),
+        capture_profile: capture.clone(),
+        compiler_digest: bundle.compiler_digest.clone(),
+        store_digest: bundle.store_digest.clone(),
+    };
+    let encoded = std.json.encode(fingerprint_source);
+    let bytes = std.bytes.of_str(encoded);
+    let compatibility = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+
+    if mode == "native" {
+        let settings = native_settings(config);
+        if settings.diagnostic != "" {
+            return failure(
+                profile.clone(),
+                capture.clone(),
+                mode.clone(),
+                manifest.clone(),
+                settings.diagnostic,
+            );
+        }
+        return run_native(
+            root,
+            profile,
+            capture,
+            compatibility,
+            bundle,
+            settings.package,
+            settings.clang,
+            settings.type_metadata,
+            settings.effects,
+        );
+    }
+
+    let result = if mode == "prebuilt" {
+        let store = vialcheck_artifact_pair.prebuilt_store(
+            manifest,
+            bundle.store,
+            bundle.store_digest,
+        ) ?? return failure(
+            profile.clone(),
+            capture.clone(),
+            mode.clone(),
+            manifest.clone(),
+            "prebuilt standard store does not match the active pin or its capture cannot be read".clone(),
+        );
+        vialcheck_build_transaction.existing(
+            root,
+            bundle.compiler,
+            capture.clone(),
+            manifest.clone(),
+            store,
+        )
+    } else if mode == "reuse" {
+        vialcheck_build_transaction.reuse(
+            root,
+            profile.clone(),
+            bundle.compiler,
+            capture.clone(),
+            compatibility,
+            bundle.store,
+        )
+    } else if mode == "delegated" {
+        vialcheck_build_transaction.delegated(
+            root,
+            profile.clone(),
+            bundle.compiler,
+            capture.clone(),
+            compatibility,
+            argv,
+            bundle.store,
+        )
+    } else {
+        return failure(
+            profile.clone(),
+            capture.clone(),
+            mode.clone(),
+            manifest.clone(),
+            "mode must be prebuilt, reuse, delegated, or native".clone(),
+        );
+    };
+
+    from_transaction(profile, capture, mode, result)
+}
+
+pub fn run_native(
+    root: str,
+    profile: str,
+    capture: str,
+    compatibility: str,
+    bundle: vialcheck_toolchain_commands.ManagedBundle,
+    package: str,
+    clang: str,
+    type_metadata: str,
+    effects: Vec<str>,
+) -> BuildReport needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let stage = vialcheck_build_receipt.allocate(root.clone(), profile.clone())
+      ?? return failure(profile, capture, "native", "", "cannot allocate native build");
+    let status: u8 = vialcheck_blood_project.build(
+        root.clone(),
+        package,
+        capture.clone(),
+        stage.capture.clone(),
+        bundle.compiler.clone(),
+        clang,
+        bundle.store.clone(),
+        bundle.compiler_digest.clone(),
+        type_metadata,
+        effects,
+    );
+    if status != 0u8 {
+        return failure(profile, capture, "native", "", "native compiler status: ${status}");
+    }
+    let result = vialcheck_build_transaction.publish_capture(
+        root,
+        profile.clone(),
+        bundle.compiler,
+        capture.clone(),
+        compatibility,
+        stage.capture,
+        bundle.store,
+    );
+    from_transaction(profile, capture, "native", result)
+}
+
+struct NativeSettings {
+    package: str,
+    type_metadata: str,
+    clang: str,
+    effects: Vec<str>,
+    diagnostic: str,
+}
+
+fn native_settings_error(diagnostic: str) -> NativeSettings {
+    NativeSettings {
+        package: "",
+        type_metadata: "",
+        clang: "",
+        effects: [],
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+fn native_settings(config: str) -> NativeSettings needs { std.sys.Env } {
+    let doc = try { toml.parse(config)? } catch { toml.Error { msg, .. } => {
+        return native_settings_error(msg);
+    } };
+    let table = doc.get("blood") ?? return native_settings_error("Missing blood table");
+    let package = table.get_str("package") ?? return native_settings_error("Missing blood.package");
+    let type_metadata = table.get_str("type_metadata") ?? return native_settings_error("Missing blood.type_metadata");
+    if package == "" { return native_settings_error("blood.package must be nonempty"); }
+    if type_metadata == "" { return native_settings_error("blood.type_metadata must be nonempty"); }
+
+    let effects: Vec<str> = [];
+    match table.get("effects") {
+        std.Option.Some(value) => {
+            match value {
+                toml.Value.Array { items } => {
+                    for item in items {
+                        match item {
+                            toml.Value.Str { v } => effects.push(v.clone()),
+                            _ => return native_settings_error("blood.effects items must be strings"),
+                        }
+                    }
+                },
+                _ => return native_settings_error("blood.effects must be an array"),
+            }
+        },
+        std.Option.None => {},
+    }
+
+    let clang = "";
+    for (key, value) in std.sys.Env.vars() {
+        if key == "BLOOD_CC" { clang = value.clone(); }
+    }
+    if !clang.starts_with("/") { return native_settings_error("BLOOD_CC must be an absolute path"); }
+
+    NativeSettings {
+        package: package.clone(),
+        type_metadata: type_metadata.clone(),
+        clang: clang,
+        effects: effects,
+        diagnostic: "",
+    }
+}

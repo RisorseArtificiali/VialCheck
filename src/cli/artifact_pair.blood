@@ -1,0 +1,62 @@
+namespace vialcheck_artifact_pair;
+
+pub struct PairResult {
+    pub ok: bool,
+    pub diagnostic: str,
+}
+
+pub fn validate(directory: str, compiler: str, project: str, capture_profile: str, expected_store: str) -> PairResult needs { std.sys.Process } {
+    let encoded = vialcheck_capture_validation_source.B64;
+    let python_program = "import base64; exec(base64.b64decode('${encoded}'))";
+    let cmd = std.sys.command("python3");
+    std.sys.arg(mut cmd, "-c");
+    std.sys.arg(mut cmd, python_program);
+    std.sys.arg(mut cmd, directory);
+    std.sys.arg(mut cmd, compiler);
+    std.sys.arg(mut cmd, project);
+    std.sys.arg(mut cmd, capture_profile);
+    if expected_store != "" {
+        std.sys.arg(mut cmd, expected_store);
+    }
+    let result = std.sys.Process.run_status(cmd) ?? return PairResult { ok: false, diagnostic: "validator launch failed" };
+    let ok = match result.status {
+        std.sys.Exit.Code { code } => code == 0,
+        _ => false,
+    };
+    let diagnostic = if result.stderr.trim() != "" { result.stderr.trim() } else { result.stdout.trim() };
+    return PairResult { ok: ok, diagnostic: diagnostic };
+}
+@derive(std.Json) struct PrebuiltStoreEnvironment {
+    environment: Vec<str>,
+}
+
+pub fn prebuilt_store(manifest: str, pinned_store: str, pinned_digest: str) -> Option<str> needs { std.sys.Fs } {
+    let manifest = std.sys.Fs.resolve(manifest) ?? return Option.None;
+    let parent = std.path.parent(manifest) ?? return Option.None;
+    let capture = "${parent}/capture.json";
+    let text = std.sys.Fs.read_text_os(std.path.OsPath.from_str(capture)) ?? return Option.None;
+    let decoded = std.json.decode<PrebuiltStoreEnvironment>(text) ?? return Option.None;
+    let recorded = "";
+    let seen = false;
+    for entry in decoded.environment {
+        if entry.starts_with("BLOOD_STD_STORE=") {
+            if seen {
+                return Option.None;
+            }
+            seen = true;
+            recorded = entry[16..entry.len()].clone();
+        }
+    }
+    if !recorded.starts_with("/") {
+        return Option.None;
+    }
+    let resolved = std.sys.Fs.resolve(recorded) ?? return Option.None;
+    if resolved == pinned_store {
+        return Option.Some { value: resolved };
+    }
+    let fingerprint = vialcheck_toolchain_store.fingerprint(resolved) ?? return Option.None;
+    if fingerprint != pinned_digest {
+        return Option.None;
+    }
+    return Option.Some { value: resolved };
+}

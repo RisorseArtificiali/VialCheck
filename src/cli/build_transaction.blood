@@ -1,0 +1,85 @@
+namespace vialcheck_build_transaction;
+
+pub struct Result {
+    pub ok: bool,
+    pub manifest: str,
+    pub identity: str,
+    pub diagnostic: str,
+}
+
+fn failure(diagnostic: str) -> Result {
+    Result {
+        ok: false,
+        manifest: "",
+        identity: "",
+        diagnostic: diagnostic.clone(),
+    }
+}
+
+pub fn existing(project: str, compiler: str, capture_profile: str, manifest: str, expected_store: str) -> Result needs { std.sys.Fs, std.sys.Process } {
+    let resolved = std.sys.Fs.resolve(manifest) ?? return failure("unable to resolve manifest ${manifest}");
+    let directory = std.path.parent(resolved) ?? return failure("manifest has no parent directory: ${resolved}");
+    if resolved != "${directory}/manifest.json" {
+        return failure("manifest must be named manifest.json: ${resolved}");
+    }
+    let pair = vialcheck_artifact_pair.validate(directory, compiler, project, capture_profile, expected_store);
+    if !pair.ok {
+        return failure(pair.diagnostic);
+    }
+    let bytes = std.sys.Fs.read(resolved) ?? return failure("unable to read manifest ${resolved}");
+    let identity = std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+    Result {
+        ok: true,
+        manifest: resolved,
+        identity: identity,
+        diagnostic: "",
+    }
+}
+
+pub fn reuse(project: str, profile: str, compiler: str, capture_profile: str, compatibility: str, expected_store: str) -> Result needs { std.sys.Fs, std.sys.Process } {
+    let receipt = vialcheck_build_receipt.load(project, profile) ?? return failure("unable to load build receipt for profile ${profile}");
+    if receipt.compatibility != compatibility {
+        return failure("build receipt compatibility does not match ${compatibility}");
+    }
+    let current = existing(project, compiler, capture_profile, receipt.manifest.clone(), expected_store);
+    if !current.ok {
+        return current;
+    }
+    if current.identity != receipt.digest {
+        return failure("build receipt digest does not match the current manifest");
+    }
+    current
+}
+
+pub fn delegated(project: str, profile: str, compiler: str, capture_profile: str, compatibility: str, argv: Vec<str>, expected_store: str) -> Result needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let stage = vialcheck_build_receipt.allocate(project, profile) ?? return failure("unable to allocate build run for profile ${profile}");
+    let process = vialcheck_build.run(project, argv, stage.capture.clone());
+    if !process.started || process.exit_code != 0 {
+        if process.stderr != "" {
+            return failure(process.stderr);
+        }
+        if process.stdout != "" {
+            return failure(process.stdout);
+        }
+        if !process.started {
+            return failure("compiler process could not be started");
+        }
+        return failure("compiler exited with a nonzero status");
+    }
+    publish_capture(project, profile, compiler, capture_profile, compatibility, stage.capture, expected_store)
+}
+
+pub fn publish_capture(project: str, profile: str, compiler: str, capture_profile: str, compatibility: str, capture: str, expected_store: str) -> Result needs { std.sys.Fs, std.sys.Process } {
+    let manifest = "${capture}/manifest.json";
+    let current = existing(project, compiler, capture_profile, manifest, expected_store);
+    if !current.ok {
+        return current;
+    }
+    let receipt = vialcheck_build_receipt.publish(project, profile, capture, compatibility, current.identity.clone()) ?? return failure("unable to publish build receipt for profile ${profile}");
+    Result {
+        ok: true,
+        manifest: current.manifest,
+        identity: receipt.digest,
+        diagnostic: "",
+    }
+}

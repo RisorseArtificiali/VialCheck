@@ -296,8 +296,8 @@ run_real() { # name evidence-json expected-exit catalogue-pin
 
 # baseline: every carried receipt validates; the only causes are the exact
 # uncovered remainder; identity, authorization and deferrals outstanding
-CARRIED=167    # receipt rows pinned for this candidate; silent additions fail
-UNCOVERED=7   # 174 - CARRIED; the honest remainder (open issues + deferrals)
+CARRIED=170    # receipt rows pinned for this candidate; silent additions fail
+UNCOVERED=4   # 174 - CARRIED; the honest remainder (open issues + deferrals)
 run_real real-baseline "$qual/phase-2-evidence.json" 1 "$PINNED_CATALOGUE_SHA256"
 grep -q '"criteria_checked": 174' "$output/real-baseline.json" || fail "real-baseline: all 174 approved criteria must be checked"
 carried=$(jq '.criteria | length' "$qual/phase-2-evidence.json")
@@ -415,4 +415,4 @@ if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
 fi
 
 echo "EXIT AUDIT VALIDATOR HARDENED CHECKPOINT VERIFIED (synthetic structural data; readiness non-qualifying)"
-echo "EXIT AUDIT REAL PARTIAL INDEX VERIFIED (167 validated receipts, 7 uncovered, blocked; readiness non-qualifying)"
+echo "EXIT AUDIT REAL PARTIAL INDEX VERIFIED (170 validated receipts, 4 uncovered, blocked; readiness non-qualifying)"

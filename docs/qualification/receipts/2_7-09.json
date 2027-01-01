@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-09",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#57",
+ "tested_sha": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+ "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
+ "verified_by": "reviewed durable coordinator handoff: #57 closed by merged PR #120 at 2f2351e (tested tree 4343cdf); full public journey gate at the exact candidate (JOURNEY HARNESS VERIFIED) with the independent installed-native recipient validating both bundles; all 15 private review sources digest-verified before binding; owner authorization absent",
+ "scope_note": "Exact local release candidate includes measured native/OCI/portable sizes, the digest-bound dependency and license inventory, Linux onboarding, the pilot performance gate, agent protocol evidence and 768 compiled policy comparisons with zero mismatches. Quiet reference calibration (#109), blind agent trials (#110) and remaining native Apple evidence (#70/#113) remain owner-deferred. The decision is blocked solely by absent release approval, apart from the separately listed unavailable evidence, with publication false. Apple Silicon/reference-host/blind-agent legs remain owner-tracked (#70/#109/#110/#113).",
+ "status": "pass",
+ "check_exit": 0
+}

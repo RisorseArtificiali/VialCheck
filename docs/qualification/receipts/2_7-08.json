@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-08",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#57",
+ "tested_sha": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+ "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
+ "verified_by": "reviewed durable coordinator handoff: #57 closed by merged PR #120 at 2f2351e (tested tree 4343cdf); full public journey gate at the exact candidate (JOURNEY HARNESS VERIFIED) with the independent installed-native recipient validating both bundles; all 15 private review sources digest-verified before binding; owner authorization absent",
+ "scope_note": "The changed premise is refused by the approval gate with the assumptions digest named and by the policy with specification-provisional. Both producer and recipient reject the substituted WASM member by name. Withheld matching response preserves the pending effect, and matching reply for the same branch, sequence and identity advances and clears it. Both model observations are kernel-checked from the recorded source. Apple Silicon/reference-host/blind-agent legs remain owner-tracked (#70/#109/#110/#113).",
+ "status": "pass",
+ "check_exit": 0
+}

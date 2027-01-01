@@ -9,9 +9,6 @@
  },
  "unresolved_criteria": {
   "2.4-11": "measurement owner-deferred to #109 (quiet reference host); limits confirmed as thresholds, not results",
-  "2.7-07": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
-  "2.7-08": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
-  "2.7-09": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
   "2.7-10": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
   "2.7-11": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
   "2.7-12": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision"
@@ -1759,6 +1756,36 @@
    "command": "bash tests/acceptance/onboarding/verify.sh OUT",
    "receipt": "receipts/2_7-06.json",
    "receipt_sha256": "21a3ddfde2a75edd04b84e39340c262e88aa8e35d0ea4b15be16ca27b4941be5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-07",
+   "kind": "feature",
+   "issue": "#57",
+   "tested_sha": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+   "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
+   "receipt": "receipts/2_7-07.json",
+   "receipt_sha256": "96fcef171bb2d16b55829c09ab0124b802a177ae961b36129b33b92f6d737237",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-08",
+   "kind": "feature",
+   "issue": "#57",
+   "tested_sha": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+   "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
+   "receipt": "receipts/2_7-08.json",
+   "receipt_sha256": "f9c10c4ec2f5b363b6f192bc9b52cc9fb6ed95a4df98fb4ad8201592c3199e27",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-09",
+   "kind": "feature",
+   "issue": "#57",
+   "tested_sha": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+   "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
+   "receipt": "receipts/2_7-09.json",
+   "receipt_sha256": "99a08acd0f4413ded24dba15ac19315db8c99ce5fc48b4477aef8775004c8575",
    "receipt_kind": "feature-receipt"
   }
  ]

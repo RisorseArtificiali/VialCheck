@@ -21,6 +21,12 @@ trap 'rm -rf "$work"' EXIT
 command -v blood >/dev/null || { echo "blood not found in PATH" >&2; exit 1; }
 command -v "$lean" >/dev/null || { echo "LEAN executable not found: $lean" >&2; exit 1; }
 
+# Verify historical calibration and reference-host refusals without sampling.
+python3 "$root/benchmarks/performance/replay_baseline.py" "$root" "$output/e5-replay.json" \
+    > "$output/e5-replay.log" 2>&1 || { cat "$output/e5-replay.log" >&2; exit 1; }
+bash "$root/benchmarks/performance/reference_run.sh" selftest "$root" "$output/reference-selftest" \
+    > "$output/reference-selftest.log" 2>&1 || { cat "$output/reference-selftest.log" >&2; exit 1; }
+
 sh "$root/build.sh" "$work/bin" > "$output/build.log" 2>&1
 cli="$work/bin/vialcheck"
 

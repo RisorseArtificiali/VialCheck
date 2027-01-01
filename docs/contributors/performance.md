@@ -82,11 +82,12 @@ contract with end_to_end declared unavailable, the toolchain identity (Lean
 4.36.0 commit 611c117b), the reference-host resources (AMD Ryzen AI Max+
 395 reference workstation; hosted ubuntu-24.04 profile), a recomputation of
 the nearest-rank P95 from the raw samples (exactly the recorded values),
-verbatim preservation of unavailable/invalid samples, and a restatement of
-the seven provisional end-to-end candidate limits (assess 2s, unchanged 1s,
-quick 3s, development 10s, cold_bir 60s, ci 300s, release 900s) as
-PROVISIONAL pending owner review. The toy-ledger CLI pilot above remains
-distinct from the E5 end-to-end calibration.
+verbatim preservation of unavailable and invalid samples, and the seven
+thresholds the owner confirmed after E5. The report retains the historical
+E5 decision separately. The quiet-host measurements remain in
+[follow-up #109](https://github.com/RisorseArtificiali/VialCheck/issues/109).
+The public verifier runs this replay and the synthetic reference-host
+refusal tests before the pilot.
 
 ## Reference-workstation run readiness
 

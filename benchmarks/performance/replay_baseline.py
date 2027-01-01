@@ -11,8 +11,8 @@ Replays the E5 calibration baseline without running any measurement:
 - recomputes the nearest-rank P95 from the RAW samples and compares with the
   recorded percentile;
 - preserves invalid samples (errors, unavailable workloads) verbatim;
-- restates the seven provisional end-to-end candidate limits explicitly as
-  awaiting owner review - none is treated as confirmed.
+- reports the seven thresholds confirmed by the owner after E5, preserving
+  the historical E5 decision separately from the pending measurements.
 Exit 0 only when every recorded check matches its raw evidence.
 """
 import hashlib
@@ -98,12 +98,15 @@ def main():
                 row["errors_preserved"] = len(r.get("errors", []))
             replay.append(row)
 
-    # 6. The seven provisional end-to-end candidate limits, restated.
-    provisional = baseline.get("candidate_end_to_end_seconds", {})
-    want_keys = {"assess", "unchanged", "quick", "development", "cold_bir", "ci", "release"}
-    check("seven provisional limits present", set(provisional) == want_keys, sorted(provisional))
-    limits = {k: {"limit_seconds": v, "status": "PROVISIONAL - awaiting owner review in #38"}
-              for k, v in provisional.items()}
+    # 6. Retain the E5 limits that the owner subsequently confirmed.
+    recorded = baseline.get("candidate_end_to_end_seconds", {})
+    approved = {"assess": 2, "unchanged": 1, "quick": 3, "development": 10,
+                "cold_bir": 60, "ci": 300, "release": 900}
+    check("owner-confirmed limits match E5", recorded == approved, recorded)
+    limits = {
+        key: {"limit_seconds": seconds, "status": "owner-confirmed threshold; measurement deferred to #109"}
+        for key, seconds in approved.items()
+    }
 
     # 7. Prior proof sub-step evidence preserved.
     prior = baseline.get("prior_proof_substeps", {})
@@ -118,8 +121,8 @@ def main():
         "reference_hosts": {k: {"os": v.get("os"), "cpu": v.get("cpu"), "memory_kib": v.get("memory_kib")}
                             for k, v in hosts.items()},
         "percentile_replay": replay,
-        "provisional_end_to_end_limits": limits,
-        "limits_status": baseline.get("candidate_status"),
+        "approved_end_to_end_limits": limits,
+        "e5_recorded_limits_status": baseline.get("candidate_status"),
         "failures": failures,
     }
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("e38-replay.json")

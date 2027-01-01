@@ -61,7 +61,7 @@ Output is a single JSON envelope on stdout:
 - `ok: false`, `verdict: "validator_unavailable"` — wasm-tools missing or failed to run (exit 2)
 - `ok: false`, `verdict: "usage_error"` — wrong arguments (exit 2)
 
-## Run the example and replay a correction
+## Example
 
 From the repository root, validate the supplied empty WASM module. Expect `valid` and exit 0.
 
@@ -69,6 +69,8 @@ From the repository root, validate the supplied empty WASM module. Expect `valid
 ```sh
 vialcheck validate wasm tests/acceptance/foundation/empty.wasm
 ```
+
+## Replay a correction
 
 Copy the supplied truncated module to a scratch directory. The first run should report `invalid` and exit 1. Replace the broken copy with the valid module and rerun the same command. Expect `valid` and exit 0.
 

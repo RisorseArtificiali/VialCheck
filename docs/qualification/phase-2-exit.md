@@ -202,6 +202,31 @@ owner deferrals (#109, #110, #113, #70) still keep the report at
 `pending`, never `ready` — closing or keeping them is the owner's
 decision at final integration, recorded before any readiness claim.
 
+## Final audit assertions (staged)
+
+The approved end state of this audit is pinned by staged assertions in
+`tests/acceptance/exit/verify.sh`, inactive until final assembly is run
+with `FINAL_AUDIT=1 FINAL_COMMIT=… FINAL_TAG=… FINAL_INVENTORY=…`:
+
+- exactly ONE criterion remains uncovered — 2.4-11, the measurement
+  criterion the owner moved out of scope to follow-up #109, carried
+  with its reason referencing #109 and never receipted by the audit;
+- every carried receipt still validates (zero integrity causes) against
+  the pinned catalogue;
+- the exact designated identity is recorded (commit, tag, inventory
+  digest per the identity contract) and the owner authorization is
+  recorded and bound to it — the audit never manufactures an approval;
+- the report is `blocked` BY DESIGN on the single uncovered criterion
+  with `publish: false` — publication stays the owner's separate
+  decision, and the #109 deferral stays outstanding;
+- closing #109 (or any other owner decision changing the end state) is
+  a deliberate re-parameterization of these assertions, never silent.
+
+The staged block was validated on a private throwaway final-shape copy
+(positive: all assertions hold and the final marker prints; negative:
+on today's index it fails loudly with "exactly one criterion may remain
+uncovered") and the default verifier behavior is unchanged.
+
 ## Non-claims
 
 - No readiness, technical or otherwise, is claimed: the index is blocked

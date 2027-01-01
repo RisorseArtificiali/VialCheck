@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Approved quiet-equal hosts for the #38 calibrated run. A host may measure only if its cpu string matches the reference or one approved entry, and only while quiet. Approval authority stays with the owner.",
+  "equivalents": [
+    {
+      "cpu": "AMD EPYC 9V45",
+      "origin": "the hosted ubuntu-24.04 profile of the pinned E5 baseline receipt",
+      "approved": false,
+      "approved_by": "",
+      "note": "recorded E5 profile; awaiting owner approval before it may measure"
+    }
+  ]
+}

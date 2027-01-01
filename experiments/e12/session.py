@@ -104,12 +104,24 @@ class TreePeakSampler(threading.Thread):
         self.join(timeout=1)
 
 
+def direct_child_rss_kb(pid):
+    """One O(1) resident-set read of the direct child, in KB (0 if the
+    process is already gone). Used as the tree-peak seed: it runs in
+    microseconds, so it cannot inflate the measured wall of a millisecond
+    action the way a whole-/proc scan would."""
+    try:
+        pages = Path("/proc/%d/statm" % pid).read_text().split()
+        return int(pages[1]) * os.sysconf("SC_PAGE_SIZE") // 1024
+    except (OSError, IndexError, ValueError):
+        return 0
+
+
 def run_accounted(argv, cwd):
     """Run one command with wall/CPU/peak-RSS accounting. The CPU delta
     comes from RUSAGE_CHILDREN, so measured commands run one at a time; the
     direct child is sampled at full rate and the whole descendant tree at
-    the scan cadence (a synchronous seed scan catches short-lived actions
-    before the thread's first tick)."""
+    the scan cadence in a background thread (seeded with an O(1)
+    direct-child read), so nothing synchronous inflates the measured wall."""
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.monotonic()
     proc = subprocess.Popen(
@@ -120,7 +132,7 @@ def run_accounted(argv, cwd):
         stderr=subprocess.PIPE,
         start_new_session=True,
     )
-    seed_peak = sum(rss for _ppid, rss, _comm in snapshot_tree(proc.pid).values())
+    seed_peak = direct_child_rss_kb(proc.pid)
     sampler = Sampler(proc.pid)
     sampler.start()
     tree_sampler = TreePeakSampler(proc.pid)

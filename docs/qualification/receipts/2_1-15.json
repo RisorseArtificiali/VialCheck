@@ -1,0 +1,11 @@
+{
+ "criterion": "2.1-15",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#16",
+ "tested_sha": "eb2e94c4a4b9ed601d296b380e17c852f60bb689",
+ "command": "bash tests/acceptance/assess/verify.sh",
+ "verified_by": "merged PR #77's Verification section: at exact candidate eb2e94c4 tests/acceptance/assess/verify.sh passed with the pinned Blood toolchain - matching counts, single-entry scope, located dynamic callback, external storage contract requirements, recursion; negative cases cover unknown entry, non-Blood source, empty and ambiguous discovery",
+ "scope_note": "named public suite expressly executed with results",
+ "status": "pass",
+ "check_exit": 0
+}

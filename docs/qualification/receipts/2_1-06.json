@@ -1,0 +1,11 @@
+{
+ "criterion": "2.1-06",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#13",
+ "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+ "command": "bash tests/acceptance/tools/verify.sh STOCK INSTRUMENTED STD_STORE",
+ "verified_by": "coordinator release-rehearsal deep-checks at exact head 215a5cb (tree identical to merged 894a2c7, PR #117): gate 'tools' pass exit 0, 'TOOLCHAIN QUALIFICATION PASS', receipt tools.log sha256 31f4ee3e re-verified against the run report",
+ "scope_note": "actual gate execution recorded in the rehearsal run report (per-gate command, exit and receipt digest); paired stock/instrumented compilers supplied as gate inputs",
+ "status": "pass",
+ "check_exit": 0
+}

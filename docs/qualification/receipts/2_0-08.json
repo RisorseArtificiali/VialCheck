@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-08",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#3",
+ "tested_sha": "cae901cbd3277f54b606271e08c2f890d3f79c9d",
+ "command": "bash tests/acceptance/e2/verify.sh (tracked report: docs/contributors/e2.md)",
+ "verified_by": "tracked study report docs/contributors/e2.md at merged PR #61 commit cae901cbd327 (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E2 capability matrix; known limits recorded: stock capture unsupported, metadata verb absent, zero return never read as success",
+ "outcome": "supported"
+}

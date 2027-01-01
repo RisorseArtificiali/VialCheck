@@ -1,0 +1,11 @@
+{
+ "criterion": "2.6-19",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#53",
+ "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+ "command": "bash tests/acceptance/release/verify.sh OUT full",
+ "verified_by": "coordinator promotion rehearsal at exact head 215a5cb2032819d6 (tree identical to merged 894a2c79e4b3, PR #117); preserved verifier log and run artifacts digest-verified against the reviewed handoff",
+ "scope_note": "The local versioned tag rehearsal produced five inventory artifacts with verified hashes, eleven successful revision-bound check receipts and three explicitly unavailable observations. No remote tag was created. Rehearsal only: no remote tag created, no publication; three unavailable scopes recorded separately.",
+ "status": "pass",
+ "check_exit": 0
+}

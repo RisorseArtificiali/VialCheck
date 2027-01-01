@@ -1,0 +1,10 @@
+{
+ "criterion": "2.4-17",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#40",
+ "tested_sha": "4965f89300a0817b846f37a39de4d5591cbc0d8a",
+ "command": "env -u LEAN bash experiments/e12/compare.sh OUT 5 --measure (both measured legs exit 0; final aggregator replayed on unchanged raw legs); env -u LEAN bash tests/acceptance/e12/verify.sh (exit 0 on integrated head)",
+ "verified_by": "reviewed coordinator handoff (PR #119 merged bc1b300, tree f49325cb identical to the tested tree): original measurement at 222dc92, final acceptance at 4965f89; all 14 private review sources digest-verified before binding; both measured legs exit 0 and the final aggregation was replayed verbatim over unchanged raw protocols",
+ "scope_note": "Five changed-tool disk probes missed, and the watch probe on a populated cache under a different tool never served proved results. The actual interrupted disk check returned SIGKILL and the read-only replay missed. The watch interrupted the same edit without a completion; restart reproduced the corresponding fresh five-goal reference and emitted the current revision. No reference-host qualification claimed; raw observed wall is primary with the settle/snapshot adjustment as a sensitivity view.",
+ "outcome": "supported"
+}

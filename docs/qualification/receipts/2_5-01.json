@@ -1,0 +1,11 @@
+{
+ "criterion": "2.5-01",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#41",
+ "tested_sha": "bc0a95fa11d9fc288e6a48e3a22e65a2ef255b2f",
+ "command": "bash tests/acceptance/import/verify.sh",
+ "verified_by": "merged PR #80's Verification section: at exact candidate bc0a95f the independent Linux verifier ran the Blood test and the public suite - two byte-identical imports, the unavailable fixture excluded with its source location, one compilation supplying BIR and WASM with all three engines matching the original assertion; changing the expected value 42 to 43 returned exit 1 for the original case ID with the first difference at the second step; an import-disabled mutant was rejected without the pass marker",
+ "scope_note": "the import gate expressly executed at the exact candidate - resolves the earlier no-record pending",
+ "status": "pass",
+ "check_exit": 0
+}

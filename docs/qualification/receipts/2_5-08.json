@@ -1,0 +1,11 @@
+{
+ "criterion": "2.5-08",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#43",
+ "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+ "command": "bash tests/acceptance/agent/verify.sh",
+ "verified_by": "preserved #37 seam-stage evidence: agent-seam.log ends 'AGENT RESULT ACCEPTANCE VERIFIED'; the 37-implementation README records the ci/agent/invalidate/make-test sibling suites green ('all 0') on the final SHA 309122b",
+ "scope_note": "the agent acceptance gate executed green as a sibling suite of the #37 watch seam verification at the exact SHA",
+ "status": "pass",
+ "check_exit": 0
+}

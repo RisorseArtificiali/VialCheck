@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-15",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#5",
+ "tested_sha": "b2789acbd05657dc6aa7fb20fda872b92eb79d46",
+ "command": "bash tests/acceptance/e4/verify.sh (tracked report: docs/contributors/e4.md)",
+ "verified_by": "tracked study report docs/contributors/e4.md at merged PR #60 commit b2789acbd056 (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E4 report: pinned versions, seeded-module audit semantics, distribution recommendation keeping Talos material external",
+ "outcome": "supported"
+}

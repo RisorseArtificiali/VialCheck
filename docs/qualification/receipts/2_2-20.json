@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-20",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#23",
+ "tested_sha": "c8c8bdc4ee5bc46f0acd1a926cab4fc49a5bf3ad",
+ "command": "bash tests/acceptance/tactics/verify.sh",
+ "verified_by": "merged PR #84's Verification section: at exact candidate c8c8bdc run bash tests/acceptance/tactics/verify.sh with the pinned Blood and Lean toolchains - generated and manual proofs, stable residuals, timeout, memory exhaustion, checked refutation, stale inputs, unbound goal, substituted proposition; a type-check-bypass mutant in a disposable archive is detected; custom axiom and receipt-less tool rejected; inherited diagnostic pipe under the same wall limit (focused timeout 273 ms under 250 ms budget)",
+ "scope_note": "named public suite expressly executed with timing and mutant controls",
+ "status": "pass",
+ "check_exit": 0
+}

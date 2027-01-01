@@ -1,0 +1,11 @@
+{
+ "criterion": "2.6-13",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#51",
+ "tested_sha": "f9d912ed5638cdf70fad41c1a8241f70a182878f",
+ "command": "bash tests/acceptance/native/verify.sh OUT",
+ "verified_by": "hosted native-package qualification: Apple Silicon run 53030062873 (xcode-27, Darwin-arm64) and Ubuntu x86_64 run 53030317955 both success; heads f9d912e/634f46c differ from implementation commit cf7ccd4a only by the qualification workflow file; PR #105 (head 3369e5f = cf7ccd4a + docs only) records both runs and merged as b740dfa",
+ "scope_note": "criterion closed on both platforms: Linux leg also independently accepted at 2539ee5; the separate Apple follow-ups remain owner-tracked and unaffected (#113 onboarding qualification, #70 final PR-check rehearsal)",
+ "status": "pass",
+ "check_exit": 0
+}

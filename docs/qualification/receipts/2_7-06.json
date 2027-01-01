@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-06",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#56",
+ "tested_sha": "b0a96c14eacebb09091c51770bbd906599172ded",
+ "command": "bash tests/acceptance/onboarding/verify.sh OUT",
+ "verified_by": "reviewed coordinator handoff (PR #114): exact local tests at b0a96c1, tree 0dbce8d identical to merged 018fbac; all private review sources digest-verified before binding",
+ "scope_note": "The getting-started, user, contributor, and agent guides explain the purpose, supported scope, tools, review workflow and platform limits. Independent review of the documentation was carried forward with only the already verified release-guide link added. Scope: verified scope",
+ "status": "pass",
+ "check_exit": 0
+}

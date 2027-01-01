@@ -1,0 +1,11 @@
+{
+ "criterion": "2.6-21",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#53",
+ "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+ "command": "bash packaging/release/verify.sh REHEARSAL_DIR REVISION 0.9.0-rehearsal",
+ "verified_by": "coordinator promotion rehearsal at exact head 215a5cb2032819d6 (tree identical to merged 894a2c79e4b3, PR #117); preserved verifier log and run artifacts digest-verified against the reviewed handoff",
+ "scope_note": "The maintainer decision was reproduced byte-for-byte from a fresh copy. The native archive, native inventory, OCI archive, portable artifact and notes each matched the checksums in the receipt set. Rehearsal only: no remote tag created, no publication; three unavailable scopes recorded separately.",
+ "status": "pass",
+ "check_exit": 0
+}

@@ -1,0 +1,10 @@
+{
+ "criterion": "2.3-21",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#34",
+ "tested_sha": "176c3b8de27bec54bd867aa80564d7167a120b80",
+ "command": "bash tests/acceptance/e10/verify.sh",
+ "verified_by": "reviewer acceptance at the exact SHA (evidence/34-acceptance verdict, PASS on 2.3-19/20/21)",
+ "scope_note": "tracked E10 report: checker-established vs still-trusted premises; operand reversal rejected; WASM obstacle documented",
+ "outcome": "supported"
+}

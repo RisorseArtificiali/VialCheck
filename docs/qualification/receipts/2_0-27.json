@@ -1,0 +1,11 @@
+{
+ "criterion": "2.0-27",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#9",
+ "tested_sha": "88852f36af25bc87e2bcce8d3c6ace8d3df62330",
+ "command": "bash tests/acceptance/capture/verify.sh",
+ "verified_by": "exact-SHA rerun in a fresh extraction (2027-01-01): PASS capture acceptance, exit 0, 68 s; shared paired capture toolchain (paired-33 compiler + clang-wasm with wasm-ld beside it)",
+ "scope_note": "no hosted CI existed for this early PR; receipt is the exact-SHA local rerun",
+ "status": "pass",
+ "check_exit": 0
+}

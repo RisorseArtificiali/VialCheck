@@ -1,0 +1,98 @@
+{
+  "synthetic": true,
+  "note": "SYNTHETIC structural test data for the exit validator. Not the approved Phase 2 criteria: the real criterion-issue map is private coordination input and the final receipts are pending (#57 and final integration). This fixture mirrors the approved schema with synthetic IDs, statements, milestones and studies so the validator's structure can be exercised without any private record.",
+  "milestones_count": 8,
+  "studies_count": 3,
+  "criteria": [
+    {
+      "id": "S.0-01",
+      "milestone": "S.0 Product foundation and migration",
+      "section": "Synthetic foundation section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: a clean checkout builds and validates an example."
+    },
+    {
+      "id": "S.0-02",
+      "milestone": "S.0 Product foundation and migration",
+      "section": "Synthetic foundation section",
+      "kind": "study",
+      "statement": "SYNTHETIC: a foundation study records its outcome."
+    },
+    {
+      "id": "S.1-01",
+      "milestone": "S.1 CLI, toolchains and frontend contract",
+      "section": "Synthetic CLI section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: the CLI exposes a capability."
+    },
+    {
+      "id": "S.2-01",
+      "milestone": "S.2 Specification and verification framework",
+      "section": "Synthetic specification section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: specifications are checked."
+    },
+    {
+      "id": "S.3-01",
+      "milestone": "S.3 Reference proofs and trust",
+      "section": "Synthetic trust section",
+      "kind": "study",
+      "statement": "SYNTHETIC: a trust study records its outcome."
+    },
+    {
+      "id": "S.4-01",
+      "milestone": "S.4 Incremental verification and performance",
+      "section": "Synthetic performance section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: cache reuse is verified."
+    },
+    {
+      "id": "S.5-01",
+      "milestone": "S.5 Agent and testing ecosystem",
+      "section": "Synthetic agent section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: agent diagnostics are checked."
+    },
+    {
+      "id": "S.6-01",
+      "milestone": "S.6 Certification and distribution",
+      "section": "Synthetic distribution section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: release packaging is verified."
+    },
+    {
+      "id": "S.7-01",
+      "milestone": "S.7 Product qualification and release",
+      "section": "Synthetic qualification section",
+      "kind": "study",
+      "statement": "SYNTHETIC: a qualification study records its outcome."
+    },
+    {
+      "id": "S.7-02",
+      "milestone": "S.7 Product qualification and release",
+      "section": "Synthetic qualification section",
+      "kind": "feature",
+      "statement": "SYNTHETIC: onboarding is verified."
+    }
+  ],
+  "investigations": [
+    {
+      "name": "synthetic-foundation-study",
+      "criteria": [
+        "S.0-02"
+      ]
+    },
+    {
+      "name": "synthetic-trust-study",
+      "criteria": [
+        "S.3-01"
+      ]
+    },
+    {
+      "name": "synthetic-qualification-study",
+      "criteria": [
+        "S.7-01"
+      ]
+    }
+  ]
+}

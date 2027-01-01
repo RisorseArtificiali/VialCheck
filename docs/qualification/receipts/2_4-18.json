@@ -1,0 +1,10 @@
+{
+ "criterion": "2.4-18",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#40",
+ "tested_sha": "4965f89300a0817b846f37a39de4d5591cbc0d8a",
+ "command": "env -u LEAN bash experiments/e12/compare.sh OUT 5 --measure (both measured legs exit 0; final aggregator replayed on unchanged raw legs); env -u LEAN bash tests/acceptance/e12/verify.sh (exit 0 on integrated head)",
+ "verified_by": "reviewed coordinator handoff (PR #119 merged bc1b300, tree f49325cb identical to the tested tree): original measurement at 222dc92, final acceptance at 4965f89; all 14 private review sources digest-verified before binding; both measured legs exit 0 and the final aggregation was replayed verbatim over unchanged raw protocols",
+ "scope_note": "The report recommends disk reuse for the measured workload. It weighs the served advantage against one premise-edit revision (13.303 s disk, 14.744 s watch), the same interrupted-edit recovery (6.632 s disk, 13.865 s watch plus 20 ms observed watcher startup), and retained idle/process-tree resource costs. No reference-host qualification claimed; raw observed wall is primary with the settle/snapshot adjustment as a sensitivity view.",
+ "outcome": "supported"
+}

@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-01",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#55",
+ "tested_sha": "876fbed43ab4dd90c63efdbf5354871e3a57d53e",
+ "command": "bash tests/acceptance/dogfood/verify.sh OUT",
+ "verified_by": "coordinator dogfood public gate at exact origin 876fbed (tree 5010ca8c identical to merged 2cdbf95, PR #118; parent 018fbac) - gate.log ends DOGFOOD ACCEPTANCE VERIFIED; kernel-blocked justification controls: decision-cache-invalid.json (release policy, bir-proof:missing -> verdict fail, certification blocked) and decision-artifact-refused.json (runtime-mismatch + wasm-goal:missing + contract-assumed + coverage-unavailable -> blocked with distinct causes); independent reviewer-3 source review of the same eight-path delta POSITIVE (authored as d7fa01f on 58ff06e); cross-checked against the digest-verified coordinator handoff (confirmed-receipt-handoff-55.json, all private review sources re-hashed)",
+ "scope_note": "criterion: invalid cache entries, provisional specifications, refutations and changed artifacts cannot justify full certification; public-safe metadata only - wrapper receipts, gate log and review stay under private coordination evidence",
+ "status": "pass",
+ "check_exit": 0
+}

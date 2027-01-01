@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-10",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#58",
+ "tested_sha": "9830f6f",
+ "command": "bash tests/acceptance/exit/verify.sh OUT",
+ "verified_by": "final-assembly checkpoint run of the complete exit verifier at 9830f6f (preserved gate evidence: full run green over the machine index with the designated identity recorded and the authorization honestly absent, every fail-closed control exercised); the durable default gate at the final head re-proves these properties on every clean checkout with no environment",
+ "scope_note": "criterion: The machine index covers all eight milestones and fourteen investigations with no missing or duplicate criterion IDs; observation: the pinned approved catalogue (174 criteria = 132 feature + 42 study, 8 milestones, 14 unique investigations, digest dc848e5a…) is validated on every verifier run: criteria_checked 174 with duplicate/unknown-ID rejection and declared-count enforcement; bound at final assembly from the verified checkpoint, re-proven durably by the default gate",
+ "status": "pass",
+ "check_exit": 0
+}

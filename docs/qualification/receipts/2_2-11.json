@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-11",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#20",
+ "tested_sha": "cdfc7b4144a842c419cee6ba65b3392878410c64",
+ "command": "bash tests/acceptance/map/verify.sh",
+ "verified_by": "merged PR #81's Verification section: at exact candidate cdfc7b41 the independent Linux verifier checked matching Lean projections, boundary values 0/10/4294967295, deterministic JSON, exact source digests, distinct proved and assumed links; the public suite rejected a swapped field, missing operation and out-of-range Lean claim, and detected a Lean-bypass mutant accepting the invalid range",
+ "scope_note": "named public suite expressly executed with negative and mutant controls",
+ "status": "pass",
+ "check_exit": 0
+}

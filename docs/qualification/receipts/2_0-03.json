@@ -1,0 +1,11 @@
+{
+ "criterion": "2.0-03",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#1",
+ "tested_sha": "3ddabb845b7ebc2cc13f96eb8cb62c3dac1601c3",
+ "command": "bash tests/acceptance/foundation/verify.sh",
+ "verified_by": "exact-SHA rerun in a fresh extraction (2027-01-01): PASS, exit 0, 3.1 s; public Blood 0.0.26 (release SHA256SUMS verified) and wasm-tools 1.251.0 on PATH",
+ "scope_note": "no hosted CI existed for this early PR; receipt is the exact-SHA local rerun",
+ "status": "pass",
+ "check_exit": 0
+}

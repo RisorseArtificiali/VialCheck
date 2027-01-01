@@ -1,0 +1,10 @@
+{
+ "criterion": "2.6-23",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#54",
+ "tested_sha": "8c9716fdb783a1182ec726271b65422b4236d316",
+ "command": "bash tests/acceptance/e14/verify.sh OUT",
+ "verified_by": "reviewer-3 independent acceptance (exact-SHA public-gate run plus independent probes)",
+ "scope_note": "public-safe metadata only; private coordination logs are not copied",
+ "outcome": "supported"
+}

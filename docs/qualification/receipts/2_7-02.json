@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-02",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#55",
+ "tested_sha": "876fbed43ab4dd90c63efdbf5354871e3a57d53e",
+ "command": "bash tests/acceptance/dogfood/verify.sh OUT",
+ "verified_by": "coordinator dogfood public gate at exact origin 876fbed (tree 5010ca8c identical to merged 2cdbf95, PR #118; parent 018fbac) - gate.log ends DOGFOOD ACCEPTANCE VERIFIED; model-policy.log + model-certification.log with binding.json: the full 768-decision grid (4 BIR x 6 WASM x runtime x approval x contract x coverage x 2 policies) agrees between the compiled engine (vialcheck policy decide) and the kernel-checked Lean driver, 0 mismatches; the gate's mutated-decision control fails the check when an open goal is promoted; independent reviewer-3 source review of the same eight-path delta POSITIVE (authored as d7fa01f on 58ff06e); cross-checked against the digest-verified coordinator handoff (confirmed-receipt-handoff-55.json, all private review sources re-hashed)",
+ "scope_note": "criterion: permissive policy preserves unresolved proof status; a mutated decision promoting an open goal fails the check; public-safe metadata only - wrapper receipts, gate log and review stay under private coordination evidence",
+ "status": "pass",
+ "check_exit": 0
+}

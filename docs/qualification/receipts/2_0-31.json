@@ -1,0 +1,11 @@
+{
+ "criterion": "2.0-31",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#11",
+ "tested_sha": "43a0d7fbb0abde7b00820b5b026f40851c592cdf",
+ "command": "bash tests/acceptance/parity/verify.sh",
+ "verified_by": "merged PR #75's Verification section: at exact head 43a0d7f the FULL migration gate passed all 294 observations - both approved examples, public captures, runtime capture and replay, Wasmtime and Endive stateful traces with the reordered-step control, rollback proof controls and both replay formats; missing compiler rejected exit 1; hosted Linux check also passed",
+ "scope_note": "the record expressly reports the migration-parity gate executed with its observation count - not mere script presence; NOT covered by the rehearsal differential gate, which is a distinct command",
+ "status": "pass",
+ "check_exit": 0
+}

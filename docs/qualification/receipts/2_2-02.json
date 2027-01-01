@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-02",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#17",
+ "tested_sha": "ebe6359c56f741af5808f53b604345ba197b6171",
+ "command": "bash tests/acceptance/spec/verify.sh",
+ "verified_by": "merged PR #79's Verification section: at exact candidate ebe6359c independent Linux acceptance passed bash tests/acceptance/spec/verify.sh - pure function, suspended state, typed effect, handwritten module, deterministic output, edit preservation, rejection of unsupported types and malformed Lean, ambiguous enum types; a spec-disabled mutant was rejected exit 2 without the pass marker",
+ "scope_note": "named public suite expressly executed with results and a mutant control",
+ "status": "pass",
+ "check_exit": 0
+}

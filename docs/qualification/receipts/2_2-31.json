@@ -1,0 +1,10 @@
+{
+ "criterion": "2.2-31",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#27",
+ "tested_sha": "f59999b576bc95011d04d5af6fc807413f11af56",
+ "command": "bash tests/acceptance/e9/verify.sh",
+ "verified_by": "reviewer acceptance at the exact SHA (evidence/27-acceptance summary)",
+ "scope_note": "tracked E9 report records supported constructs and the reproduced capture gap per criterion; doc-wording follow-up non-blocking",
+ "outcome": "supported"
+}

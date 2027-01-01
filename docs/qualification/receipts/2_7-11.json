@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-11",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#58",
+ "tested_sha": "9830f6f",
+ "command": "bash tests/acceptance/exit/verify.sh OUT",
+ "verified_by": "final-assembly checkpoint run of the complete exit verifier at 9830f6f (preserved gate evidence: full run green over the machine index with the designated identity recorded and the authorization honestly absent, every fail-closed control exercised); the durable default gate at the final head re-proves these properties on every clean checkout with no environment",
+ "scope_note": "criterion: Removing a mandatory receipt or substituting a study for a required feature blocks unconditional readiness; observation: exercised on real data by the permanent controls: removing a carried receipt row re-adds its missing-receipt cause, substituting a study record for feature 2.4-07 blocks with 'study substituted for required feature', tampering with a real receipt breaks its digest binding, and a wrong catalogue pin blocks readiness; bound at final assembly from the verified checkpoint, re-proven durably by the default gate",
+ "status": "pass",
+ "check_exit": 0
+}

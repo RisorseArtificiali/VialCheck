@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-10",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#4",
+ "tested_sha": "767f9123aed9b22e8ba29080fec12ffc2f65fb06",
+ "command": "bash tests/acceptance/e3/verify.sh (tracked report: docs/contributors/e3.md)",
+ "verified_by": "tracked study report docs/contributors/e3.md at merged PR #64 commit 767f9123aed9 (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E3 report records MIR/WASM provenance, crate coverage and Anneal compatibility with per-construct obstacles",
+ "outcome": "supported"
+}

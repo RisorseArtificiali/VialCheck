@@ -1,0 +1,11 @@
+{
+ "criterion": "2.0-23",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#8",
+ "tested_sha": "d79c8fbceda102d4630c14ff03dfd3de1b6ef2de",
+ "command": "bash tests/acceptance/ci/verify.sh",
+ "verified_by": "exact-SHA rerun in a fresh extraction (2027-01-01): PASS, exit 0, 0.9 s; same public toolchain",
+ "scope_note": "no hosted CI existed for this early PR; receipt is the exact-SHA local rerun",
+ "status": "pass",
+ "check_exit": 0
+}

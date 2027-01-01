@@ -13,11 +13,13 @@ unset PYTHONOPTIMIZE
 python3 - "$root" "$work" "$out" <<'PYTHON'
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 
 root, work, out = map(Path, sys.argv[1:])
 source = root / "packaging/release/rehearsal.py"
@@ -34,7 +36,15 @@ report_path = Path("deep-checks/report.json")
 (pristine / approval_path.parent).mkdir()
 (pristine / report_path.parent).mkdir()
 archive = pristine / f"vialcheck-{version}-linux-x86_64.tar.gz"
-archive.write_bytes(b"synthetic release decision fixture\n")
+
+def write_archive(path, embedded_version):
+    data = f"{embedded_version}\n".encode()
+    member = tarfile.TarInfo(f"{archive.name.removesuffix('.tar.gz')}/VERSION")
+    member.size = len(data)
+    with tarfile.open(path, "w:gz") as package:
+        package.addfile(member, io.BytesIO(data))
+
+write_archive(archive, version)
 digest = rehearsal.sha256(archive)
 checksum = Path(archive.name + ".sha256")
 (pristine / checksum).write_text(f"{digest}  {archive.name}\n")
@@ -86,6 +96,17 @@ def rename_archive(directory):
     rehearsal.write_json(index, data)
 
 
+def substitute_archive_content(directory):
+    path = directory / archive.name
+    write_archive(path, "synthetic-other-version")
+    actual_sha = rehearsal.sha256(path)
+    (directory / checksum).write_text(f"{actual_sha}  {path.name}\n")
+    index = directory / "inventory.json"
+    data = json.loads(index.read_text())
+    data["artifacts"][0].update(sha256=actual_sha, bytes=path.stat().st_size)
+    rehearsal.write_json(index, data)
+
+
 def expect(name, mutate, cause=None, outstanding=None):
     target = work / name
     shutil.copytree(pristine, target)
@@ -128,6 +149,7 @@ expect("empty-checksum", lambda d: (d / checksum).write_text(""), "input:empty-c
 expect("bad-checksum", lambda d: (d / checksum).write_text("0"*64+"  "+archive.name+"\n"),
        "input:archive-checksum-mismatch:native-linux")
 expect("wrong-version", rename_archive, "input:misversioned-archive:vialcheck-wrong-linux-x86_64.tar.gz")
+expect("wrong-embedded-version", substitute_archive_content, "inventory:embedded-artifact-identity-mismatch:native-linux")
 expect("null-report", lambda d: rehearsal.write_json(d / report_path, None), "input:malformed-deep-check-json")
 expect("array-report", lambda d: rehearsal.write_json(d / report_path, []), "input:malformed-deep-check-json")
 expect("broken-json", lambda d: (d / report_path).write_text("["), "input:malformed-deep-check-json")

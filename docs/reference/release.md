@@ -33,8 +33,9 @@ The versioned inventory records the Linux native archive and its shipped
 inventory, a local OCI image export, a portable WASM proof bundle and
 release notes. A missing artifact gets an unavailable record and reason.
 Available artifacts are hashed and carry adjacent checksum files. The
-OCI image is built from the rehearsal's exact native archive with candidate
-version, revision and binary identity labels. Nothing is pushed to a
+decision also reads the embedded native version and OCI candidate identity.
+The OCI image is built from the rehearsal's exact native archive with
+candidate version, revision and binary identity labels. Nothing is pushed to a
 registry. Native packaging evidence on Apple Silicon is maintained in
 [the native packaging guide](native.md).
 

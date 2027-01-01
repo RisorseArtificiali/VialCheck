@@ -59,6 +59,33 @@ def contained_file(root, value):
     return path
 
 
+def archive_metadata(archive, name):
+    member = archive.getmember(name)
+    if not member.isfile() or member.size > 1_000_000:
+        raise ValueError(f"invalid metadata member: {name}")
+    with archive.extractfile(member) as content:
+        return content.read()
+
+
+def artifact_binding(path, kind, revision, version):
+    if kind == "native-linux":
+        prefix = path.name.removesuffix(".tar.gz")
+        with tarfile.open(path, "r:gz") as archive:
+            embedded_version = archive_metadata(archive, f"{prefix}/VERSION").decode().strip()
+        return embedded_version == version
+    if kind == "native-inventory":
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        return isinstance(manifest, dict) and manifest.get("version") == version
+    if kind == "oci":
+        with tarfile.open(path, "r:") as archive:
+            entry, = json.loads(archive_metadata(archive, "manifest.json"))
+            config = json.loads(archive_metadata(archive, entry["Config"]))
+        labels = config["config"]["Labels"]
+        return (labels["org.opencontainers.image.version"] == version
+                and labels["org.opencontainers.image.revision"] == revision)
+    return True
+
+
 def verify_inventory(directory, revision, version, causes, outstanding):
     inventory = load_object(directory / "inventory.json", "inventory:missing", "inventory:malformed", causes)
     if inventory is None:
@@ -93,6 +120,11 @@ def verify_inventory(directory, revision, version, causes, outstanding):
             causes.append(f"input:misversioned-archive:{path.name}")
         if entry.get("sha256") != sha256(path) or entry.get("bytes") != path.stat().st_size:
             causes.append(f"inventory:artifact-digest-or-size-mismatch:{kind}")
+        try:
+            if not artifact_binding(path, kind, revision, version):
+                causes.append(f"inventory:embedded-artifact-identity-mismatch:{kind}")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError):
+            causes.append(f"inventory:unreadable-artifact-identity:{kind}")
         checksum = Path(f"{path}.sha256")
         checksum_path = contained_file(directory, str(checksum.relative_to(directory)))
         if checksum_path is None:

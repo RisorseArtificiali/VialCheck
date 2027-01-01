@@ -1,17 +1,14 @@
 {
  "schema_version": 1,
  "study": "phase-2-exit-evidence-assembly",
- "assembly_note": "Public-safe preparation while #57 and final integration are pending: receipts are bound only to actually executed criterion gates - preserved acceptance records, tracked study reports at merged commits, hosted runs that provably executed the named gate, or exact-SHA local reruns; generic hosted-CI green on a merged head is retained as provenance, never as a criterion receipt; no criterion is inferred from issue closure; unresolved criteria and owner-deferred inputs are marked distinctly; the designated candidate identity is recorded per the contract and the owner authorization to publish is honestly absent (the owner authorized Phase 2 merge work only). Private coordination inputs are not copied.",
+ "assembly_note": "Final assembly: receipts are bound only to actually executed criterion gates - preserved acceptance records, tracked study reports at merged commits, hosted runs that provably executed the named gate, or exact-SHA local reruns; generic hosted-CI green on a merged head is retained as provenance, never as a criterion receipt; no criterion is inferred from issue closure; unresolved criteria and owner-deferred inputs are marked distinctly; the designated candidate identity is recorded per the contract and the owner authorization to publish is honestly absent (the owner authorized Phase 2 merge work only). Private coordination inputs are not copied.",
  "criteria_catalogue": {
   "path": "approved-criteria-catalogue.json",
   "sha256": "dc848e5af84c242bea886c1e3ce4f3ea5ce281fccd291563d51dfb8b003f51b7",
   "note": "byte-identical copy of the approved catalogue; a non-synthetic index can reach ready only against this pinned digest"
  },
  "unresolved_criteria": {
-  "2.4-11": "measurement owner-deferred to #109 (quiet reference host); limits confirmed as thresholds, not results",
-  "2.7-10": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
-  "2.7-11": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
-  "2.7-12": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision"
+  "2.4-11": "measurement owner-deferred to #109 (quiet reference host); limits confirmed as thresholds, not results"
  },
  "release_candidate": {
   "commit": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
@@ -1786,6 +1783,36 @@
    "command": "env -u LEAN bash tests/acceptance/journey/verify.sh OUT",
    "receipt": "receipts/2_7-09.json",
    "receipt_sha256": "99a08acd0f4413ded24dba15ac19315db8c99ce5fc48b4477aef8775004c8575",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-10",
+   "kind": "feature",
+   "issue": "#58",
+   "tested_sha": "9830f6f",
+   "command": "bash tests/acceptance/exit/verify.sh OUT",
+   "receipt": "receipts/2_7-10.json",
+   "receipt_sha256": "43a1b978ab1fdb0ee1214cb2ea300b37d4201f5763591b768a980f7bc94d2862",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-11",
+   "kind": "feature",
+   "issue": "#58",
+   "tested_sha": "9830f6f",
+   "command": "bash tests/acceptance/exit/verify.sh OUT",
+   "receipt": "receipts/2_7-11.json",
+   "receipt_sha256": "5ca677625609431e6a6ea9e89de92576441d9548a6849f4e021c08f27aa6e529",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-12",
+   "kind": "feature",
+   "issue": "#58",
+   "tested_sha": "9830f6f",
+   "command": "bash tests/acceptance/exit/verify.sh OUT",
+   "receipt": "receipts/2_7-12.json",
+   "receipt_sha256": "e930a4c5754ac2395a9f9c0a809e717129f268aa4dbf1a51bad6a7500ba9b5bc",
    "receipt_kind": "feature-receipt"
   }
  ]

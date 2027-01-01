@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-12",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#58",
+ "tested_sha": "9830f6f",
+ "command": "bash tests/acceptance/exit/verify.sh OUT",
+ "verified_by": "final-assembly checkpoint run of the complete exit verifier at 9830f6f (preserved gate evidence: full run green over the machine index with the designated identity recorded and the authorization honestly absent, every fail-closed control exercised); the durable default gate at the final head re-proves these properties on every clean checkout with no environment",
+ "scope_note": "criterion: The report separates technical readiness from the owner's authorization to publish and records the exact release candidate; observation: technical_readiness and owner_authorization are separate report fields (a stale approval blocks publication while the technical side stays complete); the exact three-field candidate identity is compared against the pinned expected values and the publication authorization is honestly not-recorded with its distinct outstanding line; publish is always false; bound at final assembly from the verified checkpoint, re-proven durably by the default gate",
+ "status": "pass",
+ "check_exit": 0
+}

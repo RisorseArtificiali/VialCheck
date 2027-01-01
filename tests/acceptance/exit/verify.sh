@@ -30,13 +30,12 @@ SYN_TAG="v0.0.0-synthetic"
 SYN_INVENTORY="2222222222222222222222222222222222222222222222222222222222222222"
 
 # --- real-stage expected arguments ------------------------------------------
-# PRE-FINAL: the real index records no identity yet, so the placeholders
-# stand in only for control construction. AT FINAL BINDING replace these
-# three assignments with the verified candidate's pinned commit, tag and
-# inventory digest as LITERALS in this file (never derived from the index
-# under test), update CARRIED/UNCOVERED to the final counts, un-gate the
-# final audit assertions below (drop the FINAL_AUDIT env requirement and
-# the FINAL_* lookups) and replace the completion marker.
+# The designated candidate, pinned as LITERALS in this test (never derived
+# from the index under check): commit c9483fc (#57 full public journey
+# gate; independent installed-native recipient validated both bundles),
+# tag 0.9.0-rehearsal (local version only - never created or published),
+# inventory SHA-256 of the freshly produced top-level distribution
+# inventory.json.
 REAL_COMMIT="c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0"
 REAL_TAG="0.9.0-rehearsal"
 REAL_INVENTORY="4081fbdad87be2f13074e8f0f9f2cbcf0416b7cc7c968d1c11a2b49ac3b4535a"
@@ -296,8 +295,8 @@ run_real() { # name evidence-json expected-exit catalogue-pin
 
 # baseline: every carried receipt validates; the only causes are the exact
 # uncovered remainder; identity, authorization and deferrals outstanding
-CARRIED=170    # receipt rows pinned for this candidate; silent additions fail
-UNCOVERED=4   # 174 - CARRIED; the honest remainder (open issues + deferrals)
+CARRIED=173    # receipt rows pinned for this candidate; silent additions fail
+UNCOVERED=1   # 174 - CARRIED; the honest remainder (open issues + deferrals)
 run_real real-baseline "$qual/phase-2-evidence.json" 1 "$PINNED_CATALOGUE_SHA256"
 grep -q '"criteria_checked": 174' "$output/real-baseline.json" || fail "real-baseline: all 174 approved criteria must be checked"
 carried=$(jq '.criteria | length' "$qual/phase-2-evidence.json")
@@ -366,18 +365,12 @@ for name in real-baseline real-remove-row real-tamper real-substitute real-wrong
     grep -q '"publish": false' "$output/$name.json" || fail "$name: publication must stay gated"
 done
 
-# --- staged final audit assertions (inactive until final assembly) ---------
-# Run with FINAL_AUDIT=1 FINAL_COMMIT=... FINAL_TAG=... FINAL_INVENTORY=...
-# AFTER final assembly has bound the last receipts and recorded the identity
-# and the owner authorization. The approved end state keeps the out-of-scope
-# measurement criterion 2.4-11 EXPLICITLY UNCOVERED (owner follow-up #109):
-# the audit is then blocked BY DESIGN on that single criterion — no owner
-# approval is manufactured and no readiness is claimed. Closing #109 is an
-# owner decision that deliberately re-parameterizes these assertions.
-if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
-    : "${FINAL_COMMIT:?FINAL_AUDIT=1 requires FINAL_COMMIT}"
-    : "${FINAL_TAG:?FINAL_AUDIT=1 requires FINAL_TAG}"
-    : "${FINAL_INVENTORY:?FINAL_AUDIT=1 requires FINAL_INVENTORY}"
+# --- final audit assertions (durable: every run of the default gate) --------
+# The approved end state keeps the out-of-scope measurement criterion 2.4-11
+# EXPLICITLY UNCOVERED (owner follow-up #109): the audit is blocked BY DESIGN
+# on that single criterion — no owner approval is manufactured and no
+# readiness is claimed. Closing #109 is an owner decision that deliberately
+# re-parameterizes these assertions.
     set +e
     python3 "$checker" --criteria "$real_catalogue" --evidence "$qual/phase-2-evidence.json" \
         --expect-commit "$REAL_COMMIT" --expect-tag "$REAL_TAG" --expect-inventory "$REAL_INVENTORY" \
@@ -397,7 +390,7 @@ if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
         || fail "real-final: the index must carry exactly the approved out-of-scope 2.4-11"
     jq -e '.unresolved_criteria["2.4-11"] | contains("#109")' "$qual/phase-2-evidence.json" >/dev/null \
         || fail "real-final: the 2.4-11 reason must reference the owner follow-up #109"
-    jq -e '(.release_candidate.commit == "'"${FINAL_COMMIT}"'") and (.release_candidate.tag == "'"${FINAL_TAG}"'") and (.release_candidate.inventory_sha256 == "'"${FINAL_INVENTORY}"'")' \
+    jq -e '(.release_candidate.commit == "'"${REAL_COMMIT}"'") and (.release_candidate.tag == "'"${REAL_TAG}"'") and (.release_candidate.inventory_sha256 == "'"${REAL_INVENTORY}"'")' \
         "$output/real-final.json" >/dev/null \
         || fail "real-final: the exact designated identity must be recorded"
     grep -q '"owner_authorization": "not-recorded"' "$output/real-final.json" \
@@ -411,8 +404,6 @@ if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
     grep -q '"publish": false' "$output/real-final.json" \
         || fail "real-final: publication must stay gated on the owner's separate decision"
     expect_outstanding real-final "owner-deferred: #109 reference-host performance measurements"
-    echo "EXIT AUDIT FINAL ASSERTIONS VERIFIED (173 carried, 2.4-11 explicitly uncovered per owner scope #109; publication authorization honestly absent; blocked by design)"
-fi
 
 echo "EXIT AUDIT VALIDATOR HARDENED CHECKPOINT VERIFIED (synthetic structural data; readiness non-qualifying)"
-echo "EXIT AUDIT REAL PARTIAL INDEX VERIFIED (170 validated receipts, 4 uncovered, blocked; readiness non-qualifying)"
+echo "EXIT AUDIT FINAL INDEX VERIFIED (173 validated receipts, 2.4-11 explicitly uncovered per owner scope #109, publication authorization honestly absent; blocked by design; publish gated)"

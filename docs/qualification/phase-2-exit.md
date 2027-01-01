@@ -77,9 +77,9 @@ gated on the owner's separate decision. Technical readiness and owner
 authorization are reported as separate fields and never collapsed
 (criterion 2.7-12).
 
-## Current assembly (preparation while #57 is pending)
+## Final assembly
 
-**167 criteria carry validated receipts** (125 feature, 42 study), each
+**173 criteria carry validated receipts** (131 feature, 42 study), each
 bound to an evidence basis that PROVABLY EXECUTED the named criterion
 gate; all are inspectable and none is inferred from issue closure:
 
@@ -122,15 +122,12 @@ gate; all are inspectable and none is inferred from issue closure:
    toolchain), plus the 16 receipts of the prior assembly (#37, #38,
    #39, #51, #52, #54) from independently reviewed acceptance runs.
 
-**7 criteria remain explicitly unresolved** (still uncovered, never
-counted as passes):
-
-- `2.4-11` — measurement owner-deferred to #109 (quiet reference host);
-  limits confirmed as thresholds, not results.
-- `2.7-07/08/09` — await #57 complete user-journey reproduction
-  (open); the final candidate receipt binds here.
-- `2.7-10/11/12` — this audit's own criteria; final receipts are
-  recorded at the #58 integration rerun on the integrated revision.
+**One criterion remains explicitly unresolved** (never counted as a
+pass): `2.4-11` — measurement owner-deferred to #109 (quiet reference
+host); limits confirmed as thresholds, not results. The #57 journey
+criteria (2.7-07..09) bind the merged PR #120 handoff at the exact
+candidate, and this audit's own criteria (2.7-10..12) bind the verified
+final-assembly checkpoint, re-proven durably by the default gate.
 
 Owner-deferred follow-ups carried by the index (all distinct from
 passes): #109 (reference-host performance measurements, criterion

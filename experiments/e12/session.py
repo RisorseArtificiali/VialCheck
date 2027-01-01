@@ -423,6 +423,23 @@ def tool_identity(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def resolve_lean_command(tool):
+    """Resolve the Lean command to the absolute executable PATH would run,
+    keeping the found path as-is (a found symlink is kept as the symlink
+    path, not expanded). The documented bare `lean` default must hash and
+    copy like any real file, so a bare or relative name is resolved once
+    here instead of being used as a literal path."""
+    candidate = str(tool)
+    if os.path.isabs(candidate):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+        raise SystemExit("e12: LEAN is not an executable file: %s" % candidate)
+    resolved = shutil.which(candidate)
+    if resolved is None:
+        raise SystemExit("e12: LEAN not found in PATH: %s" % candidate)
+    return resolved
+
+
 def make_readonly_copy(tool, dest):
     shutil.copy(tool, dest)
     os.chmod(dest, 0o644)
@@ -1071,9 +1088,10 @@ def main():
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    lean = resolve_lean_command(args.lean)
     if args.client == "persistent":
         measurements = run_persistent_series(
-            args.cli, args.root, args.project, args.lean, args.out,
+            args.cli, args.root, args.project, lean, args.out,
             "measure" if args.measure else "structural", args.repetitions)
         (out / "measurements.json").write_text(
             json.dumps(measurements, indent=2) + "\n")
@@ -1083,9 +1101,9 @@ def main():
                sum(1 for r in measurements["runs"] if r["observed_lean_subprocess"])))
         return 0
 
-    client = DiskClient(args.cli, str(Path(args.project).resolve()), args.lean)
+    client = DiskClient(args.cli, str(Path(args.project).resolve()), lean)
     measurements = Series(
-        client, args.root, args.project, args.lean, args.out, args.repetitions
+        client, args.root, args.project, lean, args.out, args.repetitions
     ).run()
     (out / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n")
     print(

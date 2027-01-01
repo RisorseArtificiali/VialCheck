@@ -23,7 +23,11 @@ LEAN=${LEAN:-lean}
 command -v blood >/dev/null || { echo "blood not found in PATH" >&2; exit 1; }
 command -v wasm-tools >/dev/null || { echo "wasm-tools not found in PATH" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 not found in PATH" >&2; exit 1; }
-command -v "$LEAN" >/dev/null || { echo "LEAN executable not found: $LEAN" >&2; exit 1; }
+# Resolve the Lean command to the absolute executable PATH would run (a
+# found symlink is kept as the symlink path) before anything hashes it,
+# and export it so the child scripts see the same absolute path.
+LEAN=$(command -v -- "$LEAN") || { echo "LEAN executable not found: ${LEAN:-lean}" >&2; exit 1; }
+export LEAN
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/vialcheck-e12-test.XXXXXX")
 trap 'rm -rf "$out"' EXIT HUP INT TERM

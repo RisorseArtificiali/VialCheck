@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "study": "phase-2-exit-evidence-assembly",
- "assembly_note": "Public-safe preparation while #57 and final integration are pending: receipts are bound only to actually executed criterion gates - preserved acceptance records, tracked study reports at merged commits, hosted runs that provably executed the named gate, or exact-SHA local reruns; generic hosted-CI green on a merged head is retained as provenance, never as a criterion receipt; no criterion is inferred from issue closure; unresolved criteria and owner-deferred inputs are marked distinctly; the final candidate identity and the owner authorization to publish are pending. Private coordination inputs are not copied.",
+ "assembly_note": "Public-safe preparation while #57 and final integration are pending: receipts are bound only to actually executed criterion gates - preserved acceptance records, tracked study reports at merged commits, hosted runs that provably executed the named gate, or exact-SHA local reruns; generic hosted-CI green on a merged head is retained as provenance, never as a criterion receipt; no criterion is inferred from issue closure; unresolved criteria and owner-deferred inputs are marked distinctly; the designated candidate identity is recorded per the contract and the owner authorization to publish is honestly absent (the owner authorized Phase 2 merge work only). Private coordination inputs are not copied.",
  "criteria_catalogue": {
   "path": "approved-criteria-catalogue.json",
   "sha256": "dc848e5af84c242bea886c1e3ce4f3ea5ce281fccd291563d51dfb8b003f51b7",
@@ -17,8 +17,10 @@
   "2.7-12": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision"
  },
  "release_candidate": {
-  "pending": true,
-  "pending_reason": "final integrated candidate not yet designated (awaits #57 and final integration); identity contract: commit = the designated integrated candidate; tag = the exact rehearsal version from the actual release output, recorded as the INTENDED local tag only (no tag is created or published); inventory_sha256 = sha256 of the freshly produced top-level distribution inventory.json, which binds the entire artifact set and transitively the separately recorded native dependency/license inventory hash"
+  "commit": "c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0",
+  "tag": "0.9.0-rehearsal",
+  "inventory_sha256": "4081fbdad87be2f13074e8f0f9f2cbcf0416b7cc7c968d1c11a2b49ac3b4535a",
+  "identity_note": "designated candidate per the recorded contract: tag is the rehearsal version, local only - never created or published; inventory_sha256 is the SHA-256 of the freshly produced top-level distribution inventory.json, binding the artifact set and transitively the separately recorded native dependency/license inventory hash"
  },
  "owner_authorization": {
   "approved": false,

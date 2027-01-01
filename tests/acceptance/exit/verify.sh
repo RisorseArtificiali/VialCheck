@@ -37,9 +37,9 @@ SYN_INVENTORY="2222222222222222222222222222222222222222222222222222222222222222"
 # under test), update CARRIED/UNCOVERED to the final counts, un-gate the
 # final audit assertions below (drop the FINAL_AUDIT env requirement and
 # the FINAL_* lookups) and replace the completion marker.
-REAL_COMMIT="${FINAL_COMMIT:-$SYN_COMMIT}"
-REAL_TAG="${FINAL_TAG:-$SYN_TAG}"
-REAL_INVENTORY="${FINAL_INVENTORY:-$SYN_INVENTORY}"
+REAL_COMMIT="c9483fcceaa8ae7f0fc1963abb31c42f24dd89a0"
+REAL_TAG="0.9.0-rehearsal"
+REAL_INVENTORY="4081fbdad87be2f13074e8f0f9f2cbcf0416b7cc7c968d1c11a2b49ac3b4535a"
 
 fail() { echo "exit-audit: FAIL $1" >&2; exit 1; }
 
@@ -308,10 +308,7 @@ jq -e '[.causes[] | select(endswith(": no evidence entry") | not)] | length == 0
     "$output/real-baseline.json" >/dev/null || fail "real-baseline: every carried receipt must validate (zero integrity causes)"
 jq -e '.owner_deferred == ["#109","#110","#113","#70"]' \
     "$output/real-baseline.json" >/dev/null || fail "real-baseline: owner deferrals must carry #109/#110/#113/#70"
-if [[ "${FINAL_AUDIT:-0}" != "1" ]]; then
-    expect_outstanding real-baseline "release candidate identity pending"
-    expect_outstanding real-baseline "owner authorization to publish not recorded"
-fi
+expect_outstanding real-baseline "owner authorization to publish not recorded"
 expect_outstanding real-baseline "owner-deferred: #70 final native release PR-check rehearsal"
 # a deferral or unresolved marker is never a pass: the criteria stay uncovered
 expect_cause real-baseline "missing mandatory receipt: 2.4-11: no evidence entry"

@@ -90,6 +90,7 @@ See [docs/reference/foundation.md](docs/reference/foundation.md) for the procedu
 - [Inspect artifact correspondence](docs/reference/infer.md)
 - [Qualify a user project](docs/reference/userproof.md)
 - [Read agent diagnostics](docs/reference/agent.md)
+- [Prepare independent agent repair trials](docs/reference/qualify-agents.md)
 - [Inspect the trust graph](docs/reference/trust.md)
 - [Review and approve a Lean specification](docs/reference/approval.md)
 - [Follow the portable agent workflows](docs/reference/skills.md)

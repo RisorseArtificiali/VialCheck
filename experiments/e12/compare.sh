@@ -101,6 +101,16 @@ persistent = json.loads((out / "persistent/measurements.json").read_text())
 overhead = json.loads((out / "overhead.json").read_text())
 load = (out / "load.log").read_text()
 
+# Matched named inputs: a hard precondition of the comparison — both legs
+# must start from the same canonical public workload and the same tool
+# identity (the fixture digests are asserted identical across legs).
+for key in ("descriptor_sha256", "specification_sha256", "program_sha256"):
+    assert disk["workload"][key] == persistent["workload"][key], (
+        "initial workload digests differ across clients",
+        key, disk["workload"][key], persistent["workload"][key])
+assert disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"], (
+    "the legs were measured with different Lean identities")
+
 def median(values):
     return int(statistics.median(values)) if values else None
 
@@ -282,6 +292,10 @@ controls = {
         "tree_peak_kb" in r
         for s in disk["steps"] for r in s["runs"] if "wall_ms" in r)
     and "clock_ticks_per_second" in persistent,
+    "matched_named_inputs": (
+        disk["workload"] == persistent["workload"]
+        and disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"]
+        and disk["repetitions"] == persistent["repetitions"]),
 }
 completed = mode == "measure" and all(controls.values())
 

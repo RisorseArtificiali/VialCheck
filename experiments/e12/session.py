@@ -748,15 +748,17 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
     shutil.copy(root / "experiments/e12/check-verify.py", project / "check-verify.py")
     (project / "marker.txt").write_text("v0\n")
     (project / "check-delay-ms").write_text("0")
-    # Normalize the shared premise to its original form so this series' own
-    # premise edit always changes the workload, whatever state the project
-    # was assembled in (idempotent setup).
+    # Normalize the workload to the canonical public fixture instead of any
+    # hardcoded premise state: both clients must start from the same named
+    # public inputs (compare.sh asserts the identical initial digests), and
+    # this series' own premise edit must always change the workload,
+    # whatever state the project was assembled in (idempotent setup).
+    fixture = root / "tests/fixtures/invalidate"
+    shutil.copy(fixture / "GoalSpec.lean", project / "GoalSpec.lean")
+    shutil.copy(fixture / "program.blood", project / "program.blood")
+    doc = json.loads((fixture / "descriptor.json").read_text())
+    doc["specification_sha256"] = tool_identity(project / "GoalSpec.lean")
     descriptor_path = project / "descriptor.json"
-    doc = json.loads(descriptor_path.read_text())
-    for f in doc["functions"]:
-        if f["id"] == "qualify_fixture.root":
-            for op in f["operations"]:
-                op["premises"] = ["P1", "P2"]
     descriptor_path.write_text(json.dumps(doc))
 
     measurements = {

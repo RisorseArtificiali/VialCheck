@@ -1,0 +1,4 @@
+The caller supplies the balance and the requested debit as unsigned 32-bit values.
+A settle returns the remaining balance when the debit does not exceed it, and the untouched balance otherwise.
+No fees, interest or partial application apply; one settle per call.
+Persistence and any external storage are separate assumptions outside this fixture.

@@ -221,18 +221,23 @@ def decide(directory, revision, version):
     print(json.dumps(record))
 
 
-def run_check(directory, gate, argv, missing=()):
+def run_check(directory, gate, argv, missing=(), tool_environment=None):
     if missing:
         return {"gate": gate, "status": "unavailable", "reason": "; ".join(missing)}
     receipt = directory / "deep-checks" / "receipts" / f"{gate}.log"
     receipt.parent.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     env.pop("PYTHONOPTIMIZE", None)
-    if gate == "tools":
-        env["BLOOD_CC"] = env.get("BLOOD_CC") or env["CAPTURE_CLANG"]
+    if tool_environment:
+        env.update(tool_environment)
     print(f"Running {gate}", flush=True)
     with receipt.open("w", encoding="utf-8") as log:
-        print(json.dumps(argv), file=log, flush=True)
+        print(json.dumps(argv), file=log)
+        if tool_environment:
+            # Record the stock build inputs and linker without dumping general environment.
+            print(json.dumps({key: value for key, value in tool_environment.items()
+                              if key != "PATH"}), file=log)
+        log.flush()
         try:
             rc = subprocess.run(argv, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                                 timeout=1200).returncode
@@ -277,6 +282,25 @@ def collect_checks(directory, revision, version):
     wasmtime = exe(os.environ.get("WASMTIME", "wasmtime"))
     endive = configured_file("ENDIVE_JARS")
     capture_sha = os.environ.get("CAPTURE_COMPILER_SHA256")
+    stock = configured_file("TOOLCHAIN_STOCK_COMPILER", blood)
+    stock_store = configured_file("TOOLCHAIN_STOCK_STD_STORE", standard)
+    instrumented = configured_file("TOOLCHAIN_INSTRUMENTED_COMPILER", compiler)
+    instrumented_store = configured_file("TOOLCHAIN_INSTRUMENTED_STD_STORE", compiler_store)
+    linker = configured_file("BLOOD_CC", clang)
+    tool_inputs = [message for ready, message in (
+        (stock and Path(stock).name == "blood" and os.access(stock, os.X_OK),
+         "stock compiler missing or not an executable named blood"),
+        (stock_store and Path(stock_store).is_dir(), "matching stock standard store missing"),
+        (instrumented and os.access(instrumented, os.X_OK), "instrumented compiler missing"),
+        (instrumented_store and Path(instrumented_store).is_dir(), "instrumented standard store missing"),
+        (linker and os.access(linker, os.X_OK), "BLOOD_CC or CAPTURE_CLANG missing"),
+        (wasm, "wasm-tools executable missing"),
+    ) if not ready]
+    tool_environment = {
+        "BLOOD_CC": linker,
+        "BLOOD_STD_STORE": stock_store,
+        "PATH": os.pathsep.join((str(Path(stock).parent), os.environ.get("PATH", ""))),
+    }
     basic = [message for ready, message in (
         (blood, "Blood 0.0.26 executable missing"), (standard, "BLOOD_STD_STORE missing"),
         (wasm, "wasm-tools executable missing")) if not ready]
@@ -295,12 +319,8 @@ def collect_checks(directory, revision, version):
         acceptance("native", basic),
         acceptance("oci", oci),
         run("generate", "tests/acceptance/generate/verify.sh", basic),
-        run("tools", "tests/acceptance/tools/verify.sh", basic + [
-            message for ready, message in ((compiler, "instrumented compiler missing"),
-            (compiler_store, "instrumented standard store missing"),
-            (configured_file("BLOOD_CC", clang), "BLOOD_CC or CAPTURE_CLANG missing"))
-            if not ready
-        ], (blood, compiler, compiler_store)),
+        run_check(directory, "tools", ["bash", "tests/acceptance/tools/verify.sh",
+                  stock, instrumented, instrumented_store], tool_inputs, tool_environment),
         acceptance("portable", formal + capture + ([] if wasmtime else ["Wasmtime missing"])),
         acceptance("baseline", formal),
         acceptance("watch", formal),

@@ -26,8 +26,13 @@ log and log digest in `OUT/deep-checks/report.json`. A tool that is absent
 produces an unavailable record with its prerequisite. A tool that ran and
 found a problem produces a failed record. The toolchain gate receives the
 actual absolute stock compiler, instrumented compiler and instrumented
-standard-store paths. The differential gate uses the paired capture tools,
-Wasmtime and Endive when provided.
+standard-store paths. For a separately staged matched pair, set
+`TOOLCHAIN_STOCK_COMPILER` to an executable named `blood` and
+`TOOLCHAIN_STOCK_STD_STORE` to its matching store. Set
+`TOOLCHAIN_INSTRUMENTED_COMPILER` and `TOOLCHAIN_INSTRUMENTED_STD_STORE`
+when the instrumented inputs differ from the capture toolchain. These
+overrides apply only to the tools gate. The differential gate uses the
+paired capture tools, Wasmtime and Endive when provided.
 
 The versioned inventory records the Linux native archive and its shipped
 inventory, a local OCI image export, a portable WASM proof bundle and

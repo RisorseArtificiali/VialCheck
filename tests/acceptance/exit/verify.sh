@@ -24,15 +24,22 @@ checker="$root/tools/qualification/exit-check.py"
 criteria="$root/tests/fixtures/exit/synthetic-criteria.json"
 evidence="$root/tests/fixtures/exit/synthetic-evidence.json"
 
-EXP_COMMIT="1111111111111111111111111111111111111111"
-EXP_TAG="v0.0.0-synthetic"
-EXP_INVENTORY="2222222222222222222222222222222222222222222222222222222222222222"
-# At final assembly the designated identity replaces the placeholders so
-# EVERY real-index stage (including the default baseline) compares against
-# the actual candidate instead of failing it spuriously.
-EXP_COMMIT="${FINAL_COMMIT:-$EXP_COMMIT}"
-EXP_TAG="${FINAL_TAG:-$EXP_TAG}"
-EXP_INVENTORY="${FINAL_INVENTORY:-$EXP_INVENTORY}"
+# --- synthetic-stage expected arguments (placeholders; never real data) ----
+SYN_COMMIT="1111111111111111111111111111111111111111"
+SYN_TAG="v0.0.0-synthetic"
+SYN_INVENTORY="2222222222222222222222222222222222222222222222222222222222222222"
+
+# --- real-stage expected arguments ------------------------------------------
+# PRE-FINAL: the real index records no identity yet, so the placeholders
+# stand in only for control construction. AT FINAL BINDING replace these
+# three assignments with the verified candidate's pinned commit, tag and
+# inventory digest as LITERALS in this file (never derived from the index
+# under test), update CARRIED/UNCOVERED to the final counts, un-gate the
+# final audit assertions below (drop the FINAL_AUDIT env requirement and
+# the FINAL_* lookups) and replace the completion marker.
+REAL_COMMIT="${FINAL_COMMIT:-$SYN_COMMIT}"
+REAL_TAG="${FINAL_TAG:-$SYN_TAG}"
+REAL_INVENTORY="${FINAL_INVENTORY:-$SYN_INVENTORY}"
 
 fail() { echo "exit-audit: FAIL $1" >&2; exit 1; }
 
@@ -44,7 +51,7 @@ run_check() { # name evidence-json expected-exit
     local name=$1 json=$2 want=$3 rc
     set +e
     python3 "$checker" --criteria "$criteria" --evidence "$json" \
-        --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+        --expect-commit "$SYN_COMMIT" --expect-tag "$SYN_TAG" --expect-inventory "$SYN_INVENTORY" \
         --out "$output/$name.json" > "$output/$name.stdout" 2>&1
     rc=$?
     set -e
@@ -80,14 +87,14 @@ expect_outstanding baseline "synthetic index: unconditional readiness is disable
 
 # --- hardening control A: a synthetic-COMPLETE index with a matching identity
 # and authorization can never report unconditional ready
-mutate ready-attempt '((.synthetic) = true) | .release_candidate = {"commit": "'"$EXP_COMMIT"'", "tag": "'"$EXP_TAG"'", "inventory_sha256": "'"$EXP_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "synthetic ready-attempt control", "commit": "'"$EXP_COMMIT"'", "tag": "'"$EXP_TAG"'", "inventory_sha256": "'"$EXP_INVENTORY"'"}'
+mutate ready-attempt '((.synthetic) = true) | .release_candidate = {"commit": "'"$SYN_COMMIT"'", "tag": "'"$SYN_TAG"'", "inventory_sha256": "'"$SYN_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "synthetic ready-attempt control", "commit": "'"$SYN_COMMIT"'", "tag": "'"$SYN_TAG"'", "inventory_sha256": "'"$SYN_INVENTORY"'"}'
 run_check ready-attempt "$work/fixtures/ready-attempt.json" 1
 grep -q '"status": "pending"' "$output/ready-attempt.json" || fail "ready-attempt: synthetic index must never be ready"
 grep -q '"status": "ready"' "$output/ready-attempt.json" && fail "ready-attempt: reported ready"
 expect_outstanding ready-attempt "synthetic index: unconditional readiness is disabled by construction"
 
 # --- hardening control B: a stale candidate approval blocks with its own cause
-mutate stale-approval '.release_candidate = {"commit": "'"$EXP_COMMIT"'", "tag": "'"$EXP_TAG"'", "inventory_sha256": "'"$EXP_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "stale approval control", "commit": "9999999999999999999999999999999999999999", "tag": "v0.0.0-old", "inventory_sha256": "8888888888888888888888888888888888888888888888888888888888888888"}'
+mutate stale-approval '.release_candidate = {"commit": "'"$SYN_COMMIT"'", "tag": "'"$SYN_TAG"'", "inventory_sha256": "'"$SYN_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "stale approval control", "commit": "9999999999999999999999999999999999999999", "tag": "v0.0.0-old", "inventory_sha256": "8888888888888888888888888888888888888888888888888888888888888888"}'
 run_check stale-approval "$work/fixtures/stale-approval.json" 1
 # separation semantics: a stale approval is an OWNER-side defect — the
 # technical side stays complete, the precise diagnostic moves to
@@ -100,9 +107,9 @@ grep -q '"owner_authorization": "stale"' "$output/stale-approval.json" \
 grep -q '"status": "blocked"' "$output/stale-approval.json" || fail "stale-approval: status must be blocked"
 
 # --- hardening control C: the recorded identity must match the EXPECTED candidate
-mutate identity-mismatch '.release_candidate = {"commit": "'"$EXP_COMMIT"'", "tag": "v9.9.9-wrong", "inventory_sha256": "'"$EXP_INVENTORY"'"}'
+mutate identity-mismatch '.release_candidate = {"commit": "'"$SYN_COMMIT"'", "tag": "v9.9.9-wrong", "inventory_sha256": "'"$SYN_INVENTORY"'"}'
 run_check identity-mismatch "$work/fixtures/identity-mismatch.json" 1
-expect_cause identity-mismatch "release candidate mismatch: tag (expected $EXP_TAG, recorded v9.9.9-wrong)"
+expect_cause identity-mismatch "release candidate mismatch: tag (expected $SYN_TAG, recorded v9.9.9-wrong)"
 
 # --- hardening control D: receipt FILE validation (digest, existence, kind)
 cp -r "$root/tests/fixtures/exit" "$work/fixtures-tamper"
@@ -125,7 +132,7 @@ expect_cause kind-receipt "receipt kind mismatch: S.0-01: expected feature-recei
 jq '.criteria_count = 99' "$criteria" > "$work/bad-counts.json"
 set +e
 python3 "$checker" --criteria "$work/bad-counts.json" --evidence "$evidence" \
-    --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+    --expect-commit "$SYN_COMMIT" --expect-tag "$SYN_TAG" --expect-inventory "$SYN_INVENTORY" \
     > "$output/bad-counts.json" 2>&1
 bad_rc=$?
 set -e
@@ -166,7 +173,7 @@ jq '((.synthetic) = false) | .investigations = [{"name": "ok-study", "criteria":
 set +e
 jq '(.synthetic) = false' "$work/fixtures/synthetic-evidence.json" > "$work/fixtures/ctl-investigations-evidence.json"
 python3 "$checker" --criteria "$work/fixtures/ctl-investigations-criteria.json" --evidence "$work/fixtures/ctl-investigations-evidence.json" \
-    --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+    --expect-commit "$SYN_COMMIT" --expect-tag "$SYN_TAG" --expect-inventory "$SYN_INVENTORY" \
     --out "$output/ctl-investigations.json" > "$output/ctl-investigations.stdout" 2>&1
 inv_rc=$?
 set -e
@@ -191,12 +198,12 @@ jq -e '.owner_deferred == ["#109"]' "$output/ctl-deferred-entry.json" >/dev/null
 # --- edge control 2: a relabeled/reduced index claiming ready — non-synthetic
 # labels demand the AUTHORITATIVE 174/8/14 catalogue bound to a pinned digest;
 # a relabeled synthetic subset can never satisfy them
-mutate ctl-relabeled '((.synthetic) = false) | .release_candidate = {"commit": "'"$EXP_COMMIT"'", "tag": "'"$EXP_TAG"'", "inventory_sha256": "'"$EXP_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "relabeled subset control", "commit": "'"$EXP_COMMIT"'", "tag": "'"$EXP_TAG"'", "inventory_sha256": "'"$EXP_INVENTORY"'"}'
+mutate ctl-relabeled '((.synthetic) = false) | .release_candidate = {"commit": "'"$SYN_COMMIT"'", "tag": "'"$SYN_TAG"'", "inventory_sha256": "'"$SYN_INVENTORY"'"} | .owner_authorization = {"approved": true, "decision_ref": "relabeled subset control", "commit": "'"$SYN_COMMIT"'", "tag": "'"$SYN_TAG"'", "inventory_sha256": "'"$SYN_INVENTORY"'"}'
 # the threat relabels the CRITERIA side too: a reduced subset posing as the catalogue
 jq '(.synthetic) = false' "$work/fixtures/synthetic-criteria.json" > "$work/fixtures/ctl-relabeled-criteria.json"
 set +e
 python3 "$checker" --criteria "$work/fixtures/ctl-relabeled-criteria.json" --evidence "$work/fixtures/ctl-relabeled.json" \
-    --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+    --expect-commit "$SYN_COMMIT" --expect-tag "$SYN_TAG" --expect-inventory "$SYN_INVENTORY" \
     --out "$output/ctl-relabeled.json" > "$output/ctl-relabeled.stdout" 2>&1
 rel_rc=$?
 set -e
@@ -245,7 +252,7 @@ set +e
 python3 "$checker" --criteria "$criteria" --evidence "$evidence" > "$output/ctl-usage.json" 2>&1
 test $? = 2 || fail "usage: expected exit 2"
 python3 "$checker" --criteria /nonexistent.json --evidence "$evidence" \
-    --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+    --expect-commit "$SYN_COMMIT" --expect-tag "$SYN_TAG" --expect-inventory "$SYN_INVENTORY" \
     > "$output/ctl-badpath.json" 2>&1
 test $? = 2 || fail "badpath: expected exit 2"
 grep -qF "cannot read the criteria index" "$output/ctl-badpath.json" || fail "badpath: wrong diagnostic"
@@ -279,7 +286,7 @@ run_real() { # name evidence-json expected-exit catalogue-pin
     local name=$1 json=$2 want=$3 pin=$4 rc
     set +e
     python3 "$checker" --criteria "$real_catalogue" --evidence "$json" \
-        --expect-commit "$EXP_COMMIT" --expect-tag "$EXP_TAG" --expect-inventory "$EXP_INVENTORY" \
+        --expect-commit "$REAL_COMMIT" --expect-tag "$REAL_TAG" --expect-inventory "$REAL_INVENTORY" \
         --expect-catalogue-digest "$pin" \
         --out "$output/$name.json" > "$output/$name.stdout" 2>&1
     rc=$?
@@ -339,7 +346,7 @@ expect_cause real-wrong-pin "authoritative catalogue required for readiness: cat
 # the old comparison iterated the catalogue digest too and failed a
 # correct candidate with a spurious "catalogue_sha256 ... recorded None"
 cp -r "$qual" "$work/qual-ident"
-jq --arg c "$EXP_COMMIT" --arg t "$EXP_TAG" --arg i "$EXP_INVENTORY" \
+jq --arg c "$REAL_COMMIT" --arg t "$REAL_TAG" --arg i "$REAL_INVENTORY" \
     '.release_candidate = {"commit": $c, "tag": $t, "inventory_sha256": $i}
      | .owner_authorization = {"approved": false, "decision_ref": ""}' \
     "$work/qual-ident/phase-2-evidence.json" > "$work/qual-ident/ctl.json"
@@ -376,7 +383,7 @@ if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
     : "${FINAL_INVENTORY:?FINAL_AUDIT=1 requires FINAL_INVENTORY}"
     set +e
     python3 "$checker" --criteria "$real_catalogue" --evidence "$qual/phase-2-evidence.json" \
-        --expect-commit "$FINAL_COMMIT" --expect-tag "$FINAL_TAG" --expect-inventory "$FINAL_INVENTORY" \
+        --expect-commit "$REAL_COMMIT" --expect-tag "$REAL_TAG" --expect-inventory "$REAL_INVENTORY" \
         --expect-catalogue-digest "$PINNED_CATALOGUE_SHA256" \
         --out "$output/real-final.json" > "$output/real-final.stdout" 2>&1
     final_rc=$?

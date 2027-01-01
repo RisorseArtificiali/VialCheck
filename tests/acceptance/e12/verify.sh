@@ -10,9 +10,8 @@
 # The study compares the shipped disk cache against a persistent session
 # over the watch-v1 interface. The persistent leg is exercised structurally
 # here (revisions, tool identities, interrupted-run recovery, parity and
-# accounting asserted; resident Lean only when observed); the comparative
-# measurement itself waits for the merged interface and a coordinated quiet
-# window, so no timing is claimed as qualification in this verifier.
+# accounting asserted; resident Lean only when observed). Run compare.sh
+# separately to record a measured pair under documented host conditions.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"

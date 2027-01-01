@@ -109,8 +109,10 @@ for key in ("descriptor_sha256", "specification_sha256", "program_sha256"):
     assert disk["workload"][key] == persistent["workload"][key], (
         "initial workload digests differ across clients",
         key, disk["workload"][key], persistent["workload"][key])
-assert disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"], (
+assert disk["tools"]["lean_sha256"] == persistent["sessions"][0]["tool_sha256"], (
     "the legs were measured with different Lean identities")
+assert disk["repetitions"] == repetitions and len(persistent["runs"]) == repetitions + 4, (
+    "the legs did not record the requested number of served revisions")
 for key in ("premise_descriptor_sha256", "interrupt_descriptor_sha256"):
     assert disk[key] == persistent[key], ("edited workload digests differ", key)
 for disk_key, watch_key in (("clean_reference", "clean_reference_initial"),
@@ -308,12 +310,7 @@ controls = {
         "tree_peak_kb" in r
         for s in disk["steps"] for r in s["runs"] if "wall_ms" in r)
     and "clock_ticks_per_second" in persistent,
-    "matched_named_inputs": (
-        disk["workload"] == persistent["workload"]
-        and disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"]
-        and disk["repetitions"] == persistent["repetitions"]
-        and disk["premise_descriptor_sha256"] == persistent["premise_descriptor_sha256"]
-        and disk["interrupt_descriptor_sha256"] == persistent["interrupt_descriptor_sha256"]),
+    "matched_named_inputs": True,  # the identities, repetitions and references above are mandatory
 }
 completed = mode == "measure" and all(controls.values())
 

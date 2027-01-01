@@ -13,6 +13,7 @@
 #
 # Usage: compare.sh OUT_DIR [REPETITIONS] [--measure]
 set -euo pipefail
+unset PYTHONOPTIMIZE
 
 ROOT="$(cd "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -110,6 +111,12 @@ for key in ("descriptor_sha256", "specification_sha256", "program_sha256"):
         key, disk["workload"][key], persistent["workload"][key])
 assert disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"], (
     "the legs were measured with different Lean identities")
+for key in ("premise_descriptor_sha256", "interrupt_descriptor_sha256"):
+    assert disk[key] == persistent[key], ("edited workload digests differ", key)
+for disk_key, watch_key in (("clean_reference", "clean_reference_initial"),
+                            ("clean_reference_edited", "clean_reference_edited"),
+                            ("clean_reference_interrupted", "clean_reference_interrupted")):
+    assert disk[disk_key] == persistent[watch_key], ("clean references differ", disk_key)
 
 def median(values):
     return int(statistics.median(values)) if values else None
@@ -130,6 +137,13 @@ def action_peak(run):
     the tree, so the max is a lower bound, never an overestimate)."""
     return max(run.get("tree_peak_kb", 0), run.get("rss_peak_kb", 0))
 
+def disk_revision(runs):
+    return {
+        "wall_ms": sum(r["wall_ms"] for r in runs),
+        "cpu_ms": sum(r["cpu_ms"] for r in runs),
+        "tree_peak_kb": max(action_peak(r) for r in runs),
+    }
+
 def disk_served_unit(i):
     """One served revision on the disk side: the same five sequential
     per-goal actions the resident check answers inside one completion.
@@ -137,11 +151,7 @@ def disk_served_unit(i):
     unit resident peak is the max over the five non-overlapping actions."""
     runs = [step_runs(disk["steps"], "hit-" + fn)[i] for fn in served_goals]
     assert len(runs) == len(served_goals)
-    return {
-        "wall_ms": sum(r["wall_ms"] for r in runs),
-        "cpu_ms": sum(r["cpu_ms"] for r in runs),
-        "tree_peak_kb": max(action_peak(r) for r in runs),
-    }
+    return disk_revision(runs)
 
 # The five served goals come from the disk protocol itself.
 served_goals = sorted({s["step"][len("hit-"):] for s in disk["steps"]
@@ -169,11 +179,7 @@ assert len(premise_recompute_goals) == 4, premise_recompute_goals
 premise_disk_actions = [step_runs(disk["steps"], "edit-premise-" + fn)[0]
                         for fn in premise_recompute_goals]
 premise_disk_actions.append(step_runs(disk["steps"], "edit-premise-disjoint-survives")[0])
-premise_disk_unit = {
-    "wall_ms": sum(r["wall_ms"] for r in premise_disk_actions),
-    "cpu_ms": sum(r["cpu_ms"] for r in premise_disk_actions),
-    "tree_peak_kb": max(action_peak(r) for r in premise_disk_actions),
-}
+premise_disk_unit = disk_revision(premise_disk_actions)
 premise_persistent_run = persistent["runs"][repetitions]
 assert premise_persistent_run.get("observed_lean_subprocess") is True
 
@@ -224,6 +230,16 @@ classes["premise-edit revision unit resident peak KB (sampled whole tree)"] = {
     "disk_unit": premise_disk_unit["tree_peak_kb"],
     "persistent_run": premise_persistent_run["tree_peak_kb"],
 }
+recovery_watch = persistent["runs"][-1]
+classes["recovery revision unit (same interrupted edit)"] = {
+    "disk": disk_revision([step_runs(disk["steps"], "restart-" + fn)[0]
+                           for fn in served_goals]),
+    "persistent": {key: recovery_watch[key] for key in ("wall_ms", "cpu_ticks", "tree_peak_kb")},
+    "persistent_watch_startup_ms": persistent["sessions"][-1]["startup_wall_ms"],
+    "clock_ticks_per_second": persistent["clock_ticks_per_second"],
+    "note": "wall spans the five disk actions or the resident completion after a watch is ready; "
+            "watch startup is recorded separately up to the watch_start event",
+}
 
 idle = [s["idle_tree_kb"] for s in persistent["sessions"] if s.get("idle_tree_kb")]
 classes["resident footprint kb"] = {
@@ -272,7 +288,7 @@ controls = {
     "per_state_references": all(
         k in persistent for k in (
             "clean_reference_initial", "clean_reference_edited",
-            "clean_reference_tool_switch")),
+            "clean_reference_tool_switch", "clean_reference_interrupted")),
     "miss_probe_before_recompute": any(
         s["label"].startswith("changed-tool miss probe") for s in persistent["sessions"])
     and persistent["sessions"].index(
@@ -295,7 +311,9 @@ controls = {
     "matched_named_inputs": (
         disk["workload"] == persistent["workload"]
         and disk["tools"]["lean_sha256"] == persistent["tools"]["lean_sha256"]
-        and disk["repetitions"] == persistent["repetitions"]),
+        and disk["repetitions"] == persistent["repetitions"]
+        and disk["premise_descriptor_sha256"] == persistent["premise_descriptor_sha256"]
+        and disk["interrupt_descriptor_sha256"] == persistent["interrupt_descriptor_sha256"]),
 }
 completed = mode == "measure" and all(controls.values())
 
@@ -361,6 +379,11 @@ report = {
                      "stated; resident peaks are sampled whole-tree on "
                      "both sides",
     "controls": controls,
+    "descriptor_sha256_by_state": {
+        "initial": disk["workload"]["descriptor_sha256"],
+        "premise_edit": disk["premise_descriptor_sha256"],
+        "interrupted_edit": disk["interrupt_descriptor_sha256"],
+    },
     "load_log": load.strip(),
     "no_processes_stopped": True,
     "classes": classes,

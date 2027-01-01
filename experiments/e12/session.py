@@ -240,6 +240,8 @@ class TreeSampler(threading.Thread):
         self.peak_tree_kb = 0
         self.lean_peak_kb = 0
         self.observed_lean_subprocess = False
+        self._sample_lock = threading.Lock()
+        self._sample_window = 0
         self._stop = threading.Event()
         self._last_scan = 0.0
 
@@ -265,13 +267,29 @@ class TreeSampler(threading.Thread):
         if now - self._last_scan < DESCENDANT_SCAN_SECONDS:
             return
         self._last_scan = now
+        with self._sample_lock:
+            window = self._sample_window
         tree = snapshot_tree(self.pid)
         total = sum(rss for _ppid, rss, _comm in tree.values())
-        self.peak_tree_kb = max(self.peak_tree_kb, total)
-        for pid, (_ppid, rss, comm) in tree.items():
-            if pid != self.pid and comm == self.lean_name:
-                self.observed_lean_subprocess = True
-                self.lean_peak_kb = max(self.lean_peak_kb, rss)
+        with self._sample_lock:
+            if window != self._sample_window:
+                return
+            self.peak_tree_kb = max(self.peak_tree_kb, total)
+            for pid, (_ppid, rss, comm) in tree.items():
+                if pid != self.pid and comm == self.lean_name:
+                    self.observed_lean_subprocess = True
+                    self.lean_peak_kb = max(self.lean_peak_kb, rss)
+
+    def begin_run(self):
+        with self._sample_lock:
+            self._sample_window += 1
+            self.peak_tree_kb = direct_child_rss_kb(self.pid)
+            self.lean_peak_kb = 0
+            self.observed_lean_subprocess = False
+
+    def run_samples(self):
+        with self._sample_lock:
+            return self.peak_tree_kb, self.observed_lean_subprocess, self.lean_peak_kb
 
     def current_tree_kb(self):
         tree = snapshot_tree(self.pid)
@@ -345,6 +363,7 @@ class WatchSession:
         env = dict(os.environ)
         env["VC_CLI"] = self.cli
         env["LEAN"] = str(self.tool)
+        started = time.monotonic()
         with open(self.events_path, "w", encoding="utf-8") as stream:
             self.proc = subprocess.Popen(
                 [
@@ -361,7 +380,9 @@ class WatchSession:
             )
         self.sampler = TreeSampler(self.proc.pid, self.tool)
         self.sampler.start()
-        self._await(lambda events: any(e.get("event") == "watch_start" for e in events))
+        events = self._await(lambda events: any(e.get("event") == "watch_start" for e in events))
+        assert any(e.get("event") == "watch_start" for e in events), events
+        self.startup_wall_ms = int((time.monotonic() - started) * 1000)
         # Idle resident footprint: the orchestration process tree at rest,
         # before any edit drives a run.
         time.sleep(0.2)
@@ -453,6 +474,13 @@ def make_wrapper(tool, dest, marker=""):
     return dest
 
 
+def interrupt_edit(descriptor):
+    binding, = [item for item in descriptor["statement_bindings"]
+                if "left/step" in item["goal_id"]]
+    assert binding["statement"] == "leafRegular", binding
+    binding["statement"] = "rootRegular"
+
+
 class Series:
     def __init__(self, client, root, project, lean, out, repetitions):
         self.client = client
@@ -481,7 +509,7 @@ class Series:
             "rss_accounting": (
                 "rss_peak_kb samples the direct child at full rate; "
                 "tree_peak_kb samples the whole descendant tree at the scan "
-                "cadence with a synchronous seed scan, the same unit the "
+                "cadence with a direct-child seed, the same unit the "
                 "persistent side reports per run"
             ),
             "repetitions": repetitions,
@@ -630,7 +658,10 @@ for g in json.load(open(sys.argv[1]))["goals"]:
                 for op in f["operations"]:
                     op["premises"] = ["P1", "P3"]
         descriptor.write_text(json.dumps(doc))
+        self.measurements["premise_descriptor_sha256"] = tool_identity(descriptor)
         self.regen()
+        reference_edited = self.clean_reference()
+        self.measurements["clean_reference_edited"] = reference_edited
         for fn in ("root", "left", "right", "top"):
             self.check_step("edit-premise-" + fn, fn, self.lean, 0)
         ro_lean = self.ro("lean-ro", self.lean)
@@ -646,7 +677,7 @@ for g in json.load(open(sys.argv[1]))["goals"]:
                 }
             ],
         )
-        self.verify_recency(self.measurements["clean_reference"])
+        self.verify_recency(reference_edited)
 
         # Toolchain switches: a changed identity never serves a stale result.
         wrapper = make_wrapper(self.lean, str(self.out / "lean-wrapper"))
@@ -668,12 +699,9 @@ for g in json.load(open(sys.argv[1]))["goals"]:
         # Interrupt an in-flight post-edit check, then restart: no stale or
         # partial result may survive.
         doc = json.loads(descriptor.read_text())
-        for b in doc["statement_bindings"]:
-            if "left/step" in b["goal_id"]:
-                b["statement"] = (
-                    "rootRegular" if b["statement"] == "leafRegular" else "leafRegular"
-                )
+        interrupt_edit(doc)
         descriptor.write_text(json.dumps(doc))
+        self.measurements["interrupt_descriptor_sha256"] = tool_identity(descriptor)
         self.regen()
         top_goal, top_statement = self.goals["top"]
         argv = [
@@ -693,13 +721,17 @@ for g in json.load(open(sys.argv[1]))["goals"]:
             "--lean",
             self.lean,
         ]
+        interrupted_at = time.monotonic()
         proc = subprocess.Popen(argv, cwd=self.client.project, start_new_session=True)
         time.sleep(1.0)
+        assert proc.poll() is None, "the interruption control finished before it could be killed"
         os.killpg(proc.pid, 9)
         proc.wait(timeout=30)
+        assert proc.returncode == -9, proc.returncode
         self.record(
             "interrupt-kill",
-            [{"exit": -9, "wall_ms": 1000, "cpu_ms": 0, "rss_peak_kb": 0, "tree_peak_kb": 0}],
+            [{"exit": proc.returncode,
+              "elapsed_to_interrupt_ms": int((time.monotonic() - interrupted_at) * 1000)}],
         )
         # Probe with a byte-identical non-executable copy of the SAME tool
         # the killed run used: a hit would mean the interrupted run left a
@@ -712,19 +744,18 @@ for g in json.load(open(sys.argv[1]))["goals"]:
             "interrupt-no-stale-probe",
             [
                 {
-                    "exit": killed_probe["exit"],
-                    "wall_ms": 0,
-                    "cpu_ms": 0,
-                    "rss_peak_kb": 0,
-                    "tree_peak_kb": 0,
+                    key: killed_probe[key]
+                    for key in ("exit", "wall_ms", "cpu_ms", "rss_peak_kb", "tree_peak_kb")
                 }
             ],
         )
         for fn in self.goals:
             self.check_step("restart-" + fn, fn, self.lean, 0)
-        self.verify_recency(self.measurements["clean_reference"])
+        reference_interrupted = self.clean_reference()
+        self.measurements["clean_reference_interrupted"] = reference_interrupted
+        self.verify_recency(reference_interrupted)
         self.measurements["interrupt_recovery"] = (
-            "restart recomputes every goal; verdicts match the clean reference"
+            "restart checks every goal; verdicts match the clean reference at the interrupted edit"
         )
 
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -842,12 +873,14 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
             "tool_sha256": tool_identity(session.tool),
             "tool_note": tool_note,
             "idle_tree_kb": session.idle_tree_kb,
+            "startup_wall_ms": session.startup_wall_ms,
         }
 
     def drive(session, edit, timeout=300):
         """Apply an edit, await the session's next completion, account it,
         and bind it to the content revision the edit produced. The
         completion is the session's latest: its current pointer must hold."""
+        session.sampler.begin_run()
         before_ticks = proc_cpu_ticks(session.proc.pid)
         started = time.monotonic()
         prior = len(session.completions())
@@ -856,6 +889,7 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
         events = session.await_completion(prior + 1, timeout)
         wall_ms = int((time.monotonic() - started) * 1000)
         after_ticks = proc_cpu_ticks(session.proc.pid)
+        tree_peak, lean_observed, lean_peak = session.sampler.run_samples()
         completion = [e for e in events if e.get("event") == "run_complete"][-1]
         assert completion["revision"] == expect, (
             completion["revision"], expect)
@@ -867,9 +901,9 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
             "current": completion["current"],
             "wall_ms": wall_ms,
             "cpu_ticks": after_ticks - before_ticks,
-            "tree_peak_kb": session.sampler.peak_tree_kb,
-            "observed_lean_subprocess": session.sampler.observed_lean_subprocess,
-            "lean_peak_kb": session.sampler.lean_peak_kb,
+            "tree_peak_kb": tree_peak,
+            "observed_lean_subprocess": lean_observed,
+            "lean_peak_kb": lean_peak,
         }
         measurements["runs"].append(run)
         return completion, run
@@ -891,14 +925,9 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
         marker_n += 1
         (project / "marker.txt").write_text("v%d\n" % marker_n)
 
-    def land_premise_edit():
+    def land_descriptor(doc):
         staged_d = project / "descriptor.json.new"
         staged_o = project / "obligations.json.new"
-        doc = json.loads((project / "descriptor.json").read_text())
-        for f in doc["functions"]:
-            if f["id"] == "qualify_fixture.root":
-                for op in f["operations"]:
-                    op["premises"] = ["P1", "P3"]
         staged_d.write_text(json.dumps(doc))
         gen = subprocess.run(
             [lean, "--run", str(root / "lean/Obligations/Generate.lean"),
@@ -909,6 +938,14 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
         staged_o.write_text(gen.stdout)
         os.replace(staged_d, project / "descriptor.json")
         os.replace(staged_o, project / "obligations.json")
+
+    def land_premise_edit():
+        doc = json.loads(descriptor_path.read_text())
+        for f in doc["functions"]:
+            if f["id"] == "qualify_fixture.root":
+                for op in f["operations"]:
+                    op["premises"] = ["P1", "P3"]
+        land_descriptor(doc)
 
     # Session A: one resident watch across served runs and an invalidating
     # edit that recomputes inside the check.
@@ -935,6 +972,7 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
         # pinned identity) so it neither delays the settle nor pollutes
         # the run's wall accounting.
         completion, run = drive(session_a, land_premise_edit)
+        measurements["premise_descriptor_sha256"] = tool_identity(descriptor_path)
         reference_edited = clean_reference_at(lean)
         measurements["clean_reference_edited"] = reference_edited
         assert set(reference_edited.values()) == {0}, reference_edited
@@ -1026,8 +1064,14 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
     session_record(session_d, "interrupted run", "killed mid-check")
     try:
         # drive() is not used here: the run is interrupted, not awaited.
-        bump_marker()
-        session_d.await_run_start(1)
+        doc = json.loads(descriptor_path.read_text())
+        interrupt_edit(doc)
+        land_descriptor(doc)
+        measurements["interrupt_descriptor_sha256"] = tool_identity(descriptor_path)
+        revision = expected_revision(project, WatchSession.WATCHED)
+        events = session_d.await_run_start(1)
+        assert any(e.get("event") == "run_start" and e.get("revision") == revision
+                   for e in events), events
         time.sleep(0.5)
         os.killpg(os.getpgid(session_d.proc.pid), 9)
         session_d.proc.wait(timeout=30)
@@ -1040,6 +1084,7 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
     finally:
         session_d.stop()
     (project / "check-delay-ms").write_text("0")
+    goals = regen_and_goals()
 
     session_e = WatchSession(cli, project, lean, out, max_runs=1, name="recover-e")
     session_e.start()
@@ -1047,9 +1092,9 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
                    "the pinned Lean again")
     try:
         completion, run = drive(session_e, bump_marker)
-        # The report is the premise-edited one and the tool is pinned: the
-        # edited-state reference is the corresponding baseline.
-        assert parity(completion, reference_edited, "restart recovery")
+        reference_interrupted = clean_reference_at(lean)
+        measurements["clean_reference_interrupted"] = reference_interrupted
+        assert parity(completion, reference_interrupted, "restart recovery")
         measurements["interrupt_recovery"] = (
             "the restarted session reproduced the clean reference verdicts "
             "captured at the corresponding edited report and identity")

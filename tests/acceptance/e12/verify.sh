@@ -122,11 +122,12 @@ raise SystemExit(subprocess.call(
 SETUP
 [ "$rc" -eq 0 ] || { cat "$out/persistent.log" >&2; fail "the persistent client exited $rc"; }
 
-python3 - "$out/persistent/measurements.json" "$LEAN" <<'PY'
+python3 - "$out/persistent/measurements.json" "$LEAN" "$out/run/measurements/measurements.json" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 
 report = json.loads(Path(sys.argv[1]).read_text())
+disk = json.loads(Path(sys.argv[3]).read_text())
 assert report["client"] == "persistent", report
 assert report["mode"] == "structural", report
 assert report["interface"] == "watch-v1 (schemas/watch-v1.json)", report
@@ -138,6 +139,11 @@ for field in ("platform", "workload", "sessions", "runs",
     assert field in report, field
 assert report["clock_ticks_per_second"] >= 1, report["clock_ticks_per_second"]
 assert len(report["workload"]["descriptor_sha256"]) == 64
+assert report["workload"] == disk["workload"], (report["workload"], disk["workload"])
+for field in ("premise_descriptor_sha256", "interrupt_descriptor_sha256"):
+    assert report[field] == disk[field], field
+assert len({report["workload"]["descriptor_sha256"], report["premise_descriptor_sha256"],
+            report["interrupt_descriptor_sha256"]}) == 3
 
 # Every run is bound to a full revision and carries accounting.
 assert len(report["runs"]) == 5, report["runs"]
@@ -155,6 +161,7 @@ assert len(sessions) == 5, sessions
 for session in sessions:
     assert len(session["tool_sha256"]) == 64, session
     assert session["idle_tree_kb"] > 0, session
+    assert session["startup_wall_ms"] >= 0, session
 lean_sha = hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
 assert sessions[0]["tool_sha256"] == lean_sha, sessions[0]
 assert sessions[1]["tool_sha256"] == lean_sha, sessions[1]
@@ -176,8 +183,9 @@ assert report["snapshot_cache_writes"].startswith("discarded"), report
 # Per-state parity references: a real --no-cache reference at each
 # corresponding edited report and Lean identity, all clean.
 for key in ("clean_reference_initial", "clean_reference_edited",
-            "clean_reference_tool_switch"):
+            "clean_reference_tool_switch", "clean_reference_interrupted"):
     assert set(report[key].values()) == {0}, (key, report[key])
+assert report["clean_reference_interrupted"] == disk["clean_reference_interrupted"]
 
 # Observed-Lean-subprocess honesty: recorded only where recomputation ran.
 observed = [r["observed_lean_subprocess"] for r in report["runs"]]

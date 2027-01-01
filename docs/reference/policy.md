@@ -71,6 +71,9 @@ vialcheck policy decide /tmp/obs.json development
   re-run checks, validate receipts or read evidence files. The observations
   come from the verification layers of the same revision.
 - Coverage is a known/unknown dimension; per-effect coverage decisions belong
-  to the comparison policy module.
+  to the comparison policy module. Lost guarantees against a recorded
+  baseline are detected separately by the
+  [baseline comparison](baseline.md), whose verdict is an independent input
+  to this decision.
 - Certification values describe this decision only; the release packaging and
   distribution steps consume the decision and stay separate.

@@ -1,0 +1,420 @@
+namespace vialcheck_policy_baseline;
+
+// Immutable-baseline comparison for verification guarantees.
+//
+// A run snapshot and a baseline are compared through stable property and
+// target identifiers, so a lost proof, a new unapproved assumption, a removed
+// property, a changed target or a behavioral regression cannot be hidden by
+// renaming, reordering or editing historical evidence. The module is a pure
+// function over the two documents — no side effects — so later proofs can
+// reason about it directly.
+
+@derive(std.Json)
+pub struct TargetState {
+    pub target: str,
+    pub target_digest: str,
+    pub status: str,
+}
+
+@derive(std.Json)
+pub struct AssumptionState {
+    pub id: str,
+    pub approved: bool,
+}
+
+@derive(std.Json)
+pub struct PropertyState {
+    pub property_id: str,
+    pub targets: Vec<TargetState>,
+    pub assumptions: Vec<AssumptionState>,
+}
+
+@derive(std.Json)
+pub struct ScenarioState {
+    pub scenario_id: str,
+    pub verdict: str,
+}
+
+@derive(std.Json)
+pub struct Snapshot {
+    pub schema_version: u32,
+    pub revision: str,
+    pub baseline_id: str,
+    pub properties: Vec<PropertyState>,
+    pub scenarios: Vec<ScenarioState>,
+}
+
+@derive(std.Json)
+pub struct Baseline {
+    pub schema_version: u32,
+    pub baseline_id: str,
+    pub revision: str,
+    pub properties: Vec<PropertyState>,
+    pub scenarios: Vec<ScenarioState>,
+}
+
+@derive(std.Json)
+pub struct BaselineReport {
+    pub schema_version: u32,
+    pub verdict: str,
+    pub baseline_id: str,
+    pub baseline_revision: str,
+    pub revision: str,
+    pub regressions: Vec<str>,
+    pub improvements: Vec<str>,
+    pub unchanged: u32,
+    pub diagnostic: str,
+}
+
+struct Tally {
+    unchanged: u32,
+}
+
+fn has_key(values: Vec<str>, key: str) -> bool {
+    for value in values {
+        if value == key { return true; }
+    }
+    return false;
+}
+
+fn is_digest(value: str) -> bool {
+    if value.len() != 64u64 { return false; }
+    for ch in value.chars() {
+        if !(ch >= '0' && ch <= '9') && !(ch >= 'a' && ch <= 'f') { return false; }
+    }
+    return true;
+}
+
+fn identifier(value: str) -> bool {
+    if value.is_empty() { return false; }
+    for ch in value.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+            !(ch >= '0' && ch <= '9') && ch != '.' && ch != '_' && ch != '-' { return false; }
+    }
+    return true;
+}
+
+fn known_status(status: str) -> bool {
+    return status == "proved" || status == "refuted" || status == "open" ||
+        status == "rejected_proof" || status == "resource_limit" ||
+        status == "infrastructure_error";
+}
+
+fn known_verdict(verdict: str) -> bool {
+    return verdict == "matched" || verdict == "diverged" || verdict == "unavailable";
+}
+
+fn valid_properties(properties: Vec<PropertyState>) -> bool {
+    let ids: Vec<str> = [];
+    for property in properties {
+        if !identifier(property.property_id) || has_key(ids, property.property_id.clone()) { return false; }
+        ids.push(property.property_id.clone());
+        let targets: Vec<str> = [];
+        for target in property.targets {
+            if !identifier(target.target) || has_key(targets, target.target.clone()) { return false; }
+            targets.push(target.target.clone());
+            if !is_digest(target.target_digest) || !known_status(target.status) { return false; }
+        }
+        let assumptions: Vec<str> = [];
+        for assumption in property.assumptions {
+            if !identifier(assumption.id) || has_key(assumptions, assumption.id.clone()) { return false; }
+            assumptions.push(assumption.id.clone());
+        }
+    }
+    return true;
+}
+
+fn valid_scenarios(scenarios: Vec<ScenarioState>) -> bool {
+    let ids: Vec<str> = [];
+    for scenario in scenarios {
+        if !identifier(scenario.scenario_id) || has_key(ids, scenario.scenario_id.clone()) { return false; }
+        ids.push(scenario.scenario_id.clone());
+        if !known_verdict(scenario.verdict) { return false; }
+    }
+    return true;
+}
+
+pub fn valid_snapshot(snapshot: Snapshot) -> bool {
+    if snapshot.schema_version != 1u32 { return false; }
+    if snapshot.revision.is_empty() { return false; }
+    if !(snapshot.baseline_id.is_empty() || is_digest(snapshot.baseline_id)) { return false; }
+    if !valid_properties(snapshot.properties) { return false; }
+    if !valid_scenarios(snapshot.scenarios) { return false; }
+    return true;
+}
+
+pub fn valid_baseline(baseline: Baseline) -> bool {
+    if baseline.schema_version != 1u32 { return false; }
+    if !is_digest(baseline.baseline_id) { return false; }
+    if baseline.revision.is_empty() { return false; }
+    if !valid_properties(baseline.properties) { return false; }
+    if !valid_scenarios(baseline.scenarios) { return false; }
+    return true;
+}
+
+fn property_state(properties: Vec<PropertyState>, id: str) -> Option<PropertyState> {
+    for property in properties {
+        if property.property_id == id {
+            return Option.Some { value: property.clone() };
+        }
+    }
+    return Option.None;
+}
+
+fn target_state(targets: Vec<TargetState>, name: str) -> Option<TargetState> {
+    for target in targets {
+        if target.target == name {
+            return Option.Some { value: target.clone() };
+        }
+    }
+    return Option.None;
+}
+
+fn has_target(targets: Vec<TargetState>, name: str) -> bool {
+    for target in targets {
+        if target.target == name { return true; }
+    }
+    return false;
+}
+
+fn assumption_state(assumptions: Vec<AssumptionState>, id: str) -> Option<AssumptionState> {
+    for assumption in assumptions {
+        if assumption.id == id {
+            return Option.Some { value: assumption.clone() };
+        }
+    }
+    return Option.None;
+}
+
+fn has_assumption(assumptions: Vec<AssumptionState>, id: str) -> bool {
+    for assumption in assumptions {
+        if assumption.id == id { return true; }
+    }
+    return false;
+}
+
+fn scenario_state(scenarios: Vec<ScenarioState>, id: str) -> Option<ScenarioState> {
+    for scenario in scenarios {
+        if scenario.scenario_id == id {
+            return Option.Some { value: scenario.clone() };
+        }
+    }
+    return Option.None;
+}
+
+fn has_scenario(scenarios: Vec<ScenarioState>, id: str) -> bool {
+    for scenario in scenarios {
+        if scenario.scenario_id == id { return true; }
+    }
+    return false;
+}
+
+// Canonical bytes of the frozen content: everything except the identity field.
+fn frozen_text(schema_version: u32, revision: str, properties: Vec<PropertyState>,
+    scenarios: Vec<ScenarioState>) -> str {
+    let content = Baseline {
+        schema_version: schema_version,
+        baseline_id: "",
+        revision: revision.clone(),
+        properties: properties.clone(),
+        scenarios: scenarios.clone(),
+    };
+    return std.json.encode(content);
+}
+
+fn content_digest(baseline: Baseline) -> str {
+    let text = frozen_text(baseline.schema_version, baseline.revision.clone(),
+        baseline.properties, baseline.scenarios);
+    let bytes = std.bytes.of_str(text);
+    return std.enc.hex_32(std.crypto.sha256(bytes.view_of()));
+}
+
+// Freeze a snapshot into an immutable baseline. The identity is the digest of
+// the frozen content, computed before the identity field is set.
+pub fn capture(snapshot: Snapshot) -> Baseline {
+    let candidate = Baseline {
+        schema_version: 1u32,
+        baseline_id: "",
+        revision: snapshot.revision.clone(),
+        properties: snapshot.properties.clone(),
+        scenarios: snapshot.scenarios.clone(),
+    };
+    candidate.baseline_id = content_digest(candidate);
+    return candidate;
+}
+
+// A baseline is immutable: the stored identity must still be the digest of the
+// frozen content, so any edit of historical evidence is detected.
+pub fn intact(baseline: Baseline) -> bool {
+    return baseline.baseline_id == content_digest(baseline);
+}
+
+// A diagnosis report: a comparison that could not happen, with its reason.
+pub fn diagnosis(verdict: str, diagnostic: str) -> BaselineReport {
+    return BaselineReport {
+        schema_version: 1u32,
+        verdict: verdict.clone(),
+        baseline_id: "",
+        baseline_revision: "",
+        revision: "",
+        regressions: [],
+        improvements: [],
+        unchanged: 0u32,
+        diagnostic: diagnostic.clone(),
+    };
+}
+
+// Compare a run snapshot against the immutable baseline it requests. The
+// binding is checked first: a missing request, edited history or an unknown
+// baseline is diagnosed instead of silently compared.
+pub fn bound(run: Snapshot, baseline: Baseline) -> BaselineReport {
+    if run.baseline_id.is_empty() {
+        return diagnosis("missing-baseline", "snapshot does not request a baseline");
+    }
+    if !intact(baseline) {
+        return diagnosis("tampered-baseline",
+            "baseline identity ${baseline.baseline_id} does not match its frozen content");
+    }
+    if run.baseline_id != baseline.baseline_id {
+        return diagnosis("unknown-baseline",
+            "requested baseline ${run.baseline_id} does not match provided baseline ${baseline.baseline_id}");
+    }
+    return compare(run, baseline);
+}
+
+// Exit status contract: 0 clean, 1 regression blocked, 2 diagnosed input.
+pub fn exit_status(report: BaselineReport) -> u8 {
+    if report.verdict == "clean" { return 0u8; }
+    if report.verdict == "regression" { return 1u8; }
+    return 2u8;
+}
+
+pub fn compare(run: Snapshot, baseline: Baseline) -> BaselineReport {
+    let regressions: Vec<str> = [];
+    let improvements: Vec<str> = [];
+    let tally = Tally { unchanged: 0u32 };
+
+    for base_property in baseline.properties {
+        match property_state(run.properties, base_property.property_id.clone()) {
+            Option.Some { value: run_property } => {
+                for base_target in base_property.targets {
+                    match target_state(run_property.targets, base_target.target.clone()) {
+                        Option.Some { value: run_target } => {
+                            if run_target.target_digest != base_target.target_digest {
+                                regressions.push(
+                                    "target-change:${base_property.property_id}:${base_target.target}:${base_target.target_digest}->${run_target.target_digest}");
+                            } else if base_target.status == "proved" && run_target.status != "proved" {
+                                regressions.push(
+                                    "lost-proof:${base_property.property_id}:${base_target.target}:${run_target.status}");
+                            } else if base_target.status != "proved" && run_target.status == "refuted" {
+                                regressions.push(
+                                    "refuted:${base_property.property_id}:${base_target.target}");
+                            } else if base_target.status != "proved" && run_target.status == "proved" {
+                                improvements.push(
+                                    "proved:${base_property.property_id}:${base_target.target}");
+                            } else if base_target.status == "proved" && run_target.status == "proved" {
+                                tally.unchanged = tally.unchanged + 1u32;
+                            }
+                        },
+                        Option.None => {
+                            regressions.push(
+                                "removed-target:${base_property.property_id}:${base_target.target}");
+                        },
+                    }
+                }
+                for run_assumption in run_property.assumptions {
+                    match assumption_state(base_property.assumptions, run_assumption.id.clone()) {
+                        Option.Some { value: base_assumption } => {
+                            if base_assumption.approved && !run_assumption.approved {
+                                regressions.push(
+                                    "assumption-unapproved:${run_property.property_id}:${run_assumption.id}");
+                            }
+                            if !base_assumption.approved && run_assumption.approved {
+                                improvements.push(
+                                    "assumption-approved:${run_property.property_id}:${run_assumption.id}");
+                            }
+                        },
+                        Option.None => {
+                            if run_assumption.approved {
+                                improvements.push(
+                                    "assumption-added:${run_property.property_id}:${run_assumption.id}");
+                            } else {
+                                regressions.push(
+                                    "new-assumption:${run_property.property_id}:${run_assumption.id}");
+                            }
+                        },
+                    }
+                }
+                for base_assumption in base_property.assumptions {
+                    if !has_assumption(run_property.assumptions, base_assumption.id.clone()) {
+                        improvements.push(
+                            "assumption-removed:${base_property.property_id}:${base_assumption.id}");
+                    }
+                }
+            },
+            Option.None => {
+                regressions.push("removed-property:${base_property.property_id}");
+            },
+        }
+    }
+
+    for run_property in run.properties {
+        match property_state(baseline.properties, run_property.property_id.clone()) {
+            Option.Some { value: base_property } => {
+                for run_target in run_property.targets {
+                    if !has_target(base_property.targets, run_target.target.clone()) &&
+                        run_target.status == "proved" {
+                        improvements.push(
+                            "added-target:${run_property.property_id}:${run_target.target}");
+                    }
+                }
+            },
+            Option.None => {
+                improvements.push("added-property:${run_property.property_id}");
+                for run_assumption in run_property.assumptions {
+                    if run_assumption.approved {
+                        improvements.push(
+                            "assumption-added:${run_property.property_id}:${run_assumption.id}");
+                    } else {
+                        regressions.push(
+                            "new-assumption:${run_property.property_id}:${run_assumption.id}");
+                    }
+                }
+            },
+        }
+    }
+
+    for base_scenario in baseline.scenarios {
+        match scenario_state(run.scenarios, base_scenario.scenario_id.clone()) {
+            Option.Some { value: run_scenario } => {
+                if base_scenario.verdict == "matched" && run_scenario.verdict == "diverged" {
+                    regressions.push("behavior-regression:${base_scenario.scenario_id}");
+                } else if base_scenario.verdict == "matched" && run_scenario.verdict == "unavailable" {
+                    regressions.push("coverage-unavailable:${base_scenario.scenario_id}");
+                }
+            },
+            Option.None => {
+                regressions.push("coverage-removed:${base_scenario.scenario_id}");
+            },
+        }
+    }
+    for run_scenario in run.scenarios {
+        if !has_scenario(baseline.scenarios, run_scenario.scenario_id.clone()) &&
+            run_scenario.verdict == "matched" {
+            improvements.push("scenario-added:${run_scenario.scenario_id}");
+        }
+    }
+
+    let verdict = if regressions.len() > 0u64 { "regression" } else { "clean" };
+    return BaselineReport {
+        schema_version: 1u32,
+        verdict: verdict.clone(),
+        baseline_id: baseline.baseline_id.clone(),
+        baseline_revision: baseline.revision.clone(),
+        revision: run.revision.clone(),
+        regressions: regressions,
+        improvements: improvements,
+        unchanged: tally.unchanged,
+        diagnostic: "",
+    };
+}

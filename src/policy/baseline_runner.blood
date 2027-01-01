@@ -1,0 +1,62 @@
+namespace vialcheck_policy_baseline_runner;
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print("${text}\n")? } catch { std.os.Errno { .. } => () };
+}
+
+fn diagnosed(verdict: str, diagnostic: str) -> u8 needs { std.os.Libc } {
+    emit(std.json.encode(vialcheck_policy_baseline.diagnosis(verdict, diagnostic)));
+    return 2u8;
+}
+
+fn run_capture(path: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let text = std.sys.Fs.read_text(path) ?? {
+        return diagnosed("malformed-snapshot", "snapshot unreadable: ${path}");
+    };
+    let snapshot = std.json.decode<vialcheck_policy_baseline.Snapshot>(text) ?? {
+        return diagnosed("malformed-snapshot", "snapshot is not a valid JSON document");
+    };
+    if !vialcheck_policy_baseline.valid_snapshot(snapshot) {
+        return diagnosed("malformed-snapshot", "snapshot violates the baseline contract");
+    }
+    emit(std.json.encode(vialcheck_policy_baseline.capture(snapshot)));
+    return 0u8;
+}
+
+fn run_compare(snapshot_path: str, baseline_path: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let snapshot_text = std.sys.Fs.read_text(snapshot_path) ?? {
+        return diagnosed("malformed-snapshot", "snapshot unreadable: ${snapshot_path}");
+    };
+    let snapshot = std.json.decode<vialcheck_policy_baseline.Snapshot>(snapshot_text) ?? {
+        return diagnosed("malformed-snapshot", "snapshot is not a valid JSON document");
+    };
+    if !vialcheck_policy_baseline.valid_snapshot(snapshot) {
+        return diagnosed("malformed-snapshot", "snapshot violates the baseline contract");
+    }
+    let baseline_text = std.sys.Fs.read_text(baseline_path) ?? {
+        return diagnosed("missing-baseline", "baseline unreadable: ${baseline_path}");
+    };
+    let baseline = std.json.decode<vialcheck_policy_baseline.Baseline>(baseline_text) ?? {
+        return diagnosed("malformed-baseline", "baseline is not a valid JSON document");
+    };
+    if !vialcheck_policy_baseline.valid_baseline(baseline) {
+        return diagnosed("malformed-baseline", "baseline violates the baseline contract");
+    }
+    let report = vialcheck_policy_baseline.bound(snapshot, baseline);
+    emit(std.json.encode(report));
+    return vialcheck_policy_baseline.exit_status(report);
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemEnv } {
+        let args = provide { std.sys.SystemEnv } { std.os.args() };
+        if args.len() == 2u64 && args[0u64] == "capture" {
+            return run_capture(args[1u64].clone());
+        }
+        if args.len() == 3u64 && args[0u64] == "compare" {
+            return run_compare(args[1u64].clone(), args[2u64].clone());
+        }
+        return diagnosed("usage-error",
+            "usage: baseline-runner capture SNAPSHOT.json | compare SNAPSHOT.json BASELINE.json");
+    }
+}

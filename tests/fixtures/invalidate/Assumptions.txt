@@ -1,0 +1,4 @@
+The caller supplies the balance and the requested debit as unsigned 32-bit values.
+The diamond premise goals bind the shared premise P1; the leaf and top goals bind P1 only.
+No fees, interest or partial application apply; one settle per call.
+Persistence and any external storage are separate assumptions outside this fixture.

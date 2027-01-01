@@ -11,3 +11,7 @@
   documents are rejected before any per-goal result, and completions can
   carry the affected goals and chains declared by the bound result document
   (sourced from the cache invalidation contract).
+- Baseline regression comparison: immutable content-addressed baselines block
+  newly open proofs, new unapproved assumptions, removed properties, changed
+  targets and behavioral regressions, with named causes
+  (`vialcheck baseline capture|compare`).

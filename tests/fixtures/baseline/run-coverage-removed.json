@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "revision": "b6510ea",
+  "baseline_id": "",
+  "properties": [
+    {
+      "property_id": "ledger.conservation",
+      "targets": [
+        { "target": "bir", "target_digest": "7c2f0a27dc13cfd4d926823ec58f5b16270b481313d217035590a32753ca640f", "status": "proved" },
+        { "target": "wasm", "target_digest": "ad2c0cdbb19bc8e718de47fb647f80caf94ea09371c3c103bc28c23b128e7bc3", "status": "proved" }
+      ],
+      "assumptions": [
+        { "id": "env.reply-or-timeout", "approved": true }
+      ]
+    },
+    {
+      "property_id": "ledger.monotonic-spend",
+      "targets": [
+        { "target": "bir", "target_digest": "7c2f0a27dc13cfd4d926823ec58f5b16270b481313d217035590a32753ca640f", "status": "proved" },
+        { "target": "wasm", "target_digest": "ad2c0cdbb19bc8e718de47fb647f80caf94ea09371c3c103bc28c23b128e7bc3", "status": "proved" }
+      ],
+      "assumptions": []
+    },
+    {
+      "property_id": "progress.termination",
+      "targets": [
+        { "target": "bir", "target_digest": "7c2f0a27dc13cfd4d926823ec58f5b16270b481313d217035590a32753ca640f", "status": "proved" },
+        { "target": "wasm", "target_digest": "ad2c0cdbb19bc8e718de47fb647f80caf94ea09371c3c103bc28c23b128e7bc3", "status": "open" }
+      ],
+      "assumptions": [
+        { "id": "env.fair-scheduling", "approved": true }
+      ]
+    }
+  ],
+  "scenarios": [
+    { "scenario_id": "retransmit.single-charge", "verdict": "matched" }
+  ]
+}

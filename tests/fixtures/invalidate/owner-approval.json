@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "property_id": "invalidate",
+  "specification_sha256": "edccfd3cd39ca7751e45800133c67f539303bb49797c228256a06539e0731817",
+  "assumptions_sha256": "c372e3c967c769062a990a66dd2d5489b5608fa090584a5c8ad5d83a47c4264a",
+  "approved_by": "fixture-owner",
+  "decision_ref": "synthetic fixture owner record for the issue 36 diamond study; not a real approval",
+  "candidate_commit": "synthetic",
+  "approved_at": "2026-12-31T00:00:00Z"
+}

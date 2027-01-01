@@ -1,0 +1,13 @@
+namespace qualify_agent;
+
+// Qualification fixture: the settle operation studied by the
+// qualification protocol. The program's observations must match the
+// approved executable specification on the pinned cases.
+
+@export("settle")
+pub fn settle(balance: u32, debit: u32) -> u64 {
+    if debit > balance {
+        return balance.to_u64();
+    }
+    return (balance - debit).to_u64();
+}

@@ -155,7 +155,6 @@ blockers = [
     "study; their redistributability is pending evidence, so only the "
     "validate-wasm example is self-contained here",
     "the portable replay comparison has not run",
-    "final native qualification (#51) and the macOS arm64 run are pending",
 ]
 inventory = {
     "schema_version": 1,
@@ -187,7 +186,7 @@ inventory = {
     "distribution_constraints": [
         "the validate-wasm example is self-contained with the pinned wasm-tools",
         "a redistributable offline bundle for the full pipeline is pending "
-        "evidence; this study measured only the validate-wasm example",
+        "evidence; offline build and capture were not exercised",
     ],
     "blockers": blockers,
 }

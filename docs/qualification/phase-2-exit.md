@@ -189,18 +189,24 @@ arrives:
    `inventory.json`, binding the entire artifact set and transitively
    the separately recorded native dependency/license inventory hash.
    Re-designation is a deliberate manual edit, never an assembly step.
-3. Record the owner authorization bound to the SAME three fields — an
-   approval bound to a different candidate is stale by construction and
-   blocks publication while the technical side stays complete.
+3. Leave the publication authorization honestly ABSENT unless the owner
+   issues an explicit release approval outside this audit: the approved
+   end state asserts `owner_authorization: not-recorded` with its
+   distinct outstanding line (merge-only authorization; the release
+   decision blocks on approval absent). Should a genuine approval ever
+   be recorded, it must bind the SAME three fields — one bound to a
+   different candidate is stale by construction and blocks publication
+   while the technical side stays complete.
 4. Update the two pinned constants in `tests/acceptance/exit/verify.sh`
    to the resulting carried/uncovered counts and adjust the status
    assertion to the expected final state.
 
-One mechanical fact the staging surfaced: with all 174 receipts real,
-identity recorded and a same-identity authorization, the four recorded
-owner deferrals (#109, #110, #113, #70) still keep the report at
-`pending`, never `ready` — closing or keeping them is the owner's
-decision at final integration, recorded before any readiness claim.
+One mechanical fact the staging surfaced: with the in-scope receipts
+bound and the identity recorded, the uncovered out-of-scope 2.4-11, the
+absent publication authorization and the four recorded owner deferrals
+(#109, #110, #113, #70) each independently keep the report from `ready`
+— the final audit therefore closes the in-scope issue while remaining
+blocked by design, with the authorization honestly absent.
 
 ## Final audit assertions (staged)
 
@@ -214,8 +220,13 @@ with `FINAL_AUDIT=1 FINAL_COMMIT=… FINAL_TAG=… FINAL_INVENTORY=…`:
 - every carried receipt still validates (zero integrity causes) against
   the pinned catalogue;
 - the exact designated identity is recorded (commit, tag, inventory
-  digest per the identity contract) and the owner authorization is
-  recorded and bound to it — the audit never manufactures an approval;
+  digest per the identity contract), and the publication authorization
+  is honestly NOT-RECORDED, its absence asserted distinctly: the owner
+  authorized Phase 2 merge work only and no separate release approval
+  exists — the #53/#57 release decision itself deliberately blocks on
+  `approval: absent`. The audit never manufactures an approval, and the
+  recorded/stale semantics stay exercised only by the synthetic
+  controls;
 - the report is `blocked` BY DESIGN on the single uncovered criterion
   with `publish: false` — publication stays the owner's separate
   decision, and the #109 deferral stays outstanding;

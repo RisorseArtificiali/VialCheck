@@ -140,9 +140,12 @@ agent executions, #113 Apple Silicon onboarding qualification, and the
 The index is completed at final integration under coordination: the
 reviewed receipts for the remaining criteria are bound with their
 digests, the designated candidate identity (exactly the three fields)
-and the owner authorization bound to the same identity are recorded,
-and the acceptance verifier's pinned carried/uncovered constants are
-updated to the resulting counts. The public tree deliberately carries
+is recorded, and the acceptance verifier's pinned carried/uncovered
+constants are updated to the resulting counts. The publication
+authorization stays honestly NOT-RECORDED — the owner authorized Phase 2
+merge work only — and its absence is asserted distinctly; the
+recorded/stale semantics remain exercised only by the synthetic
+controls. The public tree deliberately carries
 only this validator and its acceptance — the assembly helper and the
 bulk stand-in rehearsal that exercise those mechanics stay in the
 private coordination ledger.

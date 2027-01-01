@@ -396,17 +396,18 @@ if [[ "${FINAL_AUDIT:-0}" = "1" ]]; then
     jq -e '(.release_candidate.commit == "'"${FINAL_COMMIT}"'") and (.release_candidate.tag == "'"${FINAL_TAG}"'") and (.release_candidate.inventory_sha256 == "'"${FINAL_INVENTORY}"'")' \
         "$output/real-final.json" >/dev/null \
         || fail "real-final: the exact designated identity must be recorded"
-    grep -q '"owner_authorization": "recorded"' "$output/real-final.json" \
-        || fail "real-final: the owner authorization must be recorded (never manufactured by the audit)"
+    grep -q '"owner_authorization": "not-recorded"' "$output/real-final.json" \
+        || fail "real-final: the publication authorization must be honestly NOT-RECORDED (the owner authorized Phase 2 merge work only; no separate release approval exists)"
+    expect_outstanding real-final "owner authorization to publish not recorded"
     if grep -q '"owner_authorization": "stale"' "$output/real-final.json"; then
-        fail "real-final: the authorization must bind the designated candidate"
+        fail "real-final: no authorization may be recorded by the audit itself"
     fi
     grep -q '"status": "blocked"' "$output/real-final.json" \
         || fail "real-final: the approved end state is blocked BY DESIGN on the uncovered 2.4-11"
     grep -q '"publish": false' "$output/real-final.json" \
         || fail "real-final: publication must stay gated on the owner's separate decision"
     expect_outstanding real-final "owner-deferred: #109 reference-host performance measurements"
-    echo "EXIT AUDIT FINAL ASSERTIONS VERIFIED (173 carried, 2.4-11 explicitly uncovered per owner scope #109; blocked by design; publish gated)"
+    echo "EXIT AUDIT FINAL ASSERTIONS VERIFIED (173 carried, 2.4-11 explicitly uncovered per owner scope #109; publication authorization honestly absent; blocked by design)"
 fi
 
 echo "EXIT AUDIT VALIDATOR HARDENED CHECKPOINT VERIFIED (synthetic structural data; readiness non-qualifying)"

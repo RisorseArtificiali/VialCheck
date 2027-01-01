@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "proved",
+  "goal": {
+    "id": "ledger.conservation",
+    "source": { "path": "Ledger.blood", "line": 10, "column": 3 },
+    "premises": [],
+    "dependencies": []
+  },
+  "outcome": { "reason": "kernel_checked", "residuals": [] }
+}

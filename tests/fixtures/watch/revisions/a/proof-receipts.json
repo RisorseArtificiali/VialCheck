@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "receipt": "receipts/conservation.json",
+      "lemmas": [],
+      "reproducer": {
+        "program": "vialcheck",
+        "arguments": ["proof", "check", "--goal", "ledger.conservation", "--project", ".", "--report", "reports/obligations.json", "--specification", "Specification.lean", "--statement", "ledger_conservation", "--mode", "automatic"]
+      }
+    },
+    {
+      "receipt": "receipts/monotonic-spend.json",
+      "lemmas": [],
+      "reproducer": {
+        "program": "vialcheck",
+        "arguments": ["proof", "check", "--goal", "ledger.monotonic-spend", "--project", ".", "--report", "reports/obligations.json", "--specification", "Specification.lean", "--statement", "ledger_monotonic_spend", "--mode", "automatic"]
+      }
+    },
+    {
+      "receipt": "receipts/refund-once.json",
+      "lemmas": [],
+      "reproducer": {
+        "program": "vialcheck",
+        "arguments": ["proof", "check", "--goal", "ledger.refund-once", "--project", ".", "--report", "reports/obligations.json", "--specification", "Specification.lean", "--statement", "ledger_refund_once", "--mode", "automatic"]
+      }
+    }
+  ]
+}

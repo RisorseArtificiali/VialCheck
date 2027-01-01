@@ -70,3 +70,10 @@ Run the fixture with the Blood and Lean toolchains on PATH.
 ```sh
 bash tests/acceptance/agent/verify.sh
 ```
+
+## Watch stream
+
+Result documents like this one are what
+[`vialcheck watch`](watch.md) reconstructs incrementally: the watch's final
+current completion carries the same revision and goal set as a standalone
+one-shot `agent collect` run on the same inputs.

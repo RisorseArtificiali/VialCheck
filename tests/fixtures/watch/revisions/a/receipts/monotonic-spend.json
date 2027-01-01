@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "open",
+  "goal": {
+    "id": "ledger.monotonic-spend",
+    "source": { "path": "Ledger.blood", "line": 24, "column": 3 },
+    "premises": [],
+    "dependencies": []
+  },
+  "outcome": { "reason": "unsolved_goals", "residuals": [{ "data": "spend_mono step obligation" }] }
+}

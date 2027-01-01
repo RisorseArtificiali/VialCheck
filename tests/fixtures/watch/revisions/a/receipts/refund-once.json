@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "open",
+  "goal": {
+    "id": "ledger.refund-once",
+    "source": { "path": "Ledger.blood", "line": 38, "column": 3 },
+    "premises": [],
+    "dependencies": []
+  },
+  "outcome": { "reason": "unsolved_goals", "residuals": [{ "data": "refund_once step obligation" }] }
+}

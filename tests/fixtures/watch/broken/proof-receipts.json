@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "entries": [
+    {"receipt": "receipts/conservation.json", "lemmas": [], "reproducer": {"program": "vialcheck", "ar

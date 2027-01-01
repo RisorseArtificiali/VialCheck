@@ -1,0 +1,208 @@
+namespace e11_reuse;
+
+// E11 study harness: measures equivalence proof cost and reuse scope for
+// three local refactorings of the toy budget debit against proving each
+// variant afresh. Times Lean invocations, classifies reuse per
+// transformation, refuses reuse for the changed bound, and emits the study
+// report. See experiments/e11/Equivalence.lean (the equivalence module),
+// Fresh.lean (the fresh-proof baseline) and docs/contributors/e11.md.
+// Usage (from this directory):
+//   blood run -- --lean PATH_TO_LEAN --src THIS_DIR --out REPORT.json
+
+@derive(std.Json)
+struct Measurement {
+    transformation: str,
+    approach: str,
+    lemma: str,
+    wall_ms: u64,
+    outcome: str,
+}
+
+@derive(std.Json)
+struct Transformation {
+    kind: str,
+    description: str,
+    equivalence_outcome: str,
+    reuse: bool,
+    reuse_basis: str,
+    measured: Vec<Measurement>,
+}
+
+@derive(std.Json)
+struct Report {
+    version: u32,
+    study: str,
+    lean_version: str,
+    transformations: Vec<Transformation>,
+    fresh_baseline_ms: u64,
+    residual_assumptions: Vec<str>,
+    conservative_rule: str,
+}
+
+fn emit(text: str) needs { std.os.Libc } {
+    let _ = try { std.os.print(text)? } catch { std.os.Errno { .. } => () };
+}
+
+fn usage() -> u8 needs { std.os.Libc } {
+    emit("e11 reuse: usage: blood run -- --lean LEAN --src SRCDIR --out REPORT.json\n");
+    return 2u8;
+}
+
+fn read_opt(path: str) -> str needs { std.sys.Fs } {
+    return std.sys.Fs.read_text_os(std.path.OsPath.from_str(path)) ?? "";
+}
+
+fn now_ms() -> u64 needs { std.sys.Process } {
+    let probe = std.sys.command("/usr/bin/date");
+    std.sys.arg(mut probe, "+%s%3N");
+    let ran = std.sys.Process.run_status(probe) ?? return 0u64;
+    let text = ran.stdout.trim().clone();
+    return std.num.parse_u64(text) ?? 0u64;
+}
+
+fn lean_version(lean: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(lean);
+    std.sys.arg(mut cmd, "--version");
+    let ran = std.sys.Process.run_status(cmd) ?? return "unknown";
+    return ran.stdout.trim().clone();
+}
+
+// Run lean on one file (already staged in the working directory) and time it.
+fn run_timed(lean: str, workdir: str, file: str) -> (u64, u8, str) needs { std.sys.Process } {
+    let cmd = std.sys.command(lean);
+    cmd.cwd = workdir.clone();
+    std.sys.arg(mut cmd, file);
+    let start = now_ms();
+    let ran = std.sys.Process.run_status(cmd) ?? return (0u64, 3u8, "cannot start lean");
+    let elapsed = now_ms() - start;
+    let code = match ran.status { std.sys.Exit.Code { code } => code, _ => 3u8 };
+    return (elapsed, code, "${ran.stdout}${ran.stderr}");
+}
+
+fn write_out(path: str, text: str) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    let bytes = std.bytes.of_str(text);
+    std.sys.Fs.write_atomic(path, bytes.view_of()) ?? {
+        emit("e11 reuse: cannot write the report\n");
+        return 2u8;
+    };
+    return 0u8;
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv } {
+        let args: Vec<str> = [];
+        for raw in std.os.args_bytes() {
+            let converted = std.bytes.to_str(raw.view_of()) ?? return usage();
+            args.push(converted);
+        }
+        let lean = "";
+        let src = "";
+        let out = "";
+        let index: u64 = 0u64;
+        while index + 1u64 < args.len() {
+            let flag = args[index].clone();
+            let value = args[index + 1u64].clone();
+            if value.len() == 0u64 || value.starts_with("--") { return usage(); }
+            if flag == "--lean" { lean = value.clone(); }
+            else if flag == "--src" { src = value.clone(); }
+            else if flag == "--out" { out = value.clone(); }
+            else { return usage(); }
+            index = index + 2u64;
+        }
+        if index < args.len() || lean.len() == 0u64 || src.len() == 0u64 || out.len() == 0u64 {
+            return usage();
+        }
+        let work = std.sys.Fs.resolve("/tmp") ?? return usage();
+        let stage = "/tmp/e11-reuse-stage";
+        std.sys.Fs.remove_tree(stage) ?? ();
+        std.sys.Fs.make_dir_all(stage) ?? {
+            emit("e11 reuse: cannot create the staging directory\n");
+            return 2u8;
+        };
+        let eq_src = read_opt("${src}/Equivalence.lean");
+        if eq_src.len() == 0u64 { emit("e11 reuse: cannot read Equivalence.lean\n"); return 2u8; }
+        let fresh_src = read_opt("${src}/Fresh.lean");
+        if fresh_src.len() == 0u64 { emit("e11 reuse: cannot read Fresh.lean\n"); return 2u8; }
+        std.sys.Fs.write_atomic("${stage}/Equivalence.lean", std.bytes.of_str(eq_src).view_of()) ?? return 2u8;
+        std.sys.Fs.write_atomic("${stage}/Fresh.lean", std.bytes.of_str(fresh_src).view_of()) ?? return 2u8;
+
+        // Measurement 1: the equivalence module (rename rfl + commute simp + the refuted bound).
+        let (eq_ms, eq_rc, eq_out) = run_timed(lean, stage, "Equivalence.lean");
+        let eq_ok = eq_rc == 0u8 && eq_out.contains("error") == false;
+        // Measurement 2: the fresh baseline (both variants restated and reproved).
+        let (fresh_ms, fresh_rc, fresh_out) = run_timed(lean, stage, "Fresh.lean");
+        let fresh_ok = fresh_rc == 0u8 && fresh_out.contains("error") == false;
+
+        let rename_measured: Vec<Measurement> = [];
+        rename_measured.push(Measurement {
+            transformation: "rename", approach: "equivalence (definitional)",
+            lemma: "rename_equivalent : debitRenamed = debit := rfl",
+            wall_ms: eq_ms, outcome: if eq_ok { "kernel-checked" } else { "REJECTED" },
+        });
+        let rename_row = Transformation {
+            kind: "rename",
+            description: "local renaming of binders (alpha-equivalent)",
+            equivalence_outcome: if eq_ok { "proved definitionally (rfl)" } else { "not proved" },
+            reuse: eq_ok,
+            reuse_basis: "definitional equality: the renamed definition is the original up to alpha; no tactic work",
+            measured: rename_measured,
+        };
+
+        let commute_measured: Vec<Measurement> = [];
+        commute_measured.push(Measurement {
+            transformation: "commute", approach: "equivalence (one simp)",
+            lemma: "commute_equivalent : debitCommuted a c = debit a c := by simp [Nat.add_comm]",
+            wall_ms: eq_ms, outcome: if eq_ok { "kernel-checked" } else { "REJECTED" },
+        });
+        commute_measured.push(Measurement {
+            transformation: "commute", approach: "fresh proof",
+            lemma: "freshCommuted (two-case restatement, by_cases + simp)",
+            wall_ms: fresh_ms, outcome: if fresh_ok { "kernel-checked" } else { "REJECTED" },
+        });
+        let commute_row = Transformation {
+            kind: "commute",
+            description: "commutative reordering of the remainder term",
+            equivalence_outcome: if eq_ok { "proved by one simp with Nat.add_comm" } else { "not proved" },
+            reuse: eq_ok,
+            reuse_basis: "a one-line commutativity lemma transports the original proof to the refactored definition",
+            measured: commute_measured,
+        };
+
+        // The bound row: the kernel REFUTES the equivalence, so no reuse.
+        let bound_measured: Vec<Measurement> = [];
+        bound_measured.push(Measurement {
+            transformation: "bound", approach: "equivalence (attempted)",
+            lemma: "bound_not_equivalent : debitWideBound 3 4 != debit 3 4 := by decide",
+            wall_ms: eq_ms, outcome: if eq_ok { "kernel REFUTES equivalence (counterexample (3,4))" } else { "REJECTED" },
+        });
+        let bound_row = Transformation {
+            kind: "bound",
+            description: "strict guard widened by one (cost <= available + 1)",
+            equivalence_outcome: "the equivalence lemma is false; the kernel proves the counterexample",
+            reuse: false,
+            reuse_basis: "a changed boundary condition admits (available+1, cost) where the original refuses: reuse is impossible without an accepted equivalence argument, and none exists",
+            measured: bound_measured,
+        };
+
+        let assumptions: Vec<str> = [];
+        assumptions.push("the equivalence lemmata cover ONLY the named transformations; any additional edit to the guard, the tag or the subtraction direction voids them");
+        assumptions.push("reuse through rename_equivalent presumes definitional transparency of the Lean kernel used to check both sides");
+        assumptions.push("the measured wall times are single-run observations on this machine, not a calibrated benchmark");
+        assumptions.push("the #36 incremental cache is not yet integrated on this base: NO cache-mediated reuse is claimed or measured here; the reuse measured is proof-transport by equivalence lemmata only");
+
+        let report = Report {
+            version: 1u32,
+            study: "e11-proof-reuse-after-refactoring",
+            lean_version: lean_version(lean),
+            transformations: [rename_row, commute_row, bound_row],
+            fresh_baseline_ms: fresh_ms,
+            residual_assumptions: assumptions,
+            conservative_rule: "no reuse is reported without a kernel-checked equivalence lemma; a refuted or missing lemma conservatively means reprove afresh",
+        };
+        let rc = write_out(out, std.json.encode(report));
+        if rc == 0u8 {
+            emit("e11 reuse: wrote ${out}\n");
+        }
+        return rc;
+    }
+}

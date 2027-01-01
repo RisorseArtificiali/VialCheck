@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-07",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#19",
+ "tested_sha": "653d478e0a4296b16e0b5c6ee067362a945f4521",
+ "command": "bash tests/acceptance/scope/verify.sh",
+ "verified_by": "merged PR #78's Verification section: at exact candidate 653d478 independent Linux acceptance ran bash tests/acceptance/scope/verify.sh - qualified cross-module call, missing and unresolved contracts, internal and external typed services, provider persistence/atomic failure/timeout/false acknowledgement; a dispatch-removed disposable copy built but exited 2 without the marker",
+ "scope_note": "named public suite expressly executed with results and a mutant control",
+ "status": "pass",
+ "check_exit": 0
+}

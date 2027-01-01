@@ -1,0 +1,10 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC structural test receipt \u2014 not a real qualification receipt",
+ "criterion": "S.4-01",
+ "evidence_kind": "feature-receipt",
+ "issue": "synthetic-issue-6",
+ "tested_sha": "6666666666666666666666666666666666666666",
+ "status": "pass",
+ "check_exit": 0
+}

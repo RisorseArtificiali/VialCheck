@@ -1,0 +1,11 @@
+{
+ "criterion": "2.6-16",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#52",
+ "tested_sha": "bc94df8b8f4b3d93462d323706c53c795277f9e3",
+ "command": "bash tests/acceptance/oci/verify.sh OUT",
+ "verified_by": "reviewer-3 independent acceptance (exact-SHA public-gate run plus independent probes)",
+ "scope_note": "public-safe metadata only; private coordination logs are not copied",
+ "status": "pass",
+ "check_exit": 0
+}

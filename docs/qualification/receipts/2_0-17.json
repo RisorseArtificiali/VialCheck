@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-17",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#6",
+ "tested_sha": "40a4d4955065f309d84c058a7859329422f92098",
+ "command": "bash tests/acceptance/e5/verify.sh (tracked report: docs/contributors/e5.md)",
+ "verified_by": "tracked study report docs/contributors/e5.md at merged PR #66 commit 40a4d4955065 (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E5 calibration protocol; seven provisional limits retained for owner review (#38/#109); unusable memory trials recorded explicitly",
+ "outcome": "supported"
+}

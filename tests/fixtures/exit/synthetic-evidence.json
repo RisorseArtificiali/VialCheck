@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "note": "SYNTHETIC structural test data: complete synthetic receipts over the synthetic criteria fixture. The release candidate identity and the owner authorization are deliberately pending, which keeps readiness non-qualifying \u2014 exactly the state expected before #57 and final integration.",
+  "release_candidate": {
+    "pending": true,
+    "pending_reason": "synthetic fixture: the real release candidate is recorded at final integration"
+  },
+  "owner_authorization": {
+    "approved": false,
+    "decision_ref": ""
+  },
+  "criteria": [
+    {
+      "id": "S.0-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-1",
+      "tested_sha": "1111111111111111111111111111111111111111",
+      "command": "synthetic command 1",
+      "receipt": "receipts/S_0-01.json",
+      "receipt_sha256": "2359d61ef3533ad88e5000d0b4c7f03993fc34299ee2d6a310971fb9d6f4c141",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.0-02",
+      "kind": "study",
+      "issue": "synthetic-issue-2",
+      "outcome": "supported",
+      "report": "receipts/S_0-02.json",
+      "report_sha256": "8c1aa6510725377ff6c738d288be0c2e398b7f0788797d04951bc88904c39319",
+      "report_kind": "study-report"
+    },
+    {
+      "id": "S.1-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-3",
+      "tested_sha": "3333333333333333333333333333333333333333",
+      "command": "synthetic command 3",
+      "receipt": "receipts/S_1-01.json",
+      "receipt_sha256": "cfbf18750587c7a0f020eb311713f0c7c695b860bfe2ea3cd14b2c6695fda9ec",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.2-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-4",
+      "tested_sha": "4444444444444444444444444444444444444444",
+      "command": "synthetic command 4",
+      "receipt": "receipts/S_2-01.json",
+      "receipt_sha256": "0b07c61d8c704e0e41428339ba0a8720d593db27c9b7dfca09a823b8a1d1aa1c",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.3-01",
+      "kind": "study",
+      "issue": "synthetic-issue-5",
+      "outcome": "supported-with-gaps",
+      "report": "receipts/S_3-01.json",
+      "report_sha256": "5a8ab5c96173d35f066ce673d1fca91c207cc16615f40a5fa705551cc308e613",
+      "report_kind": "study-report"
+    },
+    {
+      "id": "S.4-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-6",
+      "tested_sha": "6666666666666666666666666666666666666666",
+      "command": "synthetic command 6",
+      "receipt": "receipts/S_4-01.json",
+      "receipt_sha256": "596e35e5e6169d5eb75d09656ae90e4f5ba3e5ff404c1f32940e9b11d1615e2c",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.5-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-7",
+      "tested_sha": "7777777777777777777777777777777777777777",
+      "command": "synthetic command 7",
+      "receipt": "receipts/S_5-01.json",
+      "receipt_sha256": "2427c68736e5abc8d20f0b569009f2937845da66bd874af0edffe6c3d2d2b600",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.6-01",
+      "kind": "feature",
+      "issue": "synthetic-issue-8",
+      "tested_sha": "8888888888888888888888888888888888888888",
+      "command": "synthetic command 8",
+      "receipt": "receipts/S_6-01.json",
+      "receipt_sha256": "b392cc5b000112df584109a50240e82e5cf2d22ad46e01c68426666ef59215cd",
+      "receipt_kind": "feature-receipt"
+    },
+    {
+      "id": "S.7-01",
+      "kind": "study",
+      "issue": "synthetic-issue-9",
+      "outcome": "blocked",
+      "report": "receipts/S_7-01.json",
+      "report_sha256": "baf89c9325e64423d2226d899cb4566a69ee086c0d7e0c6035e29b6269d11663",
+      "report_kind": "study-report"
+    },
+    {
+      "id": "S.7-02",
+      "kind": "feature",
+      "issue": "synthetic-issue-10",
+      "tested_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "command": "synthetic command 10",
+      "receipt": "receipts/S_7-02.json",
+      "receipt_sha256": "726c1c0ca746f365600c195153864f9a57e5cc415ef806ab0b9deaa2845cf0c2",
+      "receipt_kind": "feature-receipt"
+    }
+  ],
+  "owner_deferred": [
+    {
+      "issue": 109,
+      "scope": "reference-host performance measurements",
+      "link": "https://github.com/RisorseArtificiali/VialCheck/issues/109"
+    },
+    {
+      "issue": 110,
+      "scope": "actual blind agent executions",
+      "link": "https://github.com/RisorseArtificiali/VialCheck/issues/110"
+    },
+    {
+      "issue": 113,
+      "scope": "Apple Silicon onboarding qualification",
+      "link": "https://github.com/RisorseArtificiali/VialCheck/issues/113"
+    }
+  ]
+}

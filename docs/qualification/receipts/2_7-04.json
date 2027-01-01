@@ -1,0 +1,11 @@
+{
+ "criterion": "2.7-04",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#56",
+ "tested_sha": "b0a96c14eacebb09091c51770bbd906599172ded",
+ "command": "bash tests/acceptance/onboarding/verify.sh OUT",
+ "verified_by": "reviewed coordinator handoff (PR #114): exact local tests at b0a96c1, tree 0dbce8d identical to merged 018fbac; all private review sources digest-verified before binding",
+ "scope_note": "Linux x86_64 passed the literal new-user README install, valid, failure and corrected replay under a fresh HOME. The Apple Silicon source-onboarding leg alone is owner-deferred to #113. Scope: Linux x86_64; #113 tracks the unmeasured Apple Silicon leg.",
+ "status": "pass",
+ "check_exit": 0
+}

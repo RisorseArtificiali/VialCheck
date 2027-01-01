@@ -1,0 +1,11 @@
+{
+ "criterion": "2.0-30",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#10",
+ "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+ "command": "bash tests/acceptance/runtime/verify.sh",
+ "verified_by": "newer exact raw log: release-rehearsal deep-checks gate 'differential' (actual argv bash tests/acceptance/runtime/verify.sh) pass exit 0 at 215a5cb, receipt receipts/differential.log sha256 681c96193d56387860de9959585014db889ac9896ea1bd95a1da457a7fc4e9d0; corroborated by merged PR #73's Verification section: public tests/acceptance/runtime/verify.sh exits 0 at c734e6d, three engines agree, controls report indices 1/0/3",
+ "scope_note": "actual gate execution with preserved raw log and digest; PR record contemporaneous",
+ "status": "pass",
+ "check_exit": 0
+}

@@ -1,0 +1,11 @@
+{
+ "criterion": "2.3-06",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#29",
+ "tested_sha": "88b7a7d4c66ff6773dab5a0c265a87f4d89da2ac",
+ "command": "bash tests/acceptance/ledger/verify.sh",
+ "verified_by": "reviewer acceptance at the exact SHA (evidence/29-acceptance)",
+ "scope_note": "public-safe metadata only; private coordination logs are not copied",
+ "status": "pass",
+ "check_exit": 0
+}

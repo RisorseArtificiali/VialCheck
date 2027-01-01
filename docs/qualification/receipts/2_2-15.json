@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-15",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#21",
+ "tested_sha": "3e13b472b600c0180b0fd10c227e38eecc65eabc",
+ "command": "bash tests/acceptance/infer/verify.sh",
+ "verified_by": "merged PR #85's Verification section: at exact candidate 3e13b47 the public fixture builds fresh minimal and production capture pairs and checks BIR and WASM candidates, the ambiguous layout, one accepted repair, a stale repair against a different WASM artifact and a candidate outside the reported set; the independent verifier requires detection of an implementation applying source order after the caller disabled it",
+ "scope_note": "named public suite expressly executed with repair controls",
+ "status": "pass",
+ "check_exit": 0
+}

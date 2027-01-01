@@ -1,0 +1,11 @@
+{
+ "criterion": "2.3-03",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#28",
+ "tested_sha": "6adb766c17bfd5e5e1355ad72f54c8891fc9e432",
+ "command": "bash tests/acceptance/backend/verify.sh",
+ "verified_by": "merged PR #74's verification record: at exact candidate 6adb766 the FULL backend gate ran on Linux x86_64 with the real Talos interpreter (Lean 4.36.0, wasm-tools 1.251.0), the second backend exercised checked and rejected results with controls, and Wasmtime 52.0.1 reproduced the observation with Talos unavailable",
+ "scope_note": "command provenance explicit: the hosted CI leg of the same PR ran backend --fixture-only (no external Talos); this receipt rests on the PR-recorded full local run with operator-supplied Talos",
+ "status": "pass",
+ "check_exit": 0
+}

@@ -1,0 +1,10 @@
+{
+ "criterion": "2.2-26",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#25",
+ "tested_sha": "41deb056f13ce836534abc10656463ae2fe09b8e",
+ "command": "bash tests/acceptance/e7/verify.sh",
+ "verified_by": "reviewer acceptance at the exact SHA (ledger summary + preserved gate logs in evidence/25-acceptance)",
+ "scope_note": "tracked E7 report records the semantic differences and the machine-checked containment; u32 range obligations proven",
+ "outcome": "supported"
+}

@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-04",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#2",
+ "tested_sha": "b931e7f49b4efc4a714ce5431081174903805b45",
+ "command": "bash tests/acceptance/e1/verify.sh (tracked report: docs/contributors/e1.md)",
+ "verified_by": "tracked study report docs/contributors/e1.md at merged PR #63 commit b931e7f49b4e (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E1 report records recovery rates/cost for both profiles; renamed/optimized WASM layout explicitly reported unresolved, as the criterion allows",
+ "outcome": "supported"
+}

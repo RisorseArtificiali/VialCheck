@@ -1,0 +1,11 @@
+{
+ "criterion": "2.1-11",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#15",
+ "tested_sha": "f96eb5e31778db959a54ab6b16aefdad501b2fda",
+ "command": "bash tests/acceptance/build/verify.sh",
+ "verified_by": "merged PR #76's Verification section: at exact candidate f96eb5e3 the public tests/acceptance/build/verify.sh passed with a managed Blood bundle - native default, build-only and forced rebuild, literal delegated arguments, manifest precedence and reuse; negative cases preserve the prior receipt after a partial build and reject reuse after a source change; external prebuilt capture accepted, changed external store rejected",
+ "scope_note": "named public suite expressly executed with results",
+ "status": "pass",
+ "check_exit": 0
+}

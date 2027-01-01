@@ -1,0 +1,11 @@
+{
+ "criterion": "2.1-02",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#12",
+ "tested_sha": "dcd0428fc21b8a26823683baab9dafbab6bf06ed",
+ "command": "hosted CI 'PR' check on PR #72 head (tracked acceptance verifier: tests/acceptance/frontend/verify.sh)",
+ "verified_by": "merged PR #72: hosted CI workflow 'PR' run 52833892794 success on the exact head dcd0428fc21b; the green run proves its 'Frontend conformance' step executed tests/acceptance/frontend/verify.sh successfully",
+ "scope_note": "criterion gate itself executed by the hosted workflow (step-level, set -e); no local rerun claimed",
+ "status": "pass",
+ "check_exit": 0
+}

@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-18",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#22",
+ "tested_sha": "8a38b5a9117648fbb1cf778ac83c06d70e78abe0",
+ "command": "bash tests/acceptance/goals/verify.sh",
+ "verified_by": "merged PR #83's Verification section: at exact candidate 8a38b5a independent Linux acceptance compiled the original, unbounded and disconnected variants - identical reports on identical and reordered runs, preserved goal IDs on the disconnected function, the unbounded source producing a gap with all affected loop goal IDs, and rejection of a compiled Lean mutant omitting the gap; schema, source positions, input digests and duplicate-function rejection verified",
+ "scope_note": "named public suite expressly executed with a mutant control",
+ "status": "pass",
+ "check_exit": 0
+}

@@ -1,0 +1,10 @@
+{
+ "criterion": "2.5-16",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#46",
+ "tested_sha": "e34c34ca12e732460dc9c995f247963c9f138a18",
+ "command": "bash tests/acceptance/e13/verify.sh",
+ "verified_by": "independent reviewer acceptance at the exact SHA (evidence/46-acceptance)",
+ "scope_note": "tracked E13 report: deterministic vs assisted comparison complete, effort per origin, provisional premise trace; packaging-gap blocker recorded",
+ "outcome": "supported"
+}

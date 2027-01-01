@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-06",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#18",
+ "tested_sha": "5ac265b26f0f8827dba593e249d707b9c02c04e2",
+ "command": "bash tests/acceptance/approval/verify.sh",
+ "verified_by": "merged PR #82's Verification section: at exact candidate 5ac265b Lean checked the weak refund witness (state 7, refund 2) and proved the weak precondition unsatisfiable; the corrected specification rejects the refund with a boundary witness at 3; owner-approved fixture b3e1f8e4 with recorded specification and assumptions digests; independent Linux acceptance checked both proposal origins, independent edits and an unrelated obligation and detected a mutant approving changed assumptions",
+ "scope_note": "approval acceptance expressly executed at the exact candidate with owner-approved fixture digests recorded",
+ "status": "pass",
+ "check_exit": 0
+}

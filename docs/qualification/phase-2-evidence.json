@@ -1,0 +1,1763 @@
+{
+ "schema_version": 1,
+ "study": "phase-2-exit-evidence-assembly",
+ "assembly_note": "Public-safe preparation while #57 and final integration are pending: receipts are bound only to actually executed criterion gates - preserved acceptance records, tracked study reports at merged commits, hosted runs that provably executed the named gate, or exact-SHA local reruns; generic hosted-CI green on a merged head is retained as provenance, never as a criterion receipt; no criterion is inferred from issue closure; unresolved criteria and owner-deferred inputs are marked distinctly; the final candidate identity and the owner authorization to publish are pending. Private coordination inputs are not copied.",
+ "criteria_catalogue": {
+  "path": "approved-criteria-catalogue.json",
+  "sha256": "dc848e5af84c242bea886c1e3ce4f3ea5ce281fccd291563d51dfb8b003f51b7",
+  "note": "byte-identical copy of the approved catalogue; a non-synthetic index can reach ready only against this pinned digest"
+ },
+ "unresolved_criteria": {
+  "2.4-11": "measurement owner-deferred to #109 (quiet reference host); limits confirmed as thresholds, not results",
+  "2.7-07": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
+  "2.7-08": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
+  "2.7-09": "#57 full public Linux journey gate LIVE at candidate c9483fc (base bc1b300): 11-step flow with 4 digest threads asserted equal, recipient kernel replays accepted (bir+wasm), substituted-module and silent-premise controls present in the flow artifacts; complete journey record, fresh release rehearsal and independent review in progress - receipts bind from the reviewed record; the candidate identity stays pending until the actual complete journey record and independently checked distribution (exact version, inventory SHA, native inventory SHA, artifact sizes, distinct outstanding items) are present",
+  "2.7-10": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
+  "2.7-11": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision",
+  "2.7-12": "the exit audit's own criteria (2.7-10/11/12): final receipts recorded at the #58 integration rerun on the integrated revision"
+ },
+ "release_candidate": {
+  "pending": true,
+  "pending_reason": "final integrated candidate not yet designated (awaits #57 and final integration); identity contract: commit = the designated integrated candidate; tag = the exact rehearsal version from the actual release output, recorded as the INTENDED local tag only (no tag is created or published); inventory_sha256 = sha256 of the freshly produced top-level distribution inventory.json, which binds the entire artifact set and transitively the separately recorded native dependency/license inventory hash"
+ },
+ "owner_authorization": {
+  "approved": false,
+  "decision_ref": ""
+ },
+ "owner_deferred": [
+  {
+   "issue": 109,
+   "scope": "reference-host performance measurements (criterion 2.4-11)",
+   "link": "https://github.com/RisorseArtificiali/VialCheck/issues/109"
+  },
+  {
+   "issue": 110,
+   "scope": "actual blind agent executions",
+   "link": "https://github.com/RisorseArtificiali/VialCheck/issues/110"
+  },
+  {
+   "issue": 113,
+   "scope": "Apple Silicon onboarding qualification (macOS leg of 2.6-13)",
+   "link": "https://github.com/RisorseArtificiali/VialCheck/issues/113"
+  },
+  {
+   "issue": 70,
+   "scope": "final native release PR-check rehearsal (owner moved it out of the Phase 2 milestone; final release PR gate, distinct from any criterion pass)",
+   "link": "https://github.com/RisorseArtificiali/VialCheck/issues/70"
+  }
+ ],
+ "criteria": [
+  {
+   "id": "2.0-01",
+   "kind": "feature",
+   "issue": "#1",
+   "tested_sha": "3ddabb845b7ebc2cc13f96eb8cb62c3dac1601c3",
+   "command": "bash tests/acceptance/foundation/verify.sh",
+   "receipt": "receipts/2_0-01.json",
+   "receipt_sha256": "9ebf7abe05425ea3f9b9285c42e29eb218e496535a03803362b7511767080db3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-02",
+   "kind": "feature",
+   "issue": "#1",
+   "tested_sha": "3ddabb845b7ebc2cc13f96eb8cb62c3dac1601c3",
+   "command": "bash tests/acceptance/foundation/verify.sh",
+   "receipt": "receipts/2_0-02.json",
+   "receipt_sha256": "95f383b5d9e2cd135dff5b38e8f90d19cfc77439f522754e47e75d2aad382427",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-03",
+   "kind": "feature",
+   "issue": "#1",
+   "tested_sha": "3ddabb845b7ebc2cc13f96eb8cb62c3dac1601c3",
+   "command": "bash tests/acceptance/foundation/verify.sh",
+   "receipt": "receipts/2_0-03.json",
+   "receipt_sha256": "bb819d753652e3006a44503d09842ab1cea8722830f4d6b02751d811fd337d11",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-04",
+   "kind": "study",
+   "issue": "#2",
+   "tested_sha": "b931e7f49b4efc4a714ce5431081174903805b45",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e1/verify.sh (tracked report: docs/contributors/e1.md)",
+   "report": "receipts/2_0-04.json",
+   "report_sha256": "1241376f0d6fbb635fdb9ec66b8836be72fd9f8228a437439fabae773dca8f1c",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-05",
+   "kind": "study",
+   "issue": "#2",
+   "tested_sha": "b931e7f49b4efc4a714ce5431081174903805b45",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e1/verify.sh (tracked report: docs/contributors/e1.md)",
+   "report": "receipts/2_0-05.json",
+   "report_sha256": "79ca5b024afea0fbd391fc18313024593921bc0285848499e808f16a393e1213",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-06",
+   "kind": "study",
+   "issue": "#2",
+   "tested_sha": "b931e7f49b4efc4a714ce5431081174903805b45",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e1/verify.sh (tracked report: docs/contributors/e1.md)",
+   "report": "receipts/2_0-06.json",
+   "report_sha256": "6f299408014deaa62c58addaf18f1a5db41ccf2e797349eb6d6b6647b4d26fe2",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-07",
+   "kind": "study",
+   "issue": "#3",
+   "tested_sha": "cae901cbd3277f54b606271e08c2f890d3f79c9d",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e2/verify.sh (tracked report: docs/contributors/e2.md)",
+   "report": "receipts/2_0-07.json",
+   "report_sha256": "92711eff2c95550d6075f6b044b2abfd809b064b8e497a33a5212180e544f334",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-08",
+   "kind": "study",
+   "issue": "#3",
+   "tested_sha": "cae901cbd3277f54b606271e08c2f890d3f79c9d",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e2/verify.sh (tracked report: docs/contributors/e2.md)",
+   "report": "receipts/2_0-08.json",
+   "report_sha256": "dcdc2e8be416e8fb52e63262ef2a2cf8b2dbbdeaa18a2eb461adfec91c05a24a",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-09",
+   "kind": "study",
+   "issue": "#3",
+   "tested_sha": "cae901cbd3277f54b606271e08c2f890d3f79c9d",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e2/verify.sh (tracked report: docs/contributors/e2.md)",
+   "report": "receipts/2_0-09.json",
+   "report_sha256": "78d568c18b110e2dbd8a73d599dd9248d0b2e7c1366c2be0713c99281821130f",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-10",
+   "kind": "study",
+   "issue": "#4",
+   "tested_sha": "767f9123aed9b22e8ba29080fec12ffc2f65fb06",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e3/verify.sh (tracked report: docs/contributors/e3.md)",
+   "report": "receipts/2_0-10.json",
+   "report_sha256": "32c8757f029832e7a0c54617b8b770b71da10d2bbfef9be615b322a61535d016",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-11",
+   "kind": "study",
+   "issue": "#4",
+   "tested_sha": "767f9123aed9b22e8ba29080fec12ffc2f65fb06",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e3/verify.sh (tracked report: docs/contributors/e3.md)",
+   "report": "receipts/2_0-11.json",
+   "report_sha256": "62f66ca9de65cf32f8addfa14269c821eb9a3d3a472fefb383e11f31ab00bce1",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-12",
+   "kind": "study",
+   "issue": "#4",
+   "tested_sha": "767f9123aed9b22e8ba29080fec12ffc2f65fb06",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e3/verify.sh (tracked report: docs/contributors/e3.md)",
+   "report": "receipts/2_0-12.json",
+   "report_sha256": "ac24b5ed40cdd6641c8f10f38e2de4bd9ef799bcd0236b765728289dd9d6eb6a",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-13",
+   "kind": "study",
+   "issue": "#5",
+   "tested_sha": "b2789acbd05657dc6aa7fb20fda872b92eb79d46",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e4/verify.sh (tracked report: docs/contributors/e4.md)",
+   "report": "receipts/2_0-13.json",
+   "report_sha256": "9d7de02244e294c2a12b4ed3d7da44132292d295d437dd55482cac6fced10fd2",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-14",
+   "kind": "study",
+   "issue": "#5",
+   "tested_sha": "b2789acbd05657dc6aa7fb20fda872b92eb79d46",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e4/verify.sh (tracked report: docs/contributors/e4.md)",
+   "report": "receipts/2_0-14.json",
+   "report_sha256": "ed2e4bbe5050cb8482be24676d55774886f9ec59d7ab139fba647066f01ed942",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-15",
+   "kind": "study",
+   "issue": "#5",
+   "tested_sha": "b2789acbd05657dc6aa7fb20fda872b92eb79d46",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e4/verify.sh (tracked report: docs/contributors/e4.md)",
+   "report": "receipts/2_0-15.json",
+   "report_sha256": "f5471ceedd921f0d9aec8c3a902199ac16b3afe4c991f5106fb0fbd2d9ff64d5",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-16",
+   "kind": "study",
+   "issue": "#6",
+   "tested_sha": "40a4d4955065f309d84c058a7859329422f92098",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e5/verify.sh (tracked report: docs/contributors/e5.md)",
+   "report": "receipts/2_0-16.json",
+   "report_sha256": "d403ff71515748cafea0524eec53eb908c2d63d7141b20b0e914f8fcca858cde",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-17",
+   "kind": "study",
+   "issue": "#6",
+   "tested_sha": "40a4d4955065f309d84c058a7859329422f92098",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e5/verify.sh (tracked report: docs/contributors/e5.md)",
+   "report": "receipts/2_0-17.json",
+   "report_sha256": "7a46272a3e2143fb36c38d5c33855b9c46fa379b03801476ac0b192e89f2f14b",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-18",
+   "kind": "study",
+   "issue": "#6",
+   "tested_sha": "40a4d4955065f309d84c058a7859329422f92098",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e5/verify.sh (tracked report: docs/contributors/e5.md)",
+   "report": "receipts/2_0-18.json",
+   "report_sha256": "7f49aada315f4c2e3252c7a49db9c43a589b4aeb36657286adcc43a219d4f913",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-19",
+   "kind": "study",
+   "issue": "#7",
+   "tested_sha": "be3c87b5730bebe55adb2f61a6acdb6b0f9cd505",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e6/verify.sh (tracked report: docs/contributors/e6.md)",
+   "report": "receipts/2_0-19.json",
+   "report_sha256": "35fa10f1b128b793b3e07dab02dad160aef869a0ff92eb4715a9be16764161af",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-20",
+   "kind": "study",
+   "issue": "#7",
+   "tested_sha": "be3c87b5730bebe55adb2f61a6acdb6b0f9cd505",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e6/verify.sh (tracked report: docs/contributors/e6.md)",
+   "report": "receipts/2_0-20.json",
+   "report_sha256": "f3953ae2bbe82a88fb72d823f1d91b78a7755860b2f381c4c1678452f704406a",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-21",
+   "kind": "study",
+   "issue": "#7",
+   "tested_sha": "be3c87b5730bebe55adb2f61a6acdb6b0f9cd505",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e6/verify.sh (tracked report: docs/contributors/e6.md)",
+   "report": "receipts/2_0-21.json",
+   "report_sha256": "5e8651a241e081a580dede24ff00b40a75c668c8b465fd108d36ee33ae448ffb",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.0-22",
+   "kind": "feature",
+   "issue": "#8",
+   "tested_sha": "d79c8fbceda102d4630c14ff03dfd3de1b6ef2de",
+   "command": "bash tests/acceptance/ci/verify.sh",
+   "receipt": "receipts/2_0-22.json",
+   "receipt_sha256": "e306de261d46ba0597d5a772e95c1f74feed4daf2cf007e1bd8b5626aa1886f4",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-23",
+   "kind": "feature",
+   "issue": "#8",
+   "tested_sha": "d79c8fbceda102d4630c14ff03dfd3de1b6ef2de",
+   "command": "bash tests/acceptance/ci/verify.sh",
+   "receipt": "receipts/2_0-23.json",
+   "receipt_sha256": "bca8cf06c6bee3ac19d8b2996301366f19b83e5b78befaaed727a7c0e875a360",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-24",
+   "kind": "feature",
+   "issue": "#8",
+   "tested_sha": "d79c8fbceda102d4630c14ff03dfd3de1b6ef2de",
+   "command": "bash tests/acceptance/ci/verify.sh",
+   "receipt": "receipts/2_0-24.json",
+   "receipt_sha256": "0ec88e8ef877371bce26b65469e1f608a0673c80b7ae7d85af2c4e168953b062",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-25",
+   "kind": "feature",
+   "issue": "#9",
+   "tested_sha": "88852f36af25bc87e2bcce8d3c6ace8d3df62330",
+   "command": "bash tests/acceptance/capture/verify.sh",
+   "receipt": "receipts/2_0-25.json",
+   "receipt_sha256": "ca3e4706087dfe2f9ad7ee8bea6dd99a650246d1518c1c7c3d42ff62ba541df3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-26",
+   "kind": "feature",
+   "issue": "#9",
+   "tested_sha": "88852f36af25bc87e2bcce8d3c6ace8d3df62330",
+   "command": "bash tests/acceptance/capture/verify.sh",
+   "receipt": "receipts/2_0-26.json",
+   "receipt_sha256": "9271bc86915948e2814a04fcb6cfaaf26d98a12d4ac00f8e93e8be45717596aa",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-27",
+   "kind": "feature",
+   "issue": "#9",
+   "tested_sha": "88852f36af25bc87e2bcce8d3c6ace8d3df62330",
+   "command": "bash tests/acceptance/capture/verify.sh",
+   "receipt": "receipts/2_0-27.json",
+   "receipt_sha256": "41ee6574b4fbd3452e4a993c30128ca7ada52d5e8d07fd5c70c725dd961a5ba4",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-28",
+   "kind": "feature",
+   "issue": "#10",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/runtime/verify.sh",
+   "receipt": "receipts/2_0-28.json",
+   "receipt_sha256": "b60fa61a33874a95b22d744037bf6018346ac29811405eb570dde33e33440ded",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-29",
+   "kind": "feature",
+   "issue": "#10",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/runtime/verify.sh",
+   "receipt": "receipts/2_0-29.json",
+   "receipt_sha256": "7beef67d91ed86ed478ac15e8769d2895d6cf7eb29b6f6143fcc9a6cb1e63144",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-30",
+   "kind": "feature",
+   "issue": "#10",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/runtime/verify.sh",
+   "receipt": "receipts/2_0-30.json",
+   "receipt_sha256": "c29e9b212a91baa236850168dcf88a66b5ae86946d2384520cd76d04de79c0b6",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-31",
+   "kind": "feature",
+   "issue": "#11",
+   "tested_sha": "43a0d7fbb0abde7b00820b5b026f40851c592cdf",
+   "command": "bash tests/acceptance/parity/verify.sh",
+   "receipt": "receipts/2_0-31.json",
+   "receipt_sha256": "ee96b64fd6c9370ae037ed528663377b4606338f71fa245eff6f8e88fa96ec2a",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-32",
+   "kind": "feature",
+   "issue": "#11",
+   "tested_sha": "43a0d7fbb0abde7b00820b5b026f40851c592cdf",
+   "command": "bash tests/acceptance/parity/verify.sh",
+   "receipt": "receipts/2_0-32.json",
+   "receipt_sha256": "d47f3942d0088eb2f27aa949f875182f6c9c25a97395f0acdeb06f284bd7e65c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.0-33",
+   "kind": "feature",
+   "issue": "#11",
+   "tested_sha": "43a0d7fbb0abde7b00820b5b026f40851c592cdf",
+   "command": "bash tests/acceptance/parity/verify.sh",
+   "receipt": "receipts/2_0-33.json",
+   "receipt_sha256": "9b9be06e3541d71803df5d8bf891e27c317c9439b2ab4a3f6d887ee670a96e6e",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-01",
+   "kind": "feature",
+   "issue": "#12",
+   "tested_sha": "dcd0428fc21b8a26823683baab9dafbab6bf06ed",
+   "command": "hosted CI 'PR' check on PR #72 head (tracked acceptance verifier: tests/acceptance/frontend/verify.sh)",
+   "receipt": "receipts/2_1-01.json",
+   "receipt_sha256": "f055add2ef181171744f3fb54475f4f3925fa49e2f051781b4dee4b1beb12785",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-02",
+   "kind": "feature",
+   "issue": "#12",
+   "tested_sha": "dcd0428fc21b8a26823683baab9dafbab6bf06ed",
+   "command": "hosted CI 'PR' check on PR #72 head (tracked acceptance verifier: tests/acceptance/frontend/verify.sh)",
+   "receipt": "receipts/2_1-02.json",
+   "receipt_sha256": "6ae22ad04d6601aae3b8221cad3b5870eb62fd9262ea0bbb4e889153c5f08ac5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-03",
+   "kind": "feature",
+   "issue": "#12",
+   "tested_sha": "dcd0428fc21b8a26823683baab9dafbab6bf06ed",
+   "command": "hosted CI 'PR' check on PR #72 head (tracked acceptance verifier: tests/acceptance/frontend/verify.sh)",
+   "receipt": "receipts/2_1-03.json",
+   "receipt_sha256": "bb12ce68dea67f1c1e891d5af7e1747a5c58942f5516849507def6a2c2a18af3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-04",
+   "kind": "feature",
+   "issue": "#13",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/tools/verify.sh STOCK INSTRUMENTED STD_STORE",
+   "receipt": "receipts/2_1-04.json",
+   "receipt_sha256": "6dfadfe47f81851c7c3da07d461ac756244ec2d434949bdafa8e89f03a3184c2",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-05",
+   "kind": "feature",
+   "issue": "#13",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/tools/verify.sh STOCK INSTRUMENTED STD_STORE",
+   "receipt": "receipts/2_1-05.json",
+   "receipt_sha256": "167f3689b4db4d7c6471c45dae77ef507418572f804df72a9b4a53a97d7cc101",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-06",
+   "kind": "feature",
+   "issue": "#13",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/tools/verify.sh STOCK INSTRUMENTED STD_STORE",
+   "receipt": "receipts/2_1-06.json",
+   "receipt_sha256": "4a9c273d104e0cd39064c590b385a5e85164a11336d967cc4209ebe6614e7fec",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-07",
+   "kind": "feature",
+   "issue": "#14",
+   "tested_sha": "05ff533664d0ebedd6b28bdcde121ee116a8b90b",
+   "command": "bash tests/acceptance/config/verify.sh",
+   "receipt": "receipts/2_1-07.json",
+   "receipt_sha256": "100107ce4b74098352ed35b27bcde69854a66952de0b66e8f4e9039c88785c68",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-08",
+   "kind": "feature",
+   "issue": "#14",
+   "tested_sha": "05ff533664d0ebedd6b28bdcde121ee116a8b90b",
+   "command": "bash tests/acceptance/config/verify.sh",
+   "receipt": "receipts/2_1-08.json",
+   "receipt_sha256": "0f66567249b5e0dce82f50f9f3050f4dab35a902f9c5de8404a506a00a15d8fb",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-09",
+   "kind": "feature",
+   "issue": "#14",
+   "tested_sha": "05ff533664d0ebedd6b28bdcde121ee116a8b90b",
+   "command": "bash tests/acceptance/config/verify.sh",
+   "receipt": "receipts/2_1-09.json",
+   "receipt_sha256": "cb75986314864aef9cb941c6ec6b5ea74705b4833b8d7bf9e3239cbdef516e09",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-10",
+   "kind": "feature",
+   "issue": "#15",
+   "tested_sha": "f96eb5e31778db959a54ab6b16aefdad501b2fda",
+   "command": "bash tests/acceptance/build/verify.sh",
+   "receipt": "receipts/2_1-10.json",
+   "receipt_sha256": "8ada765214ce458397c2f807f33961c302c5d53e608b073ba5e1c9629795e7dc",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-11",
+   "kind": "feature",
+   "issue": "#15",
+   "tested_sha": "f96eb5e31778db959a54ab6b16aefdad501b2fda",
+   "command": "bash tests/acceptance/build/verify.sh",
+   "receipt": "receipts/2_1-11.json",
+   "receipt_sha256": "2ba73032a75bd64278beb95943fa32bb0181801a36fd636b006dc071a314bf35",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-12",
+   "kind": "feature",
+   "issue": "#15",
+   "tested_sha": "f96eb5e31778db959a54ab6b16aefdad501b2fda",
+   "command": "bash tests/acceptance/build/verify.sh",
+   "receipt": "receipts/2_1-12.json",
+   "receipt_sha256": "2c830b67510cde44d0d8921a9b6692aaa81a1a5e39d6fc9c1a3f56288726f858",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-13",
+   "kind": "feature",
+   "issue": "#16",
+   "tested_sha": "eb2e94c4a4b9ed601d296b380e17c852f60bb689",
+   "command": "bash tests/acceptance/assess/verify.sh",
+   "receipt": "receipts/2_1-13.json",
+   "receipt_sha256": "0669bcbd6cd738a70e52b785e5cb393feeecb095c8612cf5af8c656b2f4ab100",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-14",
+   "kind": "feature",
+   "issue": "#16",
+   "tested_sha": "eb2e94c4a4b9ed601d296b380e17c852f60bb689",
+   "command": "bash tests/acceptance/assess/verify.sh",
+   "receipt": "receipts/2_1-14.json",
+   "receipt_sha256": "a3ee6f8893a49b96cdcb4e4cef7d2394333799fd645d91109aab2898bf3fa324",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.1-15",
+   "kind": "feature",
+   "issue": "#16",
+   "tested_sha": "eb2e94c4a4b9ed601d296b380e17c852f60bb689",
+   "command": "bash tests/acceptance/assess/verify.sh",
+   "receipt": "receipts/2_1-15.json",
+   "receipt_sha256": "b28f77233a0ee852e51d05a8566501b2a152736c93d19832ec72064581dfdf84",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-01",
+   "kind": "feature",
+   "issue": "#17",
+   "tested_sha": "ebe6359c56f741af5808f53b604345ba197b6171",
+   "command": "bash tests/acceptance/spec/verify.sh",
+   "receipt": "receipts/2_2-01.json",
+   "receipt_sha256": "0555ad0ef7971c24e100571255f9c0ca77cfbf65715727d21e137a48634e8303",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-02",
+   "kind": "feature",
+   "issue": "#17",
+   "tested_sha": "ebe6359c56f741af5808f53b604345ba197b6171",
+   "command": "bash tests/acceptance/spec/verify.sh",
+   "receipt": "receipts/2_2-02.json",
+   "receipt_sha256": "2b62437f713d9e677a98a799e9bfb97043428fa9bd21566b03f21a19297753f5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-03",
+   "kind": "feature",
+   "issue": "#17",
+   "tested_sha": "ebe6359c56f741af5808f53b604345ba197b6171",
+   "command": "bash tests/acceptance/spec/verify.sh",
+   "receipt": "receipts/2_2-03.json",
+   "receipt_sha256": "91d3e3b967ee97e05471fa7c6686a38ad1234b904cd25a5aa8343dddb5100ec9",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-04",
+   "kind": "feature",
+   "issue": "#18",
+   "tested_sha": "5ac265b26f0f8827dba593e249d707b9c02c04e2",
+   "command": "bash tests/acceptance/approval/verify.sh",
+   "receipt": "receipts/2_2-04.json",
+   "receipt_sha256": "0f5a5b2c83c1de189b6ae2675b0b8f2446742ece664d00430129fe133b71799f",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-05",
+   "kind": "feature",
+   "issue": "#18",
+   "tested_sha": "5ac265b26f0f8827dba593e249d707b9c02c04e2",
+   "command": "bash tests/acceptance/approval/verify.sh",
+   "receipt": "receipts/2_2-05.json",
+   "receipt_sha256": "cbdb3b4ac66c93275de052fc19da565c1d5efbf3276d603e247089b63a1dcc4c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-06",
+   "kind": "feature",
+   "issue": "#18",
+   "tested_sha": "5ac265b26f0f8827dba593e249d707b9c02c04e2",
+   "command": "bash tests/acceptance/approval/verify.sh",
+   "receipt": "receipts/2_2-06.json",
+   "receipt_sha256": "2327aa1e9fedee8bf8d83d0ae1c74195696397d94e076819422a6cbedcb8dd79",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-07",
+   "kind": "feature",
+   "issue": "#19",
+   "tested_sha": "653d478e0a4296b16e0b5c6ee067362a945f4521",
+   "command": "bash tests/acceptance/scope/verify.sh",
+   "receipt": "receipts/2_2-07.json",
+   "receipt_sha256": "70c2df7cc091858e1b3776690f71649ac093e29382240ac90417d5093d4886a9",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-08",
+   "kind": "feature",
+   "issue": "#19",
+   "tested_sha": "653d478e0a4296b16e0b5c6ee067362a945f4521",
+   "command": "bash tests/acceptance/scope/verify.sh",
+   "receipt": "receipts/2_2-08.json",
+   "receipt_sha256": "66feb2d9c1f874540e58929fa38f7d3fc63a29b9194d2b6cc3ed5edbdb9cb799",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-09",
+   "kind": "feature",
+   "issue": "#19",
+   "tested_sha": "653d478e0a4296b16e0b5c6ee067362a945f4521",
+   "command": "bash tests/acceptance/scope/verify.sh",
+   "receipt": "receipts/2_2-09.json",
+   "receipt_sha256": "eb10edd8f5b004cf62717264b210c1d73da75fdaf043959cb47cce23acf858d8",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-10",
+   "kind": "feature",
+   "issue": "#20",
+   "tested_sha": "cdfc7b4144a842c419cee6ba65b3392878410c64",
+   "command": "bash tests/acceptance/map/verify.sh",
+   "receipt": "receipts/2_2-10.json",
+   "receipt_sha256": "84c1d7a877804268aace9b9e686224d83e5640ff4d30908fab0f3cddf72bbcc3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-11",
+   "kind": "feature",
+   "issue": "#20",
+   "tested_sha": "cdfc7b4144a842c419cee6ba65b3392878410c64",
+   "command": "bash tests/acceptance/map/verify.sh",
+   "receipt": "receipts/2_2-11.json",
+   "receipt_sha256": "f40d85eb9270be4cce4c72cc02e58bfe979679db8c619e7225e390dabd299ccf",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-12",
+   "kind": "feature",
+   "issue": "#20",
+   "tested_sha": "cdfc7b4144a842c419cee6ba65b3392878410c64",
+   "command": "bash tests/acceptance/map/verify.sh",
+   "receipt": "receipts/2_2-12.json",
+   "receipt_sha256": "172ef386678effbfcc23dacbf19767e047f90bcb62e0092c01856724d384d23e",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-13",
+   "kind": "feature",
+   "issue": "#21",
+   "tested_sha": "3e13b472b600c0180b0fd10c227e38eecc65eabc",
+   "command": "bash tests/acceptance/infer/verify.sh",
+   "receipt": "receipts/2_2-13.json",
+   "receipt_sha256": "3b93d134b056225803e5705d82753ff9a2c4d45edb2e027af31ef018ade3c09c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-14",
+   "kind": "feature",
+   "issue": "#21",
+   "tested_sha": "3e13b472b600c0180b0fd10c227e38eecc65eabc",
+   "command": "bash tests/acceptance/infer/verify.sh",
+   "receipt": "receipts/2_2-14.json",
+   "receipt_sha256": "590ca3ad243fd70edd1f4e5d5238e78d988ffba9e2478ebe588e53af3e288f3c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-15",
+   "kind": "feature",
+   "issue": "#21",
+   "tested_sha": "3e13b472b600c0180b0fd10c227e38eecc65eabc",
+   "command": "bash tests/acceptance/infer/verify.sh",
+   "receipt": "receipts/2_2-15.json",
+   "receipt_sha256": "2f925b32890c8dc6f8694ecacc68629bd3eb5b10a4c11f7aeec594245595b1a3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-16",
+   "kind": "feature",
+   "issue": "#22",
+   "tested_sha": "8a38b5a9117648fbb1cf778ac83c06d70e78abe0",
+   "command": "bash tests/acceptance/goals/verify.sh",
+   "receipt": "receipts/2_2-16.json",
+   "receipt_sha256": "eb5a37152409271555de5a7c8868a63f9a30fb73b85715b7f5102b3776cbce8d",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-17",
+   "kind": "feature",
+   "issue": "#22",
+   "tested_sha": "8a38b5a9117648fbb1cf778ac83c06d70e78abe0",
+   "command": "bash tests/acceptance/goals/verify.sh",
+   "receipt": "receipts/2_2-17.json",
+   "receipt_sha256": "22fb0660a190de024daa91514abcb7020ca9bc129a1b8c8265d58a21818589b4",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-18",
+   "kind": "feature",
+   "issue": "#22",
+   "tested_sha": "8a38b5a9117648fbb1cf778ac83c06d70e78abe0",
+   "command": "bash tests/acceptance/goals/verify.sh",
+   "receipt": "receipts/2_2-18.json",
+   "receipt_sha256": "86875daa612817097d65eaa6d515cabe15d0c7cafcdae6d0d86fed342871ef52",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-19",
+   "kind": "feature",
+   "issue": "#23",
+   "tested_sha": "c8c8bdc4ee5bc46f0acd1a926cab4fc49a5bf3ad",
+   "command": "bash tests/acceptance/tactics/verify.sh",
+   "receipt": "receipts/2_2-19.json",
+   "receipt_sha256": "0395bb50108ae444eea2178cf8c888192ab9a30f5b323fb0ec428140fd06bdae",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-20",
+   "kind": "feature",
+   "issue": "#23",
+   "tested_sha": "c8c8bdc4ee5bc46f0acd1a926cab4fc49a5bf3ad",
+   "command": "bash tests/acceptance/tactics/verify.sh",
+   "receipt": "receipts/2_2-20.json",
+   "receipt_sha256": "0d886941cb35e91257092feacd804ebad8d77ea9f622227ba1e85239bc6640f0",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-21",
+   "kind": "feature",
+   "issue": "#23",
+   "tested_sha": "c8c8bdc4ee5bc46f0acd1a926cab4fc49a5bf3ad",
+   "command": "bash tests/acceptance/tactics/verify.sh",
+   "receipt": "receipts/2_2-21.json",
+   "receipt_sha256": "05b435b06781fc9e52e5204bcf236652ecd57381a954112094441e047bd0a026",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-22",
+   "kind": "feature",
+   "issue": "#24",
+   "tested_sha": "3703dcd19b6b852ddfe78ef4ae10bb201c1c6644",
+   "command": "bash tests/acceptance/userproof/verify.sh",
+   "receipt": "receipts/2_2-22.json",
+   "receipt_sha256": "8b7446926773b2d742d180a65da7bb730876da122f6201b5c6e22b51512af5be",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-23",
+   "kind": "feature",
+   "issue": "#24",
+   "tested_sha": "3703dcd19b6b852ddfe78ef4ae10bb201c1c6644",
+   "command": "bash tests/acceptance/userproof/verify.sh",
+   "receipt": "receipts/2_2-23.json",
+   "receipt_sha256": "b3260abb83bff2fd57ab5bb6de0fb4d098d939c300cf376bb9077db14152588a",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-24",
+   "kind": "feature",
+   "issue": "#24",
+   "tested_sha": "3703dcd19b6b852ddfe78ef4ae10bb201c1c6644",
+   "command": "bash tests/acceptance/userproof/verify.sh",
+   "receipt": "receipts/2_2-24.json",
+   "receipt_sha256": "2c5558fcafe4a503347c11e0ca4b6c4163f35f70bf014bcdd0d0697cabb7428b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.2-25",
+   "kind": "study",
+   "issue": "#25",
+   "tested_sha": "41deb056f13ce836534abc10656463ae2fe09b8e",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e7/verify.sh",
+   "report": "receipts/2_2-25.json",
+   "report_sha256": "a2a9fb4d677b25877a8398ca39fbbba18491202bf746409e8dc2fd5ae98476bb",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-26",
+   "kind": "study",
+   "issue": "#25",
+   "tested_sha": "41deb056f13ce836534abc10656463ae2fe09b8e",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e7/verify.sh",
+   "report": "receipts/2_2-26.json",
+   "report_sha256": "e9074b882146af983af1d3e6413cac59cb01397c30a9a04c8729ffa052b9d630",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-27",
+   "kind": "study",
+   "issue": "#25",
+   "tested_sha": "41deb056f13ce836534abc10656463ae2fe09b8e",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e7/verify.sh",
+   "report": "receipts/2_2-27.json",
+   "report_sha256": "3459c0d71be062bd2cbf9a07f8fd707b43001e372e6c3232e35660657438ff1c",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-28",
+   "kind": "study",
+   "issue": "#26",
+   "tested_sha": "a718668ec25bb17f66856c65d8de519caf354874",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e8/verify.sh",
+   "report": "receipts/2_2-28.json",
+   "report_sha256": "c9e3300345f14563eadefe28d9255df10460771e5f317c879f55d2ebb2c8fbce",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-29",
+   "kind": "study",
+   "issue": "#26",
+   "tested_sha": "a718668ec25bb17f66856c65d8de519caf354874",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e8/verify.sh",
+   "report": "receipts/2_2-29.json",
+   "report_sha256": "91b1face83cfd2464290c251141b541084871f2be6edf37d2db1c195f813938e",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-30",
+   "kind": "study",
+   "issue": "#26",
+   "tested_sha": "a718668ec25bb17f66856c65d8de519caf354874",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e8/verify.sh",
+   "report": "receipts/2_2-30.json",
+   "report_sha256": "2b5f69f529d92fb0887898b39a51425f784e49d871dad728694ef62893713161",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-31",
+   "kind": "study",
+   "issue": "#27",
+   "tested_sha": "f59999b576bc95011d04d5af6fc807413f11af56",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e9/verify.sh",
+   "report": "receipts/2_2-31.json",
+   "report_sha256": "8d2e63ac13b92f909ccbc27cee2e19e837c7c66e5063b18e5f2406ef45e315f3",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-32",
+   "kind": "study",
+   "issue": "#27",
+   "tested_sha": "f59999b576bc95011d04d5af6fc807413f11af56",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e9/verify.sh",
+   "report": "receipts/2_2-32.json",
+   "report_sha256": "1772d11912e0673f625109ed243e9418efdce103ca321f1cbd61197adc1d19f4",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.2-33",
+   "kind": "study",
+   "issue": "#27",
+   "tested_sha": "f59999b576bc95011d04d5af6fc807413f11af56",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e9/verify.sh",
+   "report": "receipts/2_2-33.json",
+   "report_sha256": "aa0a4fbd27a6265bcc38e07d39286242e75dd12efdfbd2272343149499b2d70d",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.3-01",
+   "kind": "feature",
+   "issue": "#28",
+   "tested_sha": "6adb766c17bfd5e5e1355ad72f54c8891fc9e432",
+   "command": "bash tests/acceptance/backend/verify.sh",
+   "receipt": "receipts/2_3-01.json",
+   "receipt_sha256": "008446cc5ff5c38c76f69921786eeef519e12d04a9f00248c6d5dc61dd1cd966",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-02",
+   "kind": "feature",
+   "issue": "#28",
+   "tested_sha": "6adb766c17bfd5e5e1355ad72f54c8891fc9e432",
+   "command": "bash tests/acceptance/backend/verify.sh",
+   "receipt": "receipts/2_3-02.json",
+   "receipt_sha256": "94a1f86626e283b29813c930753d4cb38df703fe554c16430242ad7501c438e8",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-03",
+   "kind": "feature",
+   "issue": "#28",
+   "tested_sha": "6adb766c17bfd5e5e1355ad72f54c8891fc9e432",
+   "command": "bash tests/acceptance/backend/verify.sh",
+   "receipt": "receipts/2_3-03.json",
+   "receipt_sha256": "9813fa379e55cee415b91228237049e6ecdc7cef5532d1159bbdbf285bd43aa9",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-04",
+   "kind": "feature",
+   "issue": "#29",
+   "tested_sha": "88b7a7d4c66ff6773dab5a0c265a87f4d89da2ac",
+   "command": "bash tests/acceptance/ledger/verify.sh",
+   "receipt": "receipts/2_3-04.json",
+   "receipt_sha256": "92da094d1a1e6dee0269e11deafeb158243c41b87740311f02f8f1a3d3cd6452",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-05",
+   "kind": "feature",
+   "issue": "#29",
+   "tested_sha": "88b7a7d4c66ff6773dab5a0c265a87f4d89da2ac",
+   "command": "bash tests/acceptance/ledger/verify.sh",
+   "receipt": "receipts/2_3-05.json",
+   "receipt_sha256": "7ff6b4c6bfb4cb0d473cf8b8ad7c75de7dde0982a9e3da16aaf94efdec5f6c8f",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-06",
+   "kind": "feature",
+   "issue": "#29",
+   "tested_sha": "88b7a7d4c66ff6773dab5a0c265a87f4d89da2ac",
+   "command": "bash tests/acceptance/ledger/verify.sh",
+   "receipt": "receipts/2_3-06.json",
+   "receipt_sha256": "33d50d8d25068457a9b98876fa2dd0591d815d4c3a54c86d5447bdb2dc8f00f7",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-07",
+   "kind": "feature",
+   "issue": "#30",
+   "tested_sha": "247074524a9c9db99b8e8665f836cad21078c09d",
+   "command": "bash tests/acceptance/replay/verify.sh",
+   "receipt": "receipts/2_3-07.json",
+   "receipt_sha256": "bcef133317ad9895241fd09c54404b9d5a491fac8e872011247db03cda94ba61",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-08",
+   "kind": "feature",
+   "issue": "#30",
+   "tested_sha": "247074524a9c9db99b8e8665f836cad21078c09d",
+   "command": "bash tests/acceptance/replay/verify.sh",
+   "receipt": "receipts/2_3-08.json",
+   "receipt_sha256": "15459fe333634bc2d7b8bd54abe61bcc4a5ed410a86571e24199f189148d6e00",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-09",
+   "kind": "feature",
+   "issue": "#30",
+   "tested_sha": "247074524a9c9db99b8e8665f836cad21078c09d",
+   "command": "bash tests/acceptance/replay/verify.sh",
+   "receipt": "receipts/2_3-09.json",
+   "receipt_sha256": "9f47ab233feb9b3fb82e08f7d6bbf60e596d71879d86d4486fd69a58f3350473",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-10",
+   "kind": "feature",
+   "issue": "#31",
+   "tested_sha": "8fd1a7face15b7c7f9fa85b17c028ce3a4db5ad9",
+   "command": "bash tests/acceptance/effects/verify.sh",
+   "receipt": "receipts/2_3-10.json",
+   "receipt_sha256": "86ad7e63d59f65166cf71ca8aafc51ff27c719507d193648d4da18e12d6a850e",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-11",
+   "kind": "feature",
+   "issue": "#31",
+   "tested_sha": "8fd1a7face15b7c7f9fa85b17c028ce3a4db5ad9",
+   "command": "bash tests/acceptance/effects/verify.sh",
+   "receipt": "receipts/2_3-11.json",
+   "receipt_sha256": "7500e61b450099d415aba4db249d1f7bbe8136e97e436e262e7234d47941589c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-12",
+   "kind": "feature",
+   "issue": "#31",
+   "tested_sha": "8fd1a7face15b7c7f9fa85b17c028ce3a4db5ad9",
+   "command": "bash tests/acceptance/effects/verify.sh",
+   "receipt": "receipts/2_3-12.json",
+   "receipt_sha256": "362856c2d62bd25de335b675ad867596110b67432c194304b5c0e0abd309122a",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-13",
+   "kind": "feature",
+   "issue": "#32",
+   "tested_sha": "371afd26fe6a0e56ef8c7c120667c3aa34dcce19",
+   "command": "bash tests/acceptance/progress/verify.sh",
+   "receipt": "receipts/2_3-13.json",
+   "receipt_sha256": "4b9e6696f9c524fa48b29c087176009f1f980dc7f4d64099069f7ab74e183f2c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-14",
+   "kind": "feature",
+   "issue": "#32",
+   "tested_sha": "371afd26fe6a0e56ef8c7c120667c3aa34dcce19",
+   "command": "bash tests/acceptance/progress/verify.sh",
+   "receipt": "receipts/2_3-14.json",
+   "receipt_sha256": "3547b1265684a6b882cfa594af82ffa86fb886065f7c2184cb4dd3bf8aca9a95",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-15",
+   "kind": "feature",
+   "issue": "#32",
+   "tested_sha": "371afd26fe6a0e56ef8c7c120667c3aa34dcce19",
+   "command": "bash tests/acceptance/progress/verify.sh",
+   "receipt": "receipts/2_3-15.json",
+   "receipt_sha256": "ff54fc8bd5c604a9ce94e4331a52f6bfbb399ba2ec74a1efe9e5e40afaa594a6",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-16",
+   "kind": "feature",
+   "issue": "#33",
+   "tested_sha": "d7240ca7b08b5528b3910b191bbf724b2405f820",
+   "command": "bash tests/acceptance/trust/verify.sh",
+   "receipt": "receipts/2_3-16.json",
+   "receipt_sha256": "bd9644a8580332b4835f618dbe8fcacdba99afd2824ee4fc6a3b95be12442ea3",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-17",
+   "kind": "feature",
+   "issue": "#33",
+   "tested_sha": "d7240ca7b08b5528b3910b191bbf724b2405f820",
+   "command": "bash tests/acceptance/trust/verify.sh",
+   "receipt": "receipts/2_3-17.json",
+   "receipt_sha256": "89d744acae866b6d49e023a583bbc2ce8068cf57ec1cd3f34526f7581c442233",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-18",
+   "kind": "feature",
+   "issue": "#33",
+   "tested_sha": "d7240ca7b08b5528b3910b191bbf724b2405f820",
+   "command": "bash tests/acceptance/trust/verify.sh",
+   "receipt": "receipts/2_3-18.json",
+   "receipt_sha256": "f621005d3a7e0401a9d0291b92fdfb947624560357f9eddb6b3dc1ba17e94a59",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.3-19",
+   "kind": "study",
+   "issue": "#34",
+   "tested_sha": "176c3b8de27bec54bd867aa80564d7167a120b80",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e10/verify.sh",
+   "report": "receipts/2_3-19.json",
+   "report_sha256": "edac04357db9c502c7baeb16e22db4d1f8f594552d0f9d2deaab2aa5fcfc91d2",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.3-20",
+   "kind": "study",
+   "issue": "#34",
+   "tested_sha": "176c3b8de27bec54bd867aa80564d7167a120b80",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e10/verify.sh",
+   "report": "receipts/2_3-20.json",
+   "report_sha256": "d2e1a6ccb95b165a0b0ffd007d64dade9b2cc4ec6f38a921c0e1b55532d5cbe9",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.3-21",
+   "kind": "study",
+   "issue": "#34",
+   "tested_sha": "176c3b8de27bec54bd867aa80564d7167a120b80",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e10/verify.sh",
+   "report": "receipts/2_3-21.json",
+   "report_sha256": "134d6032b39916cd38aad37fe6693efb46db64384b42404d4c064da01140758a",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.4-01",
+   "kind": "feature",
+   "issue": "#35",
+   "tested_sha": "2363a9a192a2613d6e77fdf2e0714cef7c1897fa",
+   "command": "bash tests/acceptance/cache/verify.sh",
+   "receipt": "receipts/2_4-01.json",
+   "receipt_sha256": "78b0e2f680e416578defe42041bae5a5ffbf739d11d551a0777e1304330225bc",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-02",
+   "kind": "feature",
+   "issue": "#35",
+   "tested_sha": "2363a9a192a2613d6e77fdf2e0714cef7c1897fa",
+   "command": "bash tests/acceptance/cache/verify.sh",
+   "receipt": "receipts/2_4-02.json",
+   "receipt_sha256": "273fa58fe8dae9a397fefb09e7ff46f47285965a990a6588f01cd99c63d9f54b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-03",
+   "kind": "feature",
+   "issue": "#35",
+   "tested_sha": "2363a9a192a2613d6e77fdf2e0714cef7c1897fa",
+   "command": "bash tests/acceptance/cache/verify.sh",
+   "receipt": "receipts/2_4-03.json",
+   "receipt_sha256": "74fa829a26e3598dcb4252092fb6f069d7a956f1f2724bd8ccab63bf09178739",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-04",
+   "kind": "feature",
+   "issue": "#36",
+   "tested_sha": "8319879977a315fd1c1db57b2caef4b05484e939",
+   "command": "bash tests/acceptance/invalidate/verify.sh",
+   "receipt": "receipts/2_4-04.json",
+   "receipt_sha256": "b8f521fefc07e6b5e18046dbcf5690795ad92bb55541b4f41c00c7f5904a9438",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-05",
+   "kind": "feature",
+   "issue": "#36",
+   "tested_sha": "8319879977a315fd1c1db57b2caef4b05484e939",
+   "command": "bash tests/acceptance/invalidate/verify.sh",
+   "receipt": "receipts/2_4-05.json",
+   "receipt_sha256": "84a685c404c346221312fa66111d420b5af759449e9fd4cf8afe5bde84766259",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-06",
+   "kind": "feature",
+   "issue": "#36",
+   "tested_sha": "8319879977a315fd1c1db57b2caef4b05484e939",
+   "command": "bash tests/acceptance/invalidate/verify.sh",
+   "receipt": "receipts/2_4-06.json",
+   "receipt_sha256": "0840abc606f554a756320e5ce9688c9c2506afaeec0dc5c591fd8ec6260b6f35",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-07",
+   "kind": "feature",
+   "issue": "#37",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/watch/verify.sh OUT",
+   "receipt": "receipts/2_4-07.json",
+   "receipt_sha256": "bad9f420728eceb8bcb8d007e94a50509b921e6f564633a43ef625e3b90d5f3c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-08",
+   "kind": "feature",
+   "issue": "#37",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/watch/verify.sh OUT",
+   "receipt": "receipts/2_4-08.json",
+   "receipt_sha256": "a3f7bb8a4208c0959f6106630cd8fb89625068468e2768444906c4cc0c270fe8",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-09",
+   "kind": "feature",
+   "issue": "#37",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/watch/verify.sh OUT",
+   "receipt": "receipts/2_4-09.json",
+   "receipt_sha256": "043f93e8eb22d9b2bbc0f7a9f437f13503246807a6643e33c3d1b229e4ee8096",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-10",
+   "kind": "feature",
+   "issue": "#38",
+   "tested_sha": "46689376a3d4b045f9de6a92ebcac50a9f31d009",
+   "command": "bash tests/acceptance/performance/verify.sh OUT (correctness/controls legs independently rerun)",
+   "receipt": "receipts/2_4-10.json",
+   "receipt_sha256": "055f130c583b44d827ccff96fa4cb8534a728fac8b64d33a3a3eae0cee9ab4a9",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-12",
+   "kind": "feature",
+   "issue": "#38",
+   "tested_sha": "46689376a3d4b045f9de6a92ebcac50a9f31d009",
+   "command": "bash tests/acceptance/performance/verify.sh OUT",
+   "receipt": "receipts/2_4-12.json",
+   "receipt_sha256": "5446cff1dd94c04d6f21c4da88f19c45691d1db9f1375116a5cb602822ed0b71",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.4-13",
+   "kind": "study",
+   "issue": "#39",
+   "tested_sha": "508949f27c5ca2e6cf06629bf06b00cba6cdacc5",
+   "command": "bash tests/acceptance/e11/verify.sh OUT (rerun at refreshed 7b8cd3b7)",
+   "report": "receipts/2_4-13.json",
+   "report_sha256": "7bb93983eb2c58b68d09519457a0549a1a6f463eb89b2856507d054a60c27ae1",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.4-14",
+   "kind": "study",
+   "issue": "#39",
+   "tested_sha": "508949f27c5ca2e6cf06629bf06b00cba6cdacc5",
+   "command": "bash tests/acceptance/e11/verify.sh OUT (rerun at refreshed 7b8cd3b7)",
+   "report": "receipts/2_4-14.json",
+   "report_sha256": "9320a92e20686ebc28b7d3ad1e1f71b42dcab22b8bdaf810b9c15b1d98288f47",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.4-15",
+   "kind": "study",
+   "issue": "#39",
+   "tested_sha": "508949f27c5ca2e6cf06629bf06b00cba6cdacc5",
+   "command": "bash tests/acceptance/e11/verify.sh OUT (rerun at refreshed 7b8cd3b7)",
+   "report": "receipts/2_4-15.json",
+   "report_sha256": "5f93f6286142ca477abe58696f88383bd81e793da1a044f3be483b8694995db7",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.4-16",
+   "kind": "study",
+   "issue": "#40",
+   "tested_sha": "4965f89300a0817b846f37a39de4d5591cbc0d8a",
+   "outcome": "supported",
+   "command": "env -u LEAN bash experiments/e12/compare.sh OUT 5 --measure (both measured legs exit 0; final aggregator replayed on unchanged raw legs); env -u LEAN bash tests/acceptance/e12/verify.sh (exit 0 on integrated head)",
+   "report": "receipts/2_4-16.json",
+   "report_sha256": "f11b9ac3be5358af5be6df443d7c0fe595f45a332442f9f62761326d7f627ac7",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.4-17",
+   "kind": "study",
+   "issue": "#40",
+   "tested_sha": "4965f89300a0817b846f37a39de4d5591cbc0d8a",
+   "outcome": "supported",
+   "command": "env -u LEAN bash experiments/e12/compare.sh OUT 5 --measure (both measured legs exit 0; final aggregator replayed on unchanged raw legs); env -u LEAN bash tests/acceptance/e12/verify.sh (exit 0 on integrated head)",
+   "report": "receipts/2_4-17.json",
+   "report_sha256": "a6ffb3c7579215eeb1d7d1d41327debc750513886a60835b3d5a9b1bb3f605ea",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.4-18",
+   "kind": "study",
+   "issue": "#40",
+   "tested_sha": "4965f89300a0817b846f37a39de4d5591cbc0d8a",
+   "outcome": "supported",
+   "command": "env -u LEAN bash experiments/e12/compare.sh OUT 5 --measure (both measured legs exit 0; final aggregator replayed on unchanged raw legs); env -u LEAN bash tests/acceptance/e12/verify.sh (exit 0 on integrated head)",
+   "report": "receipts/2_4-18.json",
+   "report_sha256": "5b9876471f1c09f862a18d77059392fc7cfc9519efa0871af7ffda756b7fb161",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.5-01",
+   "kind": "feature",
+   "issue": "#41",
+   "tested_sha": "bc0a95fa11d9fc288e6a48e3a22e65a2ef255b2f",
+   "command": "bash tests/acceptance/import/verify.sh",
+   "receipt": "receipts/2_5-01.json",
+   "receipt_sha256": "fe3451b2288bb643a687542c2653cbcb8905e21c14730c506d8d11c2926e7a9c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-02",
+   "kind": "feature",
+   "issue": "#41",
+   "tested_sha": "bc0a95fa11d9fc288e6a48e3a22e65a2ef255b2f",
+   "command": "bash tests/acceptance/import/verify.sh",
+   "receipt": "receipts/2_5-02.json",
+   "receipt_sha256": "80964c6eaa7357b3e1b0dc8a62dd210286415783fe1005fd0c0dfaa5acbe73f6",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-03",
+   "kind": "feature",
+   "issue": "#41",
+   "tested_sha": "bc0a95fa11d9fc288e6a48e3a22e65a2ef255b2f",
+   "command": "bash tests/acceptance/import/verify.sh",
+   "receipt": "receipts/2_5-03.json",
+   "receipt_sha256": "f9d5f86f0ed115c567182405a37266129bbb8afab1cabe27bbaa11ca965183b0",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-04",
+   "kind": "feature",
+   "issue": "#42",
+   "tested_sha": "86f4d9d268c332123b5eda1650649a77b620f47a",
+   "command": "bash tests/acceptance/generate/verify.sh",
+   "receipt": "receipts/2_5-04.json",
+   "receipt_sha256": "dc10d9c9f14afc13c2d9521fb059c242392d82a3a0a0bd1ff9a7a7af515d8c0b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-05",
+   "kind": "feature",
+   "issue": "#42",
+   "tested_sha": "86f4d9d268c332123b5eda1650649a77b620f47a",
+   "command": "bash tests/acceptance/generate/verify.sh",
+   "receipt": "receipts/2_5-05.json",
+   "receipt_sha256": "15cb8642fc31fa5a42c47d9b71b77d60a0748f8ae861e22005a7444c4d8f6c46",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-06",
+   "kind": "feature",
+   "issue": "#42",
+   "tested_sha": "86f4d9d268c332123b5eda1650649a77b620f47a",
+   "command": "bash tests/acceptance/generate/verify.sh",
+   "receipt": "receipts/2_5-06.json",
+   "receipt_sha256": "dcc87fac55ad677a4963657b3e374d93f800dcc31a892ec92174fa5800268ed5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-07",
+   "kind": "feature",
+   "issue": "#43",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/agent/verify.sh",
+   "receipt": "receipts/2_5-07.json",
+   "receipt_sha256": "e6ef3646188648cbcebd0482f251253f37ad6584ba28bded31db551e2c7a2780",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-08",
+   "kind": "feature",
+   "issue": "#43",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/agent/verify.sh",
+   "receipt": "receipts/2_5-08.json",
+   "receipt_sha256": "5c75aaba880da84c3dbc63df7e007c5d1fdea52681dc1f19723b7c95d24df07b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-09",
+   "kind": "feature",
+   "issue": "#43",
+   "tested_sha": "309122bac9f390b8c8efaae9df1f7900dc42e096",
+   "command": "bash tests/acceptance/agent/verify.sh",
+   "receipt": "receipts/2_5-09.json",
+   "receipt_sha256": "1d7a04a781fd1ea64f348a304789766498ce8474070ece2dd514c1a1afd606a2",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-10",
+   "kind": "feature",
+   "issue": "#44",
+   "tested_sha": "7560f5fb1bad96182f5c7c0c6ebc7c12eccf97a5",
+   "command": "bash tests/acceptance/skills/verify.sh",
+   "receipt": "receipts/2_5-10.json",
+   "receipt_sha256": "e0fb2832bf3e07b314d40d0b8fdb7a26d4a2427820e1ad53646c2f4164389743",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-11",
+   "kind": "feature",
+   "issue": "#44",
+   "tested_sha": "7560f5fb1bad96182f5c7c0c6ebc7c12eccf97a5",
+   "command": "bash tests/acceptance/skills/verify.sh",
+   "receipt": "receipts/2_5-11.json",
+   "receipt_sha256": "c697ac988c9f63f5c7c922785af133ffa3a4fda2597e70a321f8f76f50634296",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-12",
+   "kind": "feature",
+   "issue": "#44",
+   "tested_sha": "7560f5fb1bad96182f5c7c0c6ebc7c12eccf97a5",
+   "command": "bash tests/acceptance/skills/verify.sh",
+   "receipt": "receipts/2_5-12.json",
+   "receipt_sha256": "1c9cb27dc6d31fe1bbf6e978c4a6cc93495491612bd55537f0adb087faa9ef85",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-13",
+   "kind": "feature",
+   "issue": "#45",
+   "tested_sha": "d5edd2d65d70b39c47ae4ac157e00f151e2f2d75",
+   "command": "bash tests/acceptance/qualify-agents/verify.sh",
+   "receipt": "receipts/2_5-13.json",
+   "receipt_sha256": "aee05d9283e45c2b932ca27f3abfb1b827ec3068074d65d4d06de5fed95f350e",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-14",
+   "kind": "feature",
+   "issue": "#45",
+   "tested_sha": "d5edd2d65d70b39c47ae4ac157e00f151e2f2d75",
+   "command": "bash tests/acceptance/qualify-agents/verify.sh",
+   "receipt": "receipts/2_5-14.json",
+   "receipt_sha256": "62ca1681f9dcbed67de138d7138705cc5f045cef30fe5335b825304ab3df7390",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-15",
+   "kind": "feature",
+   "issue": "#45",
+   "tested_sha": "d5edd2d65d70b39c47ae4ac157e00f151e2f2d75",
+   "command": "bash tests/acceptance/qualify-agents/verify.sh",
+   "receipt": "receipts/2_5-15.json",
+   "receipt_sha256": "e58b18b4eea8fd6f4d64c02219369eff47594df314e76c4c6b3d034d134b0aa4",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.5-16",
+   "kind": "study",
+   "issue": "#46",
+   "tested_sha": "e34c34ca12e732460dc9c995f247963c9f138a18",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e13/verify.sh",
+   "report": "receipts/2_5-16.json",
+   "report_sha256": "3ccb23b0c2a2738550adcc811036f9fe44f6b821f9aec317eb68e922f8d63ad9",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.5-17",
+   "kind": "study",
+   "issue": "#46",
+   "tested_sha": "e34c34ca12e732460dc9c995f247963c9f138a18",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e13/verify.sh",
+   "report": "receipts/2_5-17.json",
+   "report_sha256": "0970a88e9be2377e26ac35104af518bd02eb6ea1f00736d80fb3f9fe85b9c1a2",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.5-18",
+   "kind": "study",
+   "issue": "#46",
+   "tested_sha": "e34c34ca12e732460dc9c995f247963c9f138a18",
+   "outcome": "supported",
+   "command": "bash tests/acceptance/e13/verify.sh",
+   "report": "receipts/2_5-18.json",
+   "report_sha256": "7efb31f365013dbf45de6aecccc3279104e3d0dd72ad8f4f367e0221c91f21df",
+   "report_kind": "study-report"
+  },
+  {
+   "id": "2.6-01",
+   "kind": "feature",
+   "issue": "#47",
+   "tested_sha": "c7f522bf834f0878513d3c8ec5c31f3d146416e2",
+   "command": "bash tests/acceptance/policy/verify.sh",
+   "receipt": "receipts/2_6-01.json",
+   "receipt_sha256": "c083eb53f499765e14827fa3f2105f50bea5f8f3f5d061936d505f55cdb31d2e",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-02",
+   "kind": "feature",
+   "issue": "#47",
+   "tested_sha": "c7f522bf834f0878513d3c8ec5c31f3d146416e2",
+   "command": "bash tests/acceptance/policy/verify.sh",
+   "receipt": "receipts/2_6-02.json",
+   "receipt_sha256": "a0e6d629af39bbb0952509d176f059c63c8b17307baf028e9dc964c183fae68c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-03",
+   "kind": "feature",
+   "issue": "#47",
+   "tested_sha": "c7f522bf834f0878513d3c8ec5c31f3d146416e2",
+   "command": "bash tests/acceptance/policy/verify.sh",
+   "receipt": "receipts/2_6-03.json",
+   "receipt_sha256": "6832ba89e12fbb741b744f3c0ee23bccfd2697ecf68490dd1a97238f8e6c2a51",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-04",
+   "kind": "feature",
+   "issue": "#48",
+   "tested_sha": "c607c389927309dc1300a4738a51cb006a294181",
+   "command": "bash tests/acceptance/baseline/verify.sh",
+   "receipt": "receipts/2_6-04.json",
+   "receipt_sha256": "9f750d9e0eb28762a7039a1e9b3c302d49301357c5b098b827695850d8436c68",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-05",
+   "kind": "feature",
+   "issue": "#48",
+   "tested_sha": "c607c389927309dc1300a4738a51cb006a294181",
+   "command": "bash tests/acceptance/baseline/verify.sh",
+   "receipt": "receipts/2_6-05.json",
+   "receipt_sha256": "c2995c075e42a3f7cd453c3f278f57f6ac23350833144a22a9c9bd817871de38",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-06",
+   "kind": "feature",
+   "issue": "#48",
+   "tested_sha": "c607c389927309dc1300a4738a51cb006a294181",
+   "command": "bash tests/acceptance/baseline/verify.sh",
+   "receipt": "receipts/2_6-06.json",
+   "receipt_sha256": "abcc85183170778cf820247106336438b3ecb1cf78e0d93517d9919e467a1af0",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-07",
+   "kind": "feature",
+   "issue": "#49",
+   "tested_sha": "d915deb724243151a961c0d017a35df3db82f4a2",
+   "command": "bash tests/acceptance/bundle/verify.sh",
+   "receipt": "receipts/2_6-07.json",
+   "receipt_sha256": "75fd5c75a020dca5659b1735080b9d3031a413d1ee707c1407dad2fd5751966b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-08",
+   "kind": "feature",
+   "issue": "#49",
+   "tested_sha": "d915deb724243151a961c0d017a35df3db82f4a2",
+   "command": "bash tests/acceptance/bundle/verify.sh",
+   "receipt": "receipts/2_6-08.json",
+   "receipt_sha256": "0ec8c906675c600acdf5f05d041f4c4bbe88bf049cee9b5bec9d0e5a858abb3c",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-09",
+   "kind": "feature",
+   "issue": "#49",
+   "tested_sha": "d915deb724243151a961c0d017a35df3db82f4a2",
+   "command": "bash tests/acceptance/bundle/verify.sh",
+   "receipt": "receipts/2_6-09.json",
+   "receipt_sha256": "59c6173d9747d0dee232da52396b9d3efb13b55f67371a76c8f1e6aa6637b5a0",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-10",
+   "kind": "feature",
+   "issue": "#50",
+   "tested_sha": "9d8c200a15a19629d23e596f528a787d9910c8aa",
+   "command": "bash tests/acceptance/portable/verify.sh",
+   "receipt": "receipts/2_6-10.json",
+   "receipt_sha256": "44c2a9bd6b3092cdd9ddc3639cb49653ab33931f21a40a158637f1d769db0a82",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-11",
+   "kind": "feature",
+   "issue": "#50",
+   "tested_sha": "9d8c200a15a19629d23e596f528a787d9910c8aa",
+   "command": "bash tests/acceptance/portable/verify.sh",
+   "receipt": "receipts/2_6-11.json",
+   "receipt_sha256": "01b16593380cf9b08304d400a51e6981549b73d9ab0ac3d69e7a49423a9d0d1b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-12",
+   "kind": "feature",
+   "issue": "#50",
+   "tested_sha": "9d8c200a15a19629d23e596f528a787d9910c8aa",
+   "command": "bash tests/acceptance/portable/verify.sh",
+   "receipt": "receipts/2_6-12.json",
+   "receipt_sha256": "3997999b4f797911f4d63142953beaca54b9f721f6416278a4ebf5d946f93039",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-13",
+   "kind": "feature",
+   "issue": "#51",
+   "tested_sha": "f9d912ed5638cdf70fad41c1a8241f70a182878f",
+   "command": "bash tests/acceptance/native/verify.sh OUT",
+   "receipt": "receipts/2_6-13.json",
+   "receipt_sha256": "5a4df90050bbd9e0c218c6cbae58889aa18fba59c0b36cca84a8d4f48bde2cc5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-14",
+   "kind": "feature",
+   "issue": "#51",
+   "tested_sha": "2539ee51edaa919cb6728a97beb368a172491956",
+   "command": "bash tests/acceptance/native/verify.sh OUT",
+   "receipt": "receipts/2_6-14.json",
+   "receipt_sha256": "2f724f92d8577cc0489bcba3bfe7b0197190ef80e0580b04699b222ac8398dd9",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-15",
+   "kind": "feature",
+   "issue": "#51",
+   "tested_sha": "2539ee51edaa919cb6728a97beb368a172491956",
+   "command": "bash tests/acceptance/native/verify.sh OUT",
+   "receipt": "receipts/2_6-15.json",
+   "receipt_sha256": "a2014daa88011fd8df767ad8615a48e5459254be840e9e9daccd3d7d7694baa5",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-16",
+   "kind": "feature",
+   "issue": "#52",
+   "tested_sha": "bc94df8b8f4b3d93462d323706c53c795277f9e3",
+   "command": "bash tests/acceptance/oci/verify.sh OUT",
+   "receipt": "receipts/2_6-16.json",
+   "receipt_sha256": "49124917f21d3bd0f218f954ade7dbd6a38de814a92457bf16f411fabc3a3592",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-17",
+   "kind": "feature",
+   "issue": "#52",
+   "tested_sha": "bc94df8b8f4b3d93462d323706c53c795277f9e3",
+   "command": "bash tests/acceptance/oci/verify.sh OUT",
+   "receipt": "receipts/2_6-17.json",
+   "receipt_sha256": "1516ce68def5b88334773c0c0eab348f021675af33e6cef7c7ec6855df689b6a",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-18",
+   "kind": "feature",
+   "issue": "#52",
+   "tested_sha": "bc94df8b8f4b3d93462d323706c53c795277f9e3",
+   "command": "bash tests/acceptance/oci/verify.sh OUT",
+   "receipt": "receipts/2_6-18.json",
+   "receipt_sha256": "2c8c0bbe30249b7f0b91ac034fe52ab753bf7db84cca1a8fbdb48f55563b5b66",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-19",
+   "kind": "feature",
+   "issue": "#53",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/release/verify.sh OUT full",
+   "receipt": "receipts/2_6-19.json",
+   "receipt_sha256": "9369359e0457b982ebe0904542de31f1f5c031fe098d741420f535096162ed4d",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-20",
+   "kind": "feature",
+   "issue": "#53",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash tests/acceptance/release/verify.sh OUT full",
+   "receipt": "receipts/2_6-20.json",
+   "receipt_sha256": "62f09e05ff25bbfb32453c9d3bd6cee18144e9c7fcbfcc86608f940d40eebae6",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-21",
+   "kind": "feature",
+   "issue": "#53",
+   "tested_sha": "215a5cb2032819d6ad0c70a57a47d370402cb72e",
+   "command": "bash packaging/release/verify.sh REHEARSAL_DIR REVISION 0.9.0-rehearsal",
+   "receipt": "receipts/2_6-21.json",
+   "receipt_sha256": "788edc24b71bf8a2d8adba19574c05d126b0ae58b30df1ed81b3755391589a05",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.6-22",
+   "kind": "study",
+   "issue": "#54",
+   "tested_sha": "8c9716fdb783a1182ec726271b65422b4236d316",
+   "command": "bash tests/acceptance/e14/verify.sh OUT",
+   "report": "receipts/2_6-22.json",
+   "report_sha256": "3502b394bc6a0b42c84f3fc4d96161f57e3abd14049f2d1b82648c6dfa0bfef2",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.6-23",
+   "kind": "study",
+   "issue": "#54",
+   "tested_sha": "8c9716fdb783a1182ec726271b65422b4236d316",
+   "command": "bash tests/acceptance/e14/verify.sh OUT",
+   "report": "receipts/2_6-23.json",
+   "report_sha256": "53e0a79f6247c9f50a2d6c4f35dcfa8809f019a626042a11a739566ce76d99e2",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.6-24",
+   "kind": "study",
+   "issue": "#54",
+   "tested_sha": "8c9716fdb783a1182ec726271b65422b4236d316",
+   "command": "bash tests/acceptance/e14/verify.sh OUT",
+   "report": "receipts/2_6-24.json",
+   "report_sha256": "0e5791fc688fb5d1a736423721f31e0ab06afc0347a1106b82a3c469130587ef",
+   "report_kind": "study-report",
+   "outcome": "supported"
+  },
+  {
+   "id": "2.7-01",
+   "kind": "feature",
+   "issue": "#55",
+   "tested_sha": "876fbed43ab4dd90c63efdbf5354871e3a57d53e",
+   "command": "bash tests/acceptance/dogfood/verify.sh OUT",
+   "receipt": "receipts/2_7-01.json",
+   "receipt_sha256": "0be90d38749bb0d56767f4a1eda151a9cbebc6d9e851997687e05c022f64f513",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-02",
+   "kind": "feature",
+   "issue": "#55",
+   "tested_sha": "876fbed43ab4dd90c63efdbf5354871e3a57d53e",
+   "command": "bash tests/acceptance/dogfood/verify.sh OUT",
+   "receipt": "receipts/2_7-02.json",
+   "receipt_sha256": "10385658e698ec65d747729e8a2ac89beec10f74e650f6d6be29405a3828b11b",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-03",
+   "kind": "feature",
+   "issue": "#55",
+   "tested_sha": "876fbed43ab4dd90c63efdbf5354871e3a57d53e",
+   "command": "bash tests/acceptance/dogfood/verify.sh OUT",
+   "receipt": "receipts/2_7-03.json",
+   "receipt_sha256": "0fbfacf8fde39838ad4f6a425a88c4b8086732972e2afe8b1a33f6aa9d541d23",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-04",
+   "kind": "feature",
+   "issue": "#56",
+   "tested_sha": "b0a96c14eacebb09091c51770bbd906599172ded",
+   "command": "bash tests/acceptance/onboarding/verify.sh OUT",
+   "receipt": "receipts/2_7-04.json",
+   "receipt_sha256": "4484b0acca36d8000f11532722f3895fc825c195b78049b64b983d0f513cd0df",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-05",
+   "kind": "feature",
+   "issue": "#56",
+   "tested_sha": "b0a96c14eacebb09091c51770bbd906599172ded",
+   "command": "bash tests/acceptance/onboarding/verify.sh OUT",
+   "receipt": "receipts/2_7-05.json",
+   "receipt_sha256": "2e8715e5a1b79bd75d804b632766879513c6c97ae9b971f2656e10c2c8340633",
+   "receipt_kind": "feature-receipt"
+  },
+  {
+   "id": "2.7-06",
+   "kind": "feature",
+   "issue": "#56",
+   "tested_sha": "b0a96c14eacebb09091c51770bbd906599172ded",
+   "command": "bash tests/acceptance/onboarding/verify.sh OUT",
+   "receipt": "receipts/2_7-06.json",
+   "receipt_sha256": "21a3ddfde2a75edd04b84e39340c262e88aa8e35d0ea4b15be16ca27b4941be5",
+   "receipt_kind": "feature-receipt"
+  }
+ ]
+}

@@ -1,0 +1,1347 @@
+{
+  "schema_version": 1,
+  "synthetic": false,
+  "approved_source": {
+    "repository": "maeste/VialCheck",
+    "commit": "c7ff02d5885d485ff935d9c8238da9055ce03302",
+    "path": "docs/prd/2026-12-30-phase-2-vialcheck.md",
+    "source_sha256": "155cf0fb1213fee8e3a4390d7c824666df6f775b22f822613003b7e42013373a"
+  },
+  "criteria_count": 174,
+  "milestones_count": 8,
+  "studies_count": 14,
+  "investigations": [
+    {
+      "name": "E1 Measure automatic correspondence on both targets",
+      "criteria": [
+        "2.0-04",
+        "2.0-05",
+        "2.0-06"
+      ]
+    },
+    {
+      "name": "E2 Assess stock Blood and prepare upstream proposals",
+      "criteria": [
+        "2.0-07",
+        "2.0-08",
+        "2.0-09"
+      ]
+    },
+    {
+      "name": "E3 Test the frontend boundary with Rust MIR and Anneal",
+      "criteria": [
+        "2.0-10",
+        "2.0-11",
+        "2.0-12"
+      ]
+    },
+    {
+      "name": "E4 Determine the external Talos integration boundary",
+      "criteria": [
+        "2.0-13",
+        "2.0-14",
+        "2.0-15"
+      ]
+    },
+    {
+      "name": "E5 Calibrate daily development workloads and thresholds",
+      "criteria": [
+        "2.0-16",
+        "2.0-17",
+        "2.0-18"
+      ]
+    },
+    {
+      "name": "E6 Probe the native Apple Silicon toolchain",
+      "criteria": [
+        "2.0-19",
+        "2.0-20",
+        "2.0-21"
+      ]
+    },
+    {
+      "name": "E7 Evaluate declarative property input",
+      "criteria": [
+        "2.2-25",
+        "2.2-26",
+        "2.2-27"
+      ]
+    },
+    {
+      "name": "E8 Evaluate external counterexample search",
+      "criteria": [
+        "2.2-28",
+        "2.2-29",
+        "2.2-30"
+      ]
+    },
+    {
+      "name": "E9 Test advanced constructs and component composition",
+      "criteria": [
+        "2.2-31",
+        "2.2-32",
+        "2.2-33"
+      ]
+    },
+    {
+      "name": "E10 Test per-artifact translation certificates",
+      "criteria": [
+        "2.3-19",
+        "2.3-20",
+        "2.3-21"
+      ]
+    },
+    {
+      "name": "E11 Test reuse after a proved refactoring",
+      "criteria": [
+        "2.4-13",
+        "2.4-14",
+        "2.4-15"
+      ]
+    },
+    {
+      "name": "E12 Measure a persistent verifier against disk cache",
+      "criteria": [
+        "2.4-16",
+        "2.4-17",
+        "2.4-18"
+      ]
+    },
+    {
+      "name": "E13 Revisit property extraction from restricted Blood generators",
+      "criteria": [
+        "2.5-16",
+        "2.5-17",
+        "2.5-18"
+      ]
+    },
+    {
+      "name": "E14 Evaluate isolated offline verification",
+      "criteria": [
+        "2.6-22",
+        "2.6-23",
+        "2.6-24"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "2.0-01",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Establish the product checkout and first executable example",
+      "statement": "A clean checkout builds and installs vialcheck and validates a public WASM example using only the README."
+    },
+    {
+      "id": "2.0-02",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Establish the product checkout and first executable example",
+      "statement": "A truncated module fails with a diagnostic. Removing the research checkout leaves the example usable."
+    },
+    {
+      "id": "2.0-03",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Establish the product checkout and first executable example",
+      "statement": "The root documents purpose, minimum use, component relationships, license, governance, contribution steps and agent conventions."
+    },
+    {
+      "id": "2.0-04",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E1 Measure automatic correspondence on both targets",
+      "statement": "The study compares inferred and reviewed BIR and WASM mappings for both profiles and records recovery rates and cost."
+    },
+    {
+      "id": "2.0-05",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E1 Measure automatic correspondence on both targets",
+      "statement": "A swapped field or lost optimized layout is detected or explicitly reported as unresolved."
+    },
+    {
+      "id": "2.0-06",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E1 Measure automatic correspondence on both targets",
+      "statement": "The report gives separate reproducible recovery decisions for BIR and WASM and identifies blockers to required automation."
+    },
+    {
+      "id": "2.0-07",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E2 Assess stock Blood and prepare upstream proposals",
+      "statement": "A pinned stock compiler and an instrumented compiler have a repeatable capability matrix for both build profiles."
+    },
+    {
+      "id": "2.0-08",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E2 Assess stock Blood and prepare upstream proposals",
+      "statement": "An unsupported capture request exposes the missing capability and cannot claim a common build."
+    },
+    {
+      "id": "2.0-09",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E2 Assess stock Blood and prepare upstream proposals",
+      "statement": "The study supplies proposal drafts, patch retirement tests and a comparison of emitted WASM bytes."
+    },
+    {
+      "id": "2.0-10",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E3 Test the frontend boundary with Rust MIR and Anneal",
+      "statement": "The study records MIR and WASM capture provenance, crate coverage and Anneal compatibility or the exact obstacle for each."
+    },
+    {
+      "id": "2.0-11",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E3 Test the frontend boundary with Rust MIR and Anneal",
+      "statement": "A mismatched module is rejected wherever pairing succeeds. Missing dependency coverage is visible."
+    },
+    {
+      "id": "2.0-12",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E3 Test the frontend boundary with Rust MIR and Anneal",
+      "statement": "The report records manifest interoperability, Wasmtime and Endive observations and the effort to reuse the Lean property."
+    },
+    {
+      "id": "2.0-13",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E4 Determine the external Talos integration boundary",
+      "statement": "The study records the pinned Talos and Lean versions, attempted replay and exact integration inputs and outputs."
+    },
+    {
+      "id": "2.0-14",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E4 Determine the external Talos integration boundary",
+      "statement": "An archive audit detects a seeded unapproved compiled module."
+    },
+    {
+      "id": "2.0-15",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E4 Determine the external Talos integration boundary",
+      "statement": "A distribution recommendation identifies what may ship, what remains external and which questions require review."
+    },
+    {
+      "id": "2.0-16",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E5 Calibrate daily development workloads and thresholds",
+      "statement": "A repeatable protocol identifies the reference workstation, limited CI runner, workload digests, resources, repetitions and cache state."
+    },
+    {
+      "id": "2.0-17",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E5 Calibrate daily development workloads and thresholds",
+      "statement": "Invalid samples and unavailable checks remain visible. A replay of raw timings reproduces the reported percentiles."
+    },
+    {
+      "id": "2.0-18",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E5 Calibrate daily development workloads and thresholds",
+      "statement": "The study records baseline data, each candidate limit and a proposed confirmation or adjustment for owner review."
+    },
+    {
+      "id": "2.0-19",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E6 Probe the native Apple Silicon toolchain",
+      "statement": "The report distinguishes native Apple Silicon execution from emulation and records each tool result."
+    },
+    {
+      "id": "2.0-20",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E6 Probe the native Apple Silicon toolchain",
+      "statement": "A wrong-architecture binary or absent dependency produces a targeted diagnostic."
+    },
+    {
+      "id": "2.0-21",
+      "kind": "study",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "E6 Probe the native Apple Silicon toolchain",
+      "statement": "The report lists reproducible blockers and remediation for full macOS support."
+    },
+    {
+      "id": "2.0-22",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Run pull request checks on both required platforms",
+      "statement": "Each pull request runs applicable checks on both native platforms and records actual architecture and versions."
+    },
+    {
+      "id": "2.0-23",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Run pull request checks on both required platforms",
+      "statement": "A broken README command and an invalid schema fail their respective checks."
+    },
+    {
+      "id": "2.0-24",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Run pull request checks on both required platforms",
+      "statement": "A contributor can run the same checks from the published guide and identify the failing job."
+    },
+    {
+      "id": "2.0-25",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate capture, manifest validation and the BIR evaluator",
+      "statement": "Both profiles yield checked BIR and final WASM from one invocation each with independently validated digests."
+    },
+    {
+      "id": "2.0-26",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate capture, manifest validation and the BIR evaluator",
+      "statement": "Stale artifacts, conflicting capture records and unknown BIR operations fail the affected checks explicitly."
+    },
+    {
+      "id": "2.0-27",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate capture, manifest validation and the BIR evaluator",
+      "statement": "The guide reproduces the reference capture and identifies which type and effect data came from the caller."
+    },
+    {
+      "id": "2.0-28",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate stateful comparison and replay on both WASM engines",
+      "statement": "BIR, Wasmtime and Endive reproduce both public examples with exact comparison by default and visible versioned exceptions."
+    },
+    {
+      "id": "2.0-29",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate stateful comparison and replay on both WASM engines",
+      "statement": "A changed argument, reversed request or missing reply identifies the first affected step. An internal bypass stays unverified."
+    },
+    {
+      "id": "2.0-30",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Migrate stateful comparison and replay on both WASM engines",
+      "statement": "The report retains independent references, raw errors, exclusions and the configured effect coverage outcome."
+    },
+    {
+      "id": "2.0-31",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Qualify migration against the Phase 1 baseline",
+      "statement": "Both profiles reproduce 49 cases each on all three engines. Both public examples and lightweight and portable replay pass."
+    },
+    {
+      "id": "2.0-32",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Qualify migration against the Phase 1 baseline",
+      "statement": "The reference rollback proofs replay with external tools and reject the changed property. The accepted partial D2 result stays explicit."
+    },
+    {
+      "id": "2.0-33",
+      "kind": "feature",
+      "milestone": "2.0 Product foundation and migration",
+      "section": "Qualify migration against the Phase 1 baseline",
+      "statement": "The migration map accounts for the Phase 1 evidence and documents clean builds without research paths on both required platforms."
+    },
+    {
+      "id": "2.1-01",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Version the frontend contract and conformance suite",
+      "statement": "Blood and an independent minimal frontend pass the same contract tests and distinguish L0 through L4 capabilities from actual coverage."
+    },
+    {
+      "id": "2.1-02",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Version the frontend contract and conformance suite",
+      "statement": "An incompatible schema or unknown mandatory capability is rejected with a field location."
+    },
+    {
+      "id": "2.1-03",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Version the frontend contract and conformance suite",
+      "statement": "A standalone WASM run succeeds without Blood and reports the unavailable IR path."
+    },
+    {
+      "id": "2.1-04",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Manage pinned toolchains and isolated Blood instrumentation",
+      "statement": "A clean install restores the locked toolchain and shows versions, target, capabilities and integration strategy."
+    },
+    {
+      "id": "2.1-05",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Manage pinned toolchains and isolated Blood instrumentation",
+      "statement": "A bad digest or interrupted update preserves the last usable installation. The system compiler remains intact."
+    },
+    {
+      "id": "2.1-06",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Manage pinned toolchains and isolated Blood instrumentation",
+      "statement": "The qualification suite compares stock and instrumented WASM for both profiles and reports any difference before acceptance."
+    },
+    {
+      "id": "2.1-07",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Resolve project settings and verification profiles",
+      "statement": "Bare vialcheck selects development and verify. The release shortcut matches the release profile. Quick, CI and custom profiles resolve deterministically."
+    },
+    {
+      "id": "2.1-08",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Resolve project settings and verification profiles",
+      "statement": "Ambiguous discovery and conflicting options fail with actionable diagnostics. Verification preserves project files."
+    },
+    {
+      "id": "2.1-09",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Resolve project settings and verification profiles",
+      "statement": "An unattended initialization and a second run preserve existing choices and show their origins."
+    },
+    {
+      "id": "2.1-10",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Unify prebuilt, delegated and native Blood builds",
+      "statement": "Native Blood is the default for detected projects. Prebuilt inputs, a delegated command and a native build yield comparable reports."
+    },
+    {
+      "id": "2.1-11",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Unify prebuilt, delegated and native Blood builds",
+      "statement": "A failed rebuild cannot reuse stale artifacts. Reuse-only mode refuses an incompatible pair."
+    },
+    {
+      "id": "2.1-12",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Unify prebuilt, delegated and native Blood builds",
+      "statement": "The guide demonstrates build-only, forced rebuild and reuse-only execution with recorded invocation identities."
+    },
+    {
+      "id": "2.1-13",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Report verification readiness and boundary calls",
+      "statement": "Assess identifies supported operations, contract requirements and unsupported constructs by location before proof search."
+    },
+    {
+      "id": "2.1-14",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Report verification readiness and boundary calls",
+      "statement": "A dynamic operation outside the supported profile is reported with the affected entry point."
+    },
+    {
+      "id": "2.1-15",
+      "kind": "feature",
+      "milestone": "2.1 CLI, toolchains and frontend contract",
+      "section": "Report verification readiness and boundary calls",
+      "statement": "A mixed project has matching human and structured counts and a reproducible documented assessment."
+    },
+    {
+      "id": "2.2-01",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate editable Lean specifications for user projects",
+      "statement": "A pure function, a state machine and a typed-effect project accept handwritten and generated Lean specifications."
+    },
+    {
+      "id": "2.2-02",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate editable Lean specifications for user projects",
+      "statement": "Repeated generation preserves user edits and reports an unsupported type with its source location."
+    },
+    {
+      "id": "2.2-03",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate editable Lean specifications for user projects",
+      "statement": "Generated declarations remain drafts and expose their source and assumptions for review."
+    },
+    {
+      "id": "2.2-04",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Review, approve and invalidate specification revisions",
+      "statement": "A reviewer exposes an unwanted behavior and an impossible precondition in a weak proposal before a human approves a corrected revision."
+    },
+    {
+      "id": "2.2-05",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Review, approve and invalidate specification revisions",
+      "statement": "A changed premise or statement invalidates affected approvals. Provisional checks remain usable in development and excluded from release."
+    },
+    {
+      "id": "2.2-06",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Review, approve and invalidate specification revisions",
+      "statement": "Both manual and agent proposals follow the same auditable path with optional Git and CI enforcement."
+    },
+    {
+      "id": "2.2-07",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Select verification boundaries and exercise external contracts",
+      "statement": "Selecting the core finds both direct and indirect boundary calls and lists each assumption by property."
+    },
+    {
+      "id": "2.2-08",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Select verification boundaries and exercise external contracts",
+      "statement": "An out-of-profile call without a contract blocks full certification. A violating provider fails the contract test."
+    },
+    {
+      "id": "2.2-09",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Select verification boundaries and exercise external contracts",
+      "statement": "The guide and report distinguish assumed, tested, proved and unresolved contract status for explicit effects, internal providers and imports."
+    },
+    {
+      "id": "2.2-10",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Translate explicit and declarative mappings into Lean",
+      "statement": "Both mapping forms yield checked range obligations and the same approved ledger interpretation."
+    },
+    {
+      "id": "2.2-11",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Translate explicit and declarative mappings into Lean",
+      "statement": "A swapped field, out-of-range value or missing operation blocks the affected correspondence."
+    },
+    {
+      "id": "2.2-12",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Translate explicit and declarative mappings into Lean",
+      "statement": "The report identifies the mapping revision and distinguishes proved links from trusted assumptions."
+    },
+    {
+      "id": "2.2-13",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Infer mappings and expose ambiguous links to agents",
+      "statement": "The supported examples automatically recover concrete BIR and WASM correspondences on both profiles with recorded evidence."
+    },
+    {
+      "id": "2.2-14",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Infer mappings and expose ambiguous links to agents",
+      "statement": "An ambiguous layout remains open until an explicit mapping is validated. An agent proposal cannot approve itself."
+    },
+    {
+      "id": "2.2-15",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Infer mappings and expose ambiguous links to agents",
+      "statement": "A fresh external client can retrieve, repair and validate a missing link with the same versioned CLI contract."
+    },
+    {
+      "id": "2.2-16",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate proof obligations across supported program classes",
+      "statement": "Pure functions, bounded machines and effectful programs produce traceable obligations on the declared profile."
+    },
+    {
+      "id": "2.2-17",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate proof obligations across supported program classes",
+      "statement": "An unbounded operation without a contract leaves an explicit coverage gap. No goal disappears silently."
+    },
+    {
+      "id": "2.2-18",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Generate proof obligations across supported program classes",
+      "statement": "Two runs with identical inputs generate the same obligations and preserve goal IDs across independent edits."
+    },
+    {
+      "id": "2.2-19",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Resolve obligations and audit residual goals",
+      "statement": "Manual and generated proofs pass the kernel. Identical inputs and declared limits yield the same residual goals."
+    },
+    {
+      "id": "2.2-20",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Resolve obligations and audit residual goals",
+      "statement": "Timeout, memory exhaustion, open goal, rejected proof and validated counterexample produce distinct reasons and evidence."
+    },
+    {
+      "id": "2.2-21",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Resolve obligations and audit residual goals",
+      "statement": "The CLI lists, explains, exports and checks an individual goal and records deterministic automation separately from assistance."
+    },
+    {
+      "id": "2.2-22",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Qualify extensible and automated user verification",
+      "statement": "A developer checks a separate project using supplied contracts and mappings and repeats the supported path with automated extraction and goal generation."
+    },
+    {
+      "id": "2.2-23",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Qualify extensible and automated user verification",
+      "statement": "A seeded overflow or duplicate effect is caught and the corrected program passes with the approved specification unchanged."
+    },
+    {
+      "id": "2.2-24",
+      "kind": "feature",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "Qualify extensible and automated user verification",
+      "statement": "The report separates automated work, manual mappings and residual assumptions for each supported class and target."
+    },
+    {
+      "id": "2.2-25",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E7 Evaluate declarative property input",
+      "statement": "The study compares the generated and handwritten statements and records semantic differences."
+    },
+    {
+      "id": "2.2-26",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E7 Evaluate declarative property input",
+      "statement": "An ambiguous numeric type or inconsistent domain is rejected or identified as a limitation."
+    },
+    {
+      "id": "2.2-27",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E7 Evaluate declarative property input",
+      "statement": "The report gives an adoption decision and confirms that Lean approval governs certification."
+    },
+    {
+      "id": "2.2-28",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E8 Evaluate external counterexample search",
+      "statement": "The study records search cost and independent replay for candidate counterexamples or a reproducible blocker."
+    },
+    {
+      "id": "2.2-29",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E8 Evaluate external counterexample search",
+      "statement": "An assignment outside the input domain cannot refute the property. Solver timeout leaves it open."
+    },
+    {
+      "id": "2.2-30",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E8 Evaluate external counterexample search",
+      "statement": "The report distinguishes a reproduced witness from solver output and defers external proof reconstruction."
+    },
+    {
+      "id": "2.2-31",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E9 Test advanced constructs and component composition",
+      "statement": "The study records supported operations and gaps for each selected construct with a reproducible fixture."
+    },
+    {
+      "id": "2.2-32",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E9 Test advanced constructs and component composition",
+      "statement": "A weaker provider guarantee fails to discharge the stronger client assumption."
+    },
+    {
+      "id": "2.2-33",
+      "kind": "study",
+      "milestone": "2.2 Specification and verification framework",
+      "section": "E9 Test advanced constructs and component composition",
+      "statement": "The report assesses separate component proofs and records which dependencies remain trusted."
+    },
+    {
+      "id": "2.3-01",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Provide a replaceable formal WASM backend with external Talos",
+      "statement": "External Talos checks a pinned reference module. A second test backend exercises the same interface."
+    },
+    {
+      "id": "2.3-02",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Provide a replaceable formal WASM backend with external Talos",
+      "statement": "A missing tool, unsupported import and proof rejection have distinguishable results without changing runtime observations."
+    },
+    {
+      "id": "2.3-03",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Provide a replaceable formal WASM backend with external Talos",
+      "statement": "The guide identifies which components the user supplies and records the separate integration decision."
+    },
+    {
+      "id": "2.3-04",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove ledger and terminal safety on both targets",
+      "statement": "Both targets prove conservation, monotonic spending, atomic emission, correct retry charges, success only after a positive result and absorbing terminal states under one approved revision."
+    },
+    {
+      "id": "2.3-05",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove ledger and terminal safety on both targets",
+      "statement": "Refund on rollback, double debit on retransmission and success without a positive result each fail a targeted control."
+    },
+    {
+      "id": "2.3-06",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove ledger and terminal safety on both targets",
+      "statement": "The audit records arithmetic bounds, allowed transitions and the exact theorem types for both artifacts."
+    },
+    {
+      "id": "2.3-07",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove prefix reconstruction and branch safety",
+      "statement": "Both models reconstruct every allowed prefix without re-emitting effects or reversing prior charges."
+    },
+    {
+      "id": "2.3-08",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove prefix reconstruction and branch safety",
+      "statement": "A duplicate emission and a restored abandoned request violate the property even when cancellation fails."
+    },
+    {
+      "id": "2.3-09",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove prefix reconstruction and branch safety",
+      "statement": "The proof report exposes the checkpoint, branch and history assumptions used on each path."
+    },
+    {
+      "id": "2.3-10",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove effect order and response identity across restart",
+      "statement": "Both proofs cover ordered effects, persistent suspension and exactly one accepted response for the active branch and request."
+    },
+    {
+      "id": "2.3-11",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove effect order and response identity across restart",
+      "statement": "A stale or duplicate response preserves state and emits no new effects. A reordered trace fails the control."
+    },
+    {
+      "id": "2.3-12",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove effect order and response identity across restart",
+      "statement": "Evidence identifies each environmental premise and the observed and proved parts of the protocol."
+    },
+    {
+      "id": "2.3-13",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove conditional progress and termination",
+      "statement": "The kernel accepts progress and termination on both paths with explicit environmental premises."
+    },
+    {
+      "id": "2.3-14",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove conditional progress and termination",
+      "statement": "A trace with neither reply nor timeout exposes the missing assumption. An infinite rollback trace falls outside the declared domain."
+    },
+    {
+      "id": "2.3-15",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Prove conditional progress and termination",
+      "statement": "The report links each progress premise to its property, bound and negative example."
+    },
+    {
+      "id": "2.3-16",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Expose the transitive trust graph and validate both mappings",
+      "statement": "The CLI exposes direct and indirect assumptions, trusted tools and actual axioms for each property and artifact."
+    },
+    {
+      "id": "2.3-17",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Expose the transitive trust graph and validate both mappings",
+      "statement": "A reversed debit operand and a substituted WASM rollback branch fail separate independent checks."
+    },
+    {
+      "id": "2.3-18",
+      "kind": "feature",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "Expose the transitive trust graph and validate both mappings",
+      "statement": "The audit identifies the Phase 1 trusted steps now checked and documents the remaining manual correspondences."
+    },
+    {
+      "id": "2.3-19",
+      "kind": "study",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "E10 Test per-artifact translation certificates",
+      "statement": "The study reports what the checker establishes and the premises it still trusts for one captured translation."
+    },
+    {
+      "id": "2.3-20",
+      "kind": "study",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "E10 Test per-artifact translation certificates",
+      "statement": "Reversing debit operands or substituting a model is rejected or documented as a concrete obstacle."
+    },
+    {
+      "id": "2.3-21",
+      "kind": "study",
+      "milestone": "2.3 Reference proofs and trust",
+      "section": "E10 Test per-artifact translation certificates",
+      "statement": "The report assesses WASM feasibility and identifies the additional proof required to remove trust in the translator."
+    },
+    {
+      "id": "2.4-01",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Cache complete artifacts and individual checked proofs",
+      "statement": "The standalone CLI reuses an unchanged run and an independent function proof after restarting."
+    },
+    {
+      "id": "2.4-02",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Cache complete artifacts and individual checked proofs",
+      "statement": "A corrupt digest, partial write or competing producer cannot publish invalid evidence."
+    },
+    {
+      "id": "2.4-03",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Cache complete artifacts and individual checked proofs",
+      "statement": "The cache report distinguishes a complete artifact result from a reused individual obligation."
+    },
+    {
+      "id": "2.4-04",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Invalidate transitive dependencies and explain reuse",
+      "statement": "Changing an indirect premise invalidates every affected proof and preserves a disjoint verified function."
+    },
+    {
+      "id": "2.4-05",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Invalidate transitive dependencies and explain reuse",
+      "statement": "Unknown dependencies force conservative recomputation. A clean rerun agrees on all regression verdicts."
+    },
+    {
+      "id": "2.4-06",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Invalidate transitive dependencies and explain reuse",
+      "statement": "Cache status, per-goal explanations and a run without cache are available from the CLI."
+    },
+    {
+      "id": "2.4-07",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Stream consistent incremental results in watch mode",
+      "statement": "A watched change emits start, affected results and completion events tied to the correct revision."
+    },
+    {
+      "id": "2.4-08",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Stream consistent incremental results in watch mode",
+      "statement": "A slow prior run cannot overwrite the latest result. A broken input recovers on the next valid edit."
+    },
+    {
+      "id": "2.4-09",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Stream consistent incremental results in watch mode",
+      "statement": "An external reader reconstructs the same final verdict as a clean one-shot run."
+    },
+    {
+      "id": "2.4-10",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Qualify incremental correctness and daily latency",
+      "statement": "All regression verdicts agree with clean runs. The count of invalid reuses is zero."
+    },
+    {
+      "id": "2.4-11",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Qualify incremental correctness and daily latency",
+      "statement": "Measured latency, reuse, time reduction and automation satisfy every owner-confirmed limit on the declared workloads."
+    },
+    {
+      "id": "2.4-12",
+      "kind": "feature",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "Qualify incremental correctness and daily latency",
+      "statement": "The report records resources, cache and bundle sizes when available, interventions, failures and sample identities."
+    },
+    {
+      "id": "2.4-13",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E11 Test reuse after a proved refactoring",
+      "statement": "The report measures equivalence proof cost and reuse scope for each transformation."
+    },
+    {
+      "id": "2.4-14",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E11 Test reuse after a proved refactoring",
+      "statement": "A changed boundary condition prevents reuse without a valid proof."
+    },
+    {
+      "id": "2.4-15",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E11 Test reuse after a proved refactoring",
+      "statement": "The study documents residual assumptions and keeps uncertain dependencies conservative."
+    },
+    {
+      "id": "2.4-16",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E12 Measure a persistent verifier against disk cache",
+      "statement": "The study gives comparable latency and memory measurements or identifies the exact blocker."
+    },
+    {
+      "id": "2.4-17",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E12 Measure a persistent verifier against disk cache",
+      "statement": "A toolchain change and an interrupted request cannot present a stale result as current."
+    },
+    {
+      "id": "2.4-18",
+      "kind": "study",
+      "milestone": "2.4 Incremental verification and performance",
+      "section": "E12 Measure a persistent verifier against disk cache",
+      "statement": "The recommendation weighs measured benefit against invalidation and recovery costs."
+    },
+    {
+      "id": "2.5-01",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Convert supported Blood unit tests into canonical scenarios",
+      "statement": "The documented subset imports repeatably and preserves IDs and observed expectations on BIR, Wasmtime and Endive."
+    },
+    {
+      "id": "2.5-02",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Convert supported Blood unit tests into canonical scenarios",
+      "statement": "A case that requires an unavailable fixture is reported with its source location and excluded explicitly."
+    },
+    {
+      "id": "2.5-03",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Convert supported Blood unit tests into canonical scenarios",
+      "statement": "A changed expected value yields the first divergence and replays with the same original case."
+    },
+    {
+      "id": "2.5-04",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Generate, shrink and save differential regressions",
+      "statement": "A fixed seed produces the same cases across supported runs and exposes a seeded boundary defect."
+    },
+    {
+      "id": "2.5-05",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Generate, shrink and save differential regressions",
+      "statement": "Shrinking retains the same divergence and never admits an input outside a dependent generator bound."
+    },
+    {
+      "id": "2.5-06",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Generate, shrink and save differential regressions",
+      "statement": "The reduced case replays after restart and passes on the corrected implementation."
+    },
+    {
+      "id": "2.5-07",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Expose selective diagnostics and stable machine output",
+      "statement": "A consumer reconstructs each terminal verdict from versioned JSON and retrieves one goal without the full project history."
+    },
+    {
+      "id": "2.5-08",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Expose selective diagnostics and stable machine output",
+      "statement": "A stale goal ID is detected. A timeout and a checked counterexample have separate causes and actionable next steps."
+    },
+    {
+      "id": "2.5-09",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Expose selective diagnostics and stable machine output",
+      "statement": "An unrelated edit preserves stable identifiers and the response excludes unrelated source context."
+    },
+    {
+      "id": "2.5-10",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Ship portable agent workflows and examples",
+      "statement": "Four portable skills and the agent guide exercise verification, repair, divergence analysis and specification review."
+    },
+    {
+      "id": "2.5-11",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Ship portable agent workflows and examples",
+      "statement": "A proposed relaxation goes through human approval and cannot silently replace the accepted property."
+    },
+    {
+      "id": "2.5-12",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Ship portable agent workflows and examples",
+      "statement": "An external harness can follow the examples with public interfaces and no embedded orchestration."
+    },
+    {
+      "id": "2.5-13",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Qualify independent cloud and local agent repairs",
+      "statement": "Each agent independently identifies and repairs the defect using public tools and reruns the affected checks successfully."
+    },
+    {
+      "id": "2.5-14",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Qualify independent cloud and local agent repairs",
+      "statement": "The approved specification and assumptions have the same digest before and after each repair. A weakened candidate is rejected."
+    },
+    {
+      "id": "2.5-15",
+      "kind": "feature",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "Qualify independent cloud and local agent repairs",
+      "statement": "The report separates provider token counts, context limits, actions, retries and human interventions without publishing private transcripts."
+    },
+    {
+      "id": "2.5-16",
+      "kind": "study",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "E13 Revisit property extraction from restricted Blood generators",
+      "statement": "The study compares fidelity and effort on the same restricted domain across deterministic and assisted approaches."
+    },
+    {
+      "id": "2.5-17",
+      "kind": "study",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "E13 Revisit property extraction from restricted Blood generators",
+      "statement": "Budgets and costs (11, 3) and (10, 11) expose widened domains. Missing generator metadata stays explicit."
+    },
+    {
+      "id": "2.5-18",
+      "kind": "study",
+      "milestone": "2.5 Agent and testing ecosystem",
+      "section": "E13 Revisit property extraction from restricted Blood generators",
+      "statement": "A reviewer can trace every candidate to its test and see that each remains provisional."
+    },
+    {
+      "id": "2.6-01",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Separate verification, policy and certification decisions",
+      "statement": "A development policy can pass with an unresolved WASM goal while certification stays incomplete."
+    },
+    {
+      "id": "2.6-02",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Separate verification, policy and certification decisions",
+      "statement": "Refutation, an unapproved premise, a missing proof or a rejected proof prevents full certification even under a permissive policy."
+    },
+    {
+      "id": "2.6-03",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Separate verification, policy and certification decisions",
+      "statement": "The report retains conflicting observations, tested versus assumed dependencies and causes for skipped or unavailable checks."
+    },
+    {
+      "id": "2.6-04",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Detect regressions in verification guarantees",
+      "statement": "A configured baseline blocks a newly open proof or new unapproved assumption and shows the affected property."
+    },
+    {
+      "id": "2.6-05",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Detect regressions in verification guarantees",
+      "statement": "Removing a property or changing its target cannot hide a regression. A missing baseline is diagnosed."
+    },
+    {
+      "id": "2.6-06",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Detect regressions in verification guarantees",
+      "statement": "A clean improvement reports added guarantees without modifying historical evidence."
+    },
+    {
+      "id": "2.6-07",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Produce a minimal proof bundle and independent replay",
+      "statement": "The default bundle includes the trust graph and can be verified in a clean environment with independently obtained tools and identified external inputs."
+    },
+    {
+      "id": "2.6-08",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Produce a minimal proof bundle and independent replay",
+      "statement": "A different valid WASM module, missing proof and kernel-rejected theorem each prevent certification."
+    },
+    {
+      "id": "2.6-09",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Produce a minimal proof bundle and independent replay",
+      "statement": "The recipient reproduces both target decisions and traces every required property to the approved revision and assumptions."
+    },
+    {
+      "id": "2.6-10",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Export portable proof bundles with explicit inclusion rules",
+      "statement": "Portable verification reproduces the minimal bundle verdict with all required external inputs declared."
+    },
+    {
+      "id": "2.6-11",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Export portable proof bundles with explicit inclusion rules",
+      "statement": "An omitted mandatory file, mismatched digest or unsafe path fails verification. A restricted fixture stays outside the archive."
+    },
+    {
+      "id": "2.6-12",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Export portable proof bundles with explicit inclusion rules",
+      "statement": "The recipient guide and inventory distinguish included, optional and externally resolved inputs."
+    },
+    {
+      "id": "2.6-13",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Package native releases and inventory redistributed components",
+      "statement": "Both native packages install and run the README example on clean native machines."
+    },
+    {
+      "id": "2.6-14",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Package native releases and inventory redistributed components",
+      "statement": "An unlisted library or missing required notice blocks the archive check."
+    },
+    {
+      "id": "2.6-15",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Package native releases and inventory redistributed components",
+      "statement": "Each archive has a verified SBOM, checksums, license inventory and a guide to obtaining external dependencies."
+    },
+    {
+      "id": "2.6-16",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Build and check OCI distributions",
+      "statement": "The documented OCI command runs the public verification example from a clean mounted project."
+    },
+    {
+      "id": "2.6-17",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Build and check OCI distributions",
+      "statement": "A missing required tool produces a specific diagnostic. No private checkout or unapproved Talos component appears in the image."
+    },
+    {
+      "id": "2.6-18",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Build and check OCI distributions",
+      "statement": "The image has a repeatable build recipe, identity, component inventory and toolchain instructions."
+    },
+    {
+      "id": "2.6-19",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Automate tagged releases and scheduled qualification",
+      "statement": "A tag rehearsal produces the complete version-matched release inventory and a repeatable deep-check report."
+    },
+    {
+      "id": "2.6-20",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Automate tagged releases and scheduled qualification",
+      "statement": "A failed mandatory check or absent human approval prevents publication."
+    },
+    {
+      "id": "2.6-21",
+      "kind": "feature",
+      "milestone": "2.6 Certification and distribution",
+      "section": "Automate tagged releases and scheduled qualification",
+      "statement": "A maintainer can inspect every artifact and reproduce the release decision without publishing the rehearsal."
+    },
+    {
+      "id": "2.6-22",
+      "kind": "study",
+      "milestone": "2.6 Certification and distribution",
+      "section": "E14 Evaluate isolated offline verification",
+      "statement": "The study records offline results, external inputs and archive size with a reproducible procedure."
+    },
+    {
+      "id": "2.6-23",
+      "kind": "study",
+      "milestone": "2.6 Certification and distribution",
+      "section": "E14 Evaluate isolated offline verification",
+      "statement": "An absent pinned input fails explicitly and never triggers a hidden network download."
+    },
+    {
+      "id": "2.6-24",
+      "kind": "study",
+      "milestone": "2.6 Certification and distribution",
+      "section": "E14 Evaluate isolated offline verification",
+      "statement": "The report evaluates an offline archive and OCI delivery and lists blockers to self-contained verification."
+    },
+    {
+      "id": "2.7-01",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Prove VialCheck policy and certification safety",
+      "statement": "The kernel checks that invalid cache entries, provisional specifications, refutations and changed artifacts cannot justify full certification."
+    },
+    {
+      "id": "2.7-02",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Prove VialCheck policy and certification safety",
+      "statement": "A permissive policy preserves unresolved proof status. A mutated decision that promotes an open goal fails the check."
+    },
+    {
+      "id": "2.7-03",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Prove VialCheck policy and certification safety",
+      "statement": "An independent audit links proofs to actual engine bytes and states the residual circular trust assumptions."
+    },
+    {
+      "id": "2.7-04",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Qualify clean installation and contributor documentation",
+      "statement": "A new user follows the README alone to install, run, interpret a failure and replay a correction on Linux x86_64 and Apple Silicon."
+    },
+    {
+      "id": "2.7-05",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Qualify clean installation and contributor documentation",
+      "statement": "A missing dependency points to the exact recovery instruction. All public examples and internal links pass automated checks."
+    },
+    {
+      "id": "2.7-06",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Qualify clean installation and contributor documentation",
+      "statement": "The documentation explains why the product exists, its technical relationships, supported profiles, contribution workflow and limits."
+    },
+    {
+      "id": "2.7-07",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Rehearse the complete verification and distribution workflow",
+      "statement": "A reviewer reproduces the complete user journey on both required platforms with exact source and artifact identities."
+    },
+    {
+      "id": "2.7-08",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Rehearse the complete verification and distribution workflow",
+      "statement": "An unapproved assumption change, a substituted module and a missing response each produce the expected distinct outcome."
+    },
+    {
+      "id": "2.7-09",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Rehearse the complete verification and distribution workflow",
+      "statement": "The report includes calibrated performance, final bundle sizes, platform parity, dependency inventory and agent evidence."
+    },
+    {
+      "id": "2.7-10",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Audit all Phase 2 requirements and record release readiness",
+      "statement": "The machine index covers all eight milestones and fourteen investigations with no missing or duplicate criterion IDs."
+    },
+    {
+      "id": "2.7-11",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Audit all Phase 2 requirements and record release readiness",
+      "statement": "Removing a mandatory receipt or substituting a study for a required feature blocks unconditional readiness."
+    },
+    {
+      "id": "2.7-12",
+      "kind": "feature",
+      "milestone": "2.7 Product qualification and release",
+      "section": "Audit all Phase 2 requirements and record release readiness",
+      "statement": "The report separates technical readiness from the owner's authorization to publish and records the exact release candidate."
+    }
+  ]
+}

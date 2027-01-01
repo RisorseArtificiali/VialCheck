@@ -1,0 +1,10 @@
+{
+ "criterion": "2.2-29",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#26",
+ "tested_sha": "a718668ec25bb17f66856c65d8de519caf354874",
+ "command": "bash tests/acceptance/e8/verify.sh",
+ "verified_by": "independent reviewer acceptance at the exact SHA (evidence/26-acceptance verdict)",
+ "scope_note": "tracked E8 verdict: solver identity, cost and independent replay recorded; timeout left open; witness reproduced verbatim",
+ "outcome": "supported"
+}

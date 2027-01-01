@@ -1,0 +1,11 @@
+{
+ "criterion": "2.3-14",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#32",
+ "tested_sha": "371afd26fe6a0e56ef8c7c120667c3aa34dcce19",
+ "command": "bash tests/acceptance/progress/verify.sh",
+ "verified_by": "reviewer acceptance at the exact SHA (evidence/32-acceptance; combination commit over replay+effects)",
+ "scope_note": "public-safe metadata only; private coordination logs are not copied",
+ "status": "pass",
+ "check_exit": 0
+}

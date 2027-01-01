@@ -1,0 +1,11 @@
+{
+ "criterion": "2.2-24",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#24",
+ "tested_sha": "3703dcd19b6b852ddfe78ef4ae10bb201c1c6644",
+ "command": "bash tests/acceptance/userproof/verify.sh",
+ "verified_by": "merged PR #87's Verification section: at exact candidate 3703dcd BIR, Wasmtime and Endive match the executable Lean model on both capture profiles; a real second storage request produces the expected divergence on all three; the release approval gate accepts the exact approved source and premises and a changed premise rejects release eligibility; supplied Lean proofs close the success and overflow propositions with the open automatic tactic result preserved",
+ "scope_note": "named public suite expressly executed with approval and divergence controls",
+ "status": "pass",
+ "check_exit": 0
+}

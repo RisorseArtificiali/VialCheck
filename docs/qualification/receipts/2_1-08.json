@@ -1,0 +1,11 @@
+{
+ "criterion": "2.1-08",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#14",
+ "tested_sha": "05ff533664d0ebedd6b28bdcde121ee116a8b90b",
+ "command": "bash tests/acceptance/config/verify.sh",
+ "verified_by": "merged PR #69's Verification section: exact candidate 05ff533 passed the public config verifier and a separate independent scenario matrix on Linux x86_64 (implicit development, release alias, custom profiles, explicit origins, missing configuration, ambiguous frontend discovery, conflict diagnostics, unchanged files during verification, repeatable initialization); after the init-alias correction the independent settings matrix and public regression suite passed on the verified merge tree 2f6eb88",
+ "scope_note": "gate executed at the named exact candidate; post-correction matrix and regression suite on the merge tree recorded in the same section",
+ "status": "pass",
+ "check_exit": 0
+}

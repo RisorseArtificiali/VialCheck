@@ -1,0 +1,11 @@
+{
+ "criterion": "2.5-14",
+ "evidence_kind": "feature-receipt",
+ "issue": "RisorseArtificiali/VialCheck#45",
+ "tested_sha": "d5edd2d65d70b39c47ae4ac157e00f151e2f2d75",
+ "command": "bash tests/acceptance/qualify-agents/verify.sh",
+ "verified_by": "independent reviewer-1 acceptance at the exact SHA (evidence/45-final-acceptance verdict; full-mode exit 0, QUALIFY-AGENTS PROTOCOL VERIFIED)",
+ "scope_note": "public-safe metadata only; private coordination logs are not copied",
+ "status": "pass",
+ "check_exit": 0
+}

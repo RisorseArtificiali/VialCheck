@@ -1,0 +1,10 @@
+{
+ "criterion": "2.0-19",
+ "evidence_kind": "study-report",
+ "issue": "RisorseArtificiali/VialCheck#7",
+ "tested_sha": "be3c87b5730bebe55adb2f61a6acdb6b0f9cd505",
+ "command": "bash tests/acceptance/e6/verify.sh (tracked report: docs/contributors/e6.md)",
+ "verified_by": "tracked study report docs/contributors/e6.md at merged PR #65 commit be3c87b5730b (public git object); outcome read from the tracked report",
+ "scope_note": "tracked E6 report distinguishes native vs emulation with per-tool results; macOS runtime qualification explicitly pending (owner follow-ups #70/#113)",
+ "outcome": "supported"
+}

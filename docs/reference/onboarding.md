@@ -10,7 +10,10 @@ Pass a separate output directory as the first argument to retain the logs in a c
 
 The valid module returns exit 0. The truncated module returns exit 1 before the example restores the valid bytes and replays the same command. With a PATH that contains the installed CLI alone, validation returns `validator_unavailable` and exit 2. Adding the pinned wasm-tools back to that PATH restores exit 0.
 
-The output directory contains the README transcript, the missing-tool and recovered JSON envelopes, and the revision and platform record. A successful run qualifies this exercise on the host recorded by the verifier. Native distribution and the release rehearsal have separate acceptance checks.
+The output directory contains the README transcript, the missing-tool and recovered JSON envelopes, and the revision and platform record. A successful run qualifies this exercise on the host recorded by the verifier. The [native package](native.md) and [release rehearsal](release.md) guides
+cover the separate distribution checks for contributors ready to rehearse a
+candidate. Onboarding verifies the README workflow, while the rehearsal
+records the artifact inventory, check receipts and approval status.
 
 ## Platform evidence
 

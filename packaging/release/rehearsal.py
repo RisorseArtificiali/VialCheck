@@ -226,7 +226,7 @@ def run_check(directory, gate, argv, missing=(), tool_environment=None):
         return {"gate": gate, "status": "unavailable", "reason": "; ".join(missing)}
     receipt = directory / "deep-checks" / "receipts" / f"{gate}.log"
     receipt.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTHONOPTIMIZE", None)
     if tool_environment:
         env.update(tool_environment)

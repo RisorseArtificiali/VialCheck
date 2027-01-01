@@ -101,57 +101,161 @@ persistent = json.loads((out / "persistent/measurements.json").read_text())
 overhead = json.loads((out / "overhead.json").read_text())
 load = (out / "load.log").read_text()
 
-def wall(steps, prefix, exclude=()):
-    return [r["wall_ms"] for s in steps
-            if s["step"].startswith(prefix) and s["step"] not in exclude
-            for r in s["runs"] if "wall_ms" in r]
-
 def median(values):
     return int(statistics.median(values)) if values else None
 
-classes = {}
-hits = wall(disk["steps"], "hit-")
-classes["served/hit wall ms (disk)"] = {
-    "min": min(hits), "median": median(hits), "max": max(hits), "n": len(hits)}
-served = [r["wall_ms"] for r in persistent["runs"]
-          if not r.get("observed_lean_subprocess")][:repetitions]
+def scope(values):
+    return {"min": min(values), "median": median(values), "max": max(values),
+            "n": len(values)}
+
+def step_runs(steps, name):
+    for s in steps:
+        if s["step"] == name:
+            return s["runs"]
+    raise AssertionError("missing step %s" % name)
+
+def action_peak(run):
+    """Sampled whole-tree peak of one action; the direct-child sample bounds
+    it where the tree scan missed a short-lived action (it is a subset of
+    the tree, so the max is a lower bound, never an overestimate)."""
+    return max(run.get("tree_peak_kb", 0), run.get("rss_peak_kb", 0))
+
+def disk_served_unit(i):
+    """One served revision on the disk side: the same five sequential
+    per-goal actions the resident check answers inside one completion.
+    The actions run sequentially, so the unit wall/CPU is the sum and the
+    unit resident peak is the max over the five non-overlapping actions."""
+    runs = [step_runs(disk["steps"], "hit-" + fn)[i] for fn in served_goals]
+    assert len(runs) == len(served_goals)
+    return {
+        "wall_ms": sum(r["wall_ms"] for r in runs),
+        "cpu_ms": sum(r["cpu_ms"] for r in runs),
+        "tree_peak_kb": max(action_peak(r) for r in runs),
+    }
+
+# The five served goals come from the disk protocol itself.
+served_goals = sorted({s["step"][len("hit-"):] for s in disk["steps"]
+                       if s["step"].startswith("hit-")})
+assert len(served_goals) == 5, served_goals
+for fn in served_goals:
+    assert len(step_runs(disk["steps"], "hit-" + fn)) == repetitions, fn
+
+# One resident served revision: the check answers the same five goals.
+persistent_served = persistent["runs"][:repetitions]
+assert all(not r.get("observed_lean_subprocess") for r in persistent_served)
 adjust = overhead["debounce_settle_ms"] + overhead["snapshot_copy_ms_measured"]
-classes["served wall ms (persistent, raw)"] = {
-    "min": min(served), "median": median(served), "max": max(served),
-    "n": len(served),
-    "overhead_included_ms": adjust,
+
+disk_served_units = [disk_served_unit(i) for i in range(repetitions)]
+
+# The premise-edit revision: the disk unit sums the four invalidated-goal
+# recompute actions AND the disjoint serve; the persistent completion
+# recomputes the four invalidated goals and serves the disjoint one inside
+# the same resident check.
+premise_recompute_goals = sorted(
+    {s["step"][len("edit-premise-"):] for s in disk["steps"]
+     if s["step"].startswith("edit-premise-")
+     and s["step"] != "edit-premise-disjoint-survives"})
+assert len(premise_recompute_goals) == 4, premise_recompute_goals
+premise_disk_actions = [step_runs(disk["steps"], "edit-premise-" + fn)[0]
+                        for fn in premise_recompute_goals]
+premise_disk_actions.append(step_runs(disk["steps"], "edit-premise-disjoint-survives")[0])
+premise_disk_unit = {
+    "wall_ms": sum(r["wall_ms"] for r in premise_disk_actions),
+    "cpu_ms": sum(r["cpu_ms"] for r in premise_disk_actions),
+    "tree_peak_kb": max(action_peak(r) for r in premise_disk_actions),
 }
-adjusted = [max(0, w - adjust) for w in served]
-classes["served wall ms (persistent, overhead-adjusted)"] = {
-    "min": min(adjusted), "median": median(adjusted), "max": max(adjusted),
-    "n": len(adjusted)}
+premise_persistent_run = persistent["runs"][repetitions]
+assert premise_persistent_run.get("observed_lean_subprocess") is True
 
-premise_disk = wall(disk["steps"], "edit-premise-", exclude=("edit-premise-disjoint-survives",))
-premise_persistent = [r["wall_ms"] for r in persistent["runs"][repetitions:repetitions + 1]]
-classes["premise-edit recompute wall ms"] = {
-    "disk": premise_disk, "persistent": premise_persistent}
-
-cpu_hits = [r["cpu_ms"] for s in disk["steps"] if s["step"].startswith("hit-")
-            for r in s["runs"] if "cpu_ms" in r]
-cpu_served = [r["cpu_ticks"] for r in persistent["runs"]
-              if not r.get("observed_lean_subprocess")][:repetitions]
-classes["cpu per served run"] = {
-    "disk_ms_median": median(cpu_hits),
-    "persistent_ticks_median": median(cpu_served),
-    "note": "ticks are the watch process tree (utime+stime+cutime+cstime); "
-            "ms are reaped direct children — different granularities, raw "
-            "values only",
+classes = {}
+classes["revision served unit wall ms (disk: the five goal actions summed, raw)"] = \
+    scope([u["wall_ms"] for u in disk_served_units])
+classes["revision served unit wall ms (persistent: one resident revision, raw)"] = \
+    scope([r["wall_ms"] for r in persistent_served])
+classes["revision served unit wall ms (persistent, settle/snapshot-adjusted: sensitivity view)"] = \
+    scope([max(0, r["wall_ms"] - adjust) for r in persistent_served])
+classes["revision served unit cpu"] = {
+    "disk_ms_scope": scope([u["cpu_ms"] for u in disk_served_units]),
+    "persistent_ticks_scope": scope([r["cpu_ticks"] for r in persistent_served]),
+    "clock_ticks_per_second": persistent.get("clock_ticks_per_second"),
+    "quantum_note": "disk CPU sums reaped-children rusage per unit in "
+                    "milliseconds; persistent CPU sums the same revision "
+                    "work as the watch tree's utime+stime+cutime+cstime "
+                    "tick delta, quantized at 1/CLK_TCK (%dms here) — the "
+                    "units are the same revision work and the quantization "
+                    "difference is stated, not treated as directly "
+                    "comparable raw values" % (
+                        1000 // persistent.get("clock_ticks_per_second", 100)
+                        if persistent.get("clock_ticks_per_second") else 10),
+}
+classes["revision served unit resident peak KB (sampled whole tree, both sides)"] = {
+    "disk_unit_scope": scope([u["tree_peak_kb"] for u in disk_served_units]),
+    "persistent_run_scope": scope([r["tree_peak_kb"] for r in persistent_served]),
+    "note": "both sides sampled over the process tree; the disk unit is "
+            "the max over the five non-overlapping actions (the "
+            "direct-child sample bounds short-lived misses), the "
+            "persistent unit is the resident tree during the revision",
+}
+classes["premise-edit revision unit wall ms (raw)"] = {
+    "disk_unit": premise_disk_unit["wall_ms"],
+    "persistent_run": premise_persistent_run["wall_ms"],
+    "persistent_settle_snapshot_adjusted_sensitivity":
+        max(0, premise_persistent_run["wall_ms"] - adjust),
+    "note": "both units cover the same revision: four invalidated-goal "
+            "recomputes plus the disjoint serve",
+}
+classes["premise-edit revision unit cpu"] = {
+    "disk_ms_unit": premise_disk_unit["cpu_ms"],
+    "persistent_ticks": premise_persistent_run["cpu_ticks"],
+    "clock_ticks_per_second": persistent.get("clock_ticks_per_second"),
+    "quantum_note": classes["revision served unit cpu"]["quantum_note"],
+}
+classes["premise-edit revision unit resident peak KB (sampled whole tree)"] = {
+    "disk_unit": premise_disk_unit["tree_peak_kb"],
+    "persistent_run": premise_persistent_run["tree_peak_kb"],
 }
 
 idle = [s["idle_tree_kb"] for s in persistent["sessions"] if s.get("idle_tree_kb")]
 classes["resident footprint kb"] = {
     "persistent_idle_tree_median": median(idle),
-    "persistent_run_tree_peak_max": max(
-        (r["tree_peak_kb"] for r in persistent["runs"]), default=None),
-    "disk_direct_child_peak_max": max(
-        (r["rss_peak_kb"] for s in disk["steps"] for r in s["runs"]
-         if "rss_peak_kb" in r),
-        default=None),
+    "series_high_water_note": "the per-side series rusage high-water marks "
+                              "are in the raw protocols (disk "
+                              "tree_peak_rss_kb, persistent "
+                              "tree_peak_rss_kb); they are single-process "
+                              "maxima, not sums of concurrent residents",
+}
+
+disk_step_names = [s["step"] for s in disk["steps"]]
+classes["series events (real tool change and restart, from the raw protocols)"] = {
+    "disk": {
+        "changed_identity_miss_probes": sum(
+            1 for s in disk_step_names if s.startswith("tool-switch-miss-")),
+        "changed_identity_recomputes": sum(
+            1 for s in disk_step_names if s.startswith("tool-switch-recompute-")),
+        "second_identity_stale_probes": sum(
+            1 for s in disk_step_names if s.startswith("tool-change-stale-probe-")),
+        "interrupted_in_flight_check": any(
+            s["step"] == "interrupt-kill" for s in disk["steps"]),
+        "no_stale_probe_after_interrupt": any(
+            s["step"] == "interrupt-no-stale-probe" for s in disk["steps"]),
+        "restart_recomputes": sum(
+            1 for s in disk_step_names if s.startswith("restart-")),
+        "tool_recency": disk.get("tool_recency"),
+        "interrupt_recovery": disk.get("interrupt_recovery"),
+    },
+    "persistent": {
+        "changed_identity_miss_probe_session": any(
+            s["label"].startswith("changed-tool miss probe")
+            for s in persistent["sessions"]),
+        "changed_identity_recompute_session": any(
+            s["label"].startswith("changed tool identity recompute")
+            for s in persistent["sessions"]),
+        "interrupted_run_published_no_completion": bool(persistent.get("interrupt")),
+        "restart_reproduced_reference": "reproduced" in persistent.get(
+            "interrupt_recovery", ""),
+        "tool_recency": persistent.get("tool_recency"),
+        "interrupt_recovery": persistent.get("interrupt_recovery"),
+    },
 }
 
 controls = {
@@ -174,40 +278,74 @@ controls = {
         "observed_lean_subprocess" in r for r in persistent["runs"]),
     "idle_footprint_measured": bool(idle),
     "overhead_explicit": bool(overhead.get("snapshot_copy_ms_measured") is not None),
+    "same_unit_measurements": all(
+        "tree_peak_kb" in r
+        for s in disk["steps"] for r in s["runs"] if "wall_ms" in r)
+    and "clock_ticks_per_second" in persistent,
 }
 completed = mode == "measure" and all(controls.values())
 
-served_median = classes["served wall ms (persistent, overhead-adjusted)"]["median"]
-hit_median = classes["served/hit wall ms (disk)"]["median"]
+disk_served_median = classes[
+    "revision served unit wall ms (disk: the five goal actions summed, raw)"]["median"]
+persistent_raw_median = classes[
+    "revision served unit wall ms (persistent: one resident revision, raw)"]["median"]
+persistent_adj_median = classes[
+    "revision served unit wall ms (persistent, settle/snapshot-adjusted: "
+    "sensitivity view)"]["median"]
+disk_served_scope = classes[
+    "revision served unit wall ms (disk: the five goal actions summed, raw)"]
+persistent_raw_scope = classes[
+    "revision served unit wall ms (persistent: one resident revision, raw)"]
+idle_kb = classes["resident footprint kb"]["persistent_idle_tree_median"]
 if not completed:
     recommendation = (
         "not counted: this pair is a %s run — a completed pair requires "
         "--measure with every control holding (%s). Raw outcomes above are "
         "not qualification." % (mode, ", ".join(
             k for k, ok in controls.items() if not ok) or "all controls hold"))
-elif served_median is not None and hit_median is not None and served_median < hit_median:
+elif (disk_served_median is not None and persistent_raw_median is not None
+      and persistent_raw_median < disk_served_median):
     recommendation = (
         "on this workload and host (load recorded in load.log, "
-        "repetitions=%d) the resident session's overhead-adjusted served "
-        "median (%dms) is below the disk client's (%dms): amortizing the "
-        "per-check CLI startup across a resident session pays for its idle "
-        "footprint (%dKB) on this series; re-run idle before relying on "
-        "the margin." % (repetitions, served_median, hit_median,
-                         classes["resident footprint kb"]["persistent_idle_tree_median"]))
+        "repetitions=%d) the resident session's raw served-revision median "
+        "(%dms, scope %d-%d) is below the disk client's summed "
+        "five-action median (%dms, scope %d-%d): amortizing the per-check "
+        "CLI startup across a resident session pays for its idle footprint "
+        "(%dKB) on this series; the settle/snapshot-adjusted sensitivity "
+        "view is %dms; re-run idle before relying on the margin."
+        % (repetitions, persistent_raw_median, persistent_raw_scope["min"],
+           persistent_raw_scope["max"], disk_served_median,
+           disk_served_scope["min"], disk_served_scope["max"], idle_kb,
+           persistent_adj_median))
 else:
     recommendation = (
         "on this workload and host (load recorded in load.log, "
-        "repetitions=%d) the disk client's served median (%dms) is at or "
-        "below the resident session's overhead-adjusted median (%dms): "
-        "keep the disk cache as the reuse path; the resident mode adds an "
-        "idle footprint (%dKB) and a staleness surface without a measured "
-        "latency win here." % (repetitions, hit_median, served_median,
-                               classes["resident footprint kb"]["persistent_idle_tree_median"]))
+        "repetitions=%d) the disk client's summed five-action served-revision "
+        "median (%dms, scope %d-%d) is at or below the resident session's "
+        "raw median (%dms, scope %d-%d): keep the disk cache as the reuse "
+        "path; the resident mode adds an idle footprint (%dKB) and a "
+        "staleness surface without a measured raw latency win here; the "
+        "settle/snapshot-adjusted sensitivity view of the persistent median "
+        "is %dms." % (repetitions, disk_served_median,
+                      disk_served_scope["min"], disk_served_scope["max"],
+                      persistent_raw_median, persistent_raw_scope["min"],
+                      persistent_raw_scope["max"], idle_kb,
+                      persistent_adj_median))
 
 report = {
     "completed_pair": completed,
     "mode": mode,
     "repetitions": repetitions,
+    "unit_contract": "one served revision = the same five goal checks on "
+                     "both sides (disk: five sequential one-shot actions "
+                     "summed; persistent: one resident completion); one "
+                     "premise-edit revision = four invalidated-goal "
+                     "recomputes plus the disjoint serve on both sides; "
+                     "raw observed wall is primary, the settle/snapshot "
+                     "adjustment is a sensitivity view; CPU is accounted "
+                     "on the same revision units with the quantization "
+                     "stated; resident peaks are sampled whole-tree on "
+                     "both sides",
     "controls": controls,
     "load_log": load.strip(),
     "no_processes_stopped": True,
@@ -217,6 +355,7 @@ report = {
 (out / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
 lines = ["E12 comparison (mode=%s, repetitions=%d, completed=%s)"
          % (mode, repetitions, completed)]
+lines.append("unit contract: %s" % report["unit_contract"])
 for name, values in classes.items():
     lines.append("%s: %s" % (name, values))
 lines.append("controls: %s" % controls)

@@ -63,6 +63,7 @@ for step in steps:
         assert run["wall_ms"] > 0, (step["step"], run)
         assert run["cpu_ms"] >= 0, (step["step"], run)
         assert run["rss_peak_kb"] >= 0, (step["step"], run)
+        assert run["tree_peak_kb"] >= 0, (step["step"], run)
 
 # The measured benefit: cache-served runs are faster than a cold check.
 hits = [r for s in steps if s["step"].startswith("hit-") for r in s["runs"]]
@@ -128,8 +129,10 @@ assert report["interface"] == "watch-v1 (schemas/watch-v1.json)", report
 
 # The protocol contract: platform, workload digests, sessions, runs.
 for field in ("platform", "workload", "sessions", "runs",
-              "clean_reference_initial"):
+              "clean_reference_initial", "clock_ticks_per_second",
+              "cpu_accounting"):
     assert field in report, field
+assert report["clock_ticks_per_second"] >= 1, report["clock_ticks_per_second"]
 assert len(report["workload"]["descriptor_sha256"]) == 64
 
 # Every run is bound to a full revision and carries accounting.

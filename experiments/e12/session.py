@@ -69,10 +69,47 @@ class Sampler(threading.Thread):
         self.join(timeout=1)
 
 
+class TreePeakSampler(threading.Thread):
+    """Samples the summed resident set of a process and every descendant
+    (the same whole-/proc descendant walk the watch sessions use, since
+    this kernel exposes no task children file). Used so the disk client's
+    per-action accounting is measured in the same whole-tree unit as the
+    persistent side's run accounting."""
+
+    def __init__(self, pid):
+        super().__init__(daemon=True)
+        self.pid = pid
+        self.peak_tree_kb = 0
+        self._stop = threading.Event()
+        self._last_scan = 0.0
+
+    def run(self):
+        while not self._stop.is_set():
+            self.sample()
+            time.sleep(POLL_SECONDS)
+        self.sample()
+
+    def sample(self):
+        now = time.monotonic()
+        if now - self._last_scan < DESCENDANT_SCAN_SECONDS:
+            return
+        self._last_scan = now
+        tree = snapshot_tree(self.pid)
+        self.peak_tree_kb = max(
+            self.peak_tree_kb, sum(rss for _ppid, rss, _comm in tree.values())
+        )
+
+    def stop(self):
+        self._stop.set()
+        self.join(timeout=1)
+
+
 def run_accounted(argv, cwd):
     """Run one command with wall/CPU/peak-RSS accounting. The CPU delta
     comes from RUSAGE_CHILDREN, so measured commands run one at a time; the
-    peak sample covers the direct child only."""
+    direct child is sampled at full rate and the whole descendant tree at
+    the scan cadence (a synchronous seed scan catches short-lived actions
+    before the thread's first tick)."""
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.monotonic()
     proc = subprocess.Popen(
@@ -83,11 +120,16 @@ def run_accounted(argv, cwd):
         stderr=subprocess.PIPE,
         start_new_session=True,
     )
+    seed_peak = sum(rss for _ppid, rss, _comm in snapshot_tree(proc.pid).values())
     sampler = Sampler(proc.pid)
     sampler.start()
+    tree_sampler = TreePeakSampler(proc.pid)
+    tree_sampler.peak_tree_kb = seed_peak
+    tree_sampler.start()
     out, err = proc.communicate(timeout=600)
     wall_ms = int((time.monotonic() - started) * 1000)
     sampler.stop()
+    tree_sampler.stop()
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
     cpu_ms = int(
         ((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)) * 1000
@@ -97,6 +139,7 @@ def run_accounted(argv, cwd):
         "wall_ms": wall_ms,
         "cpu_ms": cpu_ms,
         "rss_peak_kb": sampler.peak_kb,
+        "tree_peak_kb": max(tree_sampler.peak_tree_kb, seed_peak),
         "stdout": out,
         "stderr": err,
     }
@@ -402,6 +445,16 @@ class Series:
                 "program_sha256": tool_identity(self.project / "program.blood"),
             },
             "tools": {"lean_path": str(lean), "lean_sha256": tool_identity(lean)},
+            "cpu_accounting": (
+                "RUSAGE_CHILDREN rusage delta per action: reaped direct and "
+                "reaped descendant time in milliseconds"
+            ),
+            "rss_accounting": (
+                "rss_peak_kb samples the direct child at full rate; "
+                "tree_peak_kb samples the whole descendant tree at the scan "
+                "cadence with a synchronous seed scan, the same unit the "
+                "persistent side reports per run"
+            ),
             "repetitions": repetitions,
             "steps": [],
         }
@@ -455,7 +508,10 @@ for g in json.load(open(sys.argv[1]))["goals"]:
         for _ in range(repetitions):
             result = self.client.check(goal, statement, tool)
             runs.append(
-                {k: result[k] for k in ("exit", "wall_ms", "cpu_ms", "rss_peak_kb")}
+                {
+                    k: result[k]
+                    for k in ("exit", "wall_ms", "cpu_ms", "rss_peak_kb", "tree_peak_kb")
+                }
             )
             assert result["exit"] == expect_exit, (
                 step,
@@ -554,7 +610,12 @@ for g in json.load(open(sys.argv[1]))["goals"]:
         assert result["exit"] == 0, result["exit"]
         self.record(
             "edit-premise-disjoint-survives",
-            [{k: result[k] for k in ("exit", "wall_ms", "cpu_ms", "rss_peak_kb")}],
+            [
+                {
+                    k: result[k]
+                    for k in ("exit", "wall_ms", "cpu_ms", "rss_peak_kb", "tree_peak_kb")
+                }
+            ],
         )
         self.verify_recency(self.measurements["clean_reference"])
 
@@ -609,7 +670,7 @@ for g in json.load(open(sys.argv[1]))["goals"]:
         proc.wait(timeout=30)
         self.record(
             "interrupt-kill",
-            [{"exit": -9, "wall_ms": 1000, "cpu_ms": 0, "rss_peak_kb": 0}],
+            [{"exit": -9, "wall_ms": 1000, "cpu_ms": 0, "rss_peak_kb": 0, "tree_peak_kb": 0}],
         )
         # Probe with a byte-identical non-executable copy of the SAME tool
         # the killed run used: a hit would mean the interrupted run left a
@@ -626,6 +687,7 @@ for g in json.load(open(sys.argv[1]))["goals"]:
                     "wall_ms": 0,
                     "cpu_ms": 0,
                     "rss_peak_kb": 0,
+                    "tree_peak_kb": 0,
                 }
             ],
         )
@@ -682,6 +744,12 @@ def run_persistent_series(cli, root, project, lean, out, mode, repetitions=1):
             "program_sha256": tool_identity(project / "program.blood"),
         },
         "interface": "watch-v1 (schemas/watch-v1.json)",
+        "cpu_accounting": (
+            "cpu_ticks are utime+stime+cutime+cstime deltas of the watch "
+            "process, which fold the whole run tree's reaped time into the "
+            "ticks; the quantum is 1/CLK_TCK"
+        ),
+        "clock_ticks_per_second": os.sysconf("SC_CLK_TCK"),
         "sessions": [],
         "runs": [],
     }

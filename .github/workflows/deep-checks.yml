@@ -1,0 +1,45 @@
+name: Deep checks rehearsal
+
+# Scheduled execution stays disabled until the maintainer enables it.
+# schedule:
+#   - cron: "0 4 * * 1,4"
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact source commit SHA
+        type: string
+        required: true
+      version:
+        description: Version to bind to the report
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANDIDATE_REVISION: ${{ inputs.revision }}
+      CANDIDATE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Prepare pinned Linux tools
+        shell: bash
+        run: bash packaging/release/bootstrap-linux.sh "$RUNNER_TEMP/release-tools"
+      - name: Record the proof, regression, runtime and installation gates
+        run: |
+          python3 packaging/release/rehearsal.py deep-checks "$RUNNER_TEMP/deep-check-rehearsal" \
+            "$CANDIDATE_REVISION" "$CANDIDATE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-check-report
+          path: |
+            ${{ runner.temp }}/deep-check-rehearsal/deep-checks/report.json
+            ${{ runner.temp }}/deep-check-rehearsal/deep-checks/receipts/

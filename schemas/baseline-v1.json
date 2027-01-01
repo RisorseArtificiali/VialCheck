@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VialCheck immutable baseline v1",
+  "description": "Documents exchanged by the baseline regression comparison: run snapshots, captured immutable baselines and comparison reports.",
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proved",
+        "refuted",
+        "open",
+        "rejected_proof",
+        "resource_limit",
+        "infrastructure_error"
+      ]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "matched",
+        "diverged",
+        "unavailable"
+      ]
+    },
+    "target_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "target_digest",
+        "status"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/identifier"
+        },
+        "target_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        }
+      }
+    },
+    "assumption_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "approved"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "approved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "property_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "property_id",
+        "targets",
+        "assumptions"
+      ],
+      "properties": {
+        "property_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target_state"
+          },
+          "uniqueItems": true
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assumption_state"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "scenario_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "verdict"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "verdict": {
+          "$ref": "#/$defs/verdict"
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "revision",
+        "baseline_id",
+        "properties",
+        "scenarios"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseline_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 0
+            },
+            {
+              "$ref": "#/$defs/digest"
+            }
+          ]
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/property_state"
+          }
+        },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scenario_state"
+          }
+        }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "baseline_id",
+        "revision",
+        "properties",
+        "scenarios"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "baseline_id": {
+          "$ref": "#/$defs/digest"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/property_state"
+          }
+        },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scenario_state"
+          }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "verdict",
+        "baseline_id",
+        "baseline_revision",
+        "revision",
+        "regressions",
+        "improvements",
+        "unchanged",
+        "diagnostic"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "clean",
+            "regression",
+            "missing-baseline",
+            "unknown-baseline",
+            "tampered-baseline",
+            "malformed-snapshot",
+            "malformed-baseline",
+            "usage-error"
+          ]
+        },
+        "baseline_id": {
+          "type": "string"
+        },
+        "baseline_revision": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "regressions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "improvements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diagnostic": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

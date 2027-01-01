@@ -38,7 +38,9 @@ command -v blood >/dev/null || fail "blood not found in PATH"
 : "${BLOOD_STD_STORE:?BLOOD_STD_STORE is required}"
 command -v wasm-tools >/dev/null || fail "wasm-tools not found in PATH"
 command -v python3 >/dev/null || fail "python3 not found in PATH"
-command -v "$LEAN" >/dev/null || fail "LEAN executable not found: $LEAN"
+LEAN=$(command -v "$LEAN") || fail "Lean executable not found"
+recipient_lean=$(command -v "${JOURNEY_RECIPIENT_LEAN:-$LEAN}") || fail "recipient Lean executable not found"
+export LEAN
 : "${CAPTURE_COMPILER:?CAPTURE_COMPILER is required}"
 : "${CAPTURE_STD_STORE:?CAPTURE_STD_STORE is required}"
 : "${CAPTURE_CLANG:?CAPTURE_CLANG is required}"
@@ -55,41 +57,11 @@ unset PYTHONOPTIMIZE
 git_sha=$(git -C "$ROOT" rev-parse HEAD)
 arch=$(uname -m)
 system=$(uname -s)
+[ "$system-$arch" = Linux-x86_64 ] || fail "this journey measures Linux x86_64"
 lean_version=$("$LEAN" --version 2>&1 | head -1) || lean_version="unavailable"
 blood_version=$(blood --version 2>&1 | head -1) || blood_version="unavailable"
 
 record="$out/journey-record.json"
-stage_exit() { # stage_name verifier_path
-    local name=$1 path=$2 log="$out/stage-$1.log" rc=0
-    set +e
-    bash "$path" "$out/stage-$1" >"$log" 2>&1
-    rc=$?
-    set -e
-    printf '{"stage":"%s","verifier":"%s","exit":%d,"log":"stage-%s.log"}\n' \
-        "$name" "${path#"$ROOT"/}" "$rc" "$name"
-}
-
-{
-echo "["
-first=1
-for stage in import skills bundle invalidate watch progress baseline performance e14; do
-    [ "$first" -eq 1 ] || echo ","
-    first=0
-    case $stage in
-        import)     stage_exit "$stage" "$ROOT/tests/acceptance/import/verify.sh" ;;
-        skills)     stage_exit "$stage" "$ROOT/tests/acceptance/skills/verify.sh" ;;
-        bundle)     stage_exit "$stage" "$ROOT/tests/acceptance/bundle/verify.sh" ;;
-        invalidate) stage_exit "$stage" "$ROOT/tests/acceptance/invalidate/verify.sh" ;;
-        watch)      stage_exit "$stage" "$ROOT/tests/acceptance/watch/verify.sh" ;;
-        progress)   stage_exit "$stage" "$ROOT/tests/acceptance/progress/verify.sh" ;;
-        baseline)   stage_exit "$stage" "$ROOT/tests/acceptance/baseline/verify.sh" ;;
-        performance) stage_exit "$stage" "$ROOT/tests/acceptance/performance/verify.sh" ;;
-        e14)        stage_exit "$stage" "$ROOT/tests/acceptance/e14/verify.sh" ;;
-    esac
-done
-echo "]"
-} > "$out/stages.jsonl"
-
 # --- The one actual clean Linux user journey --------------------------------
 # A single clean user project built from public checkout inputs walks the
 # shipped commands end to end: import, weak-proposal review and refusal,
@@ -155,7 +127,8 @@ printf '\n-- weak proposal: the rollback handler may return less than the availa
     cat "$ROOT/tests/fixtures/trust/Proof.lean"
 } > "$project/evidence/corrected-review.lean"
 
-lean_bin=$(command -v "$LEAN")
+lean_bin=$LEAN
+lean_bin_sha=$(sha256sum "$lean_bin" | cut -d' ' -f1)
 "$cli" spec review --lean "$lean_bin" --project "$project" --source proposals/weak-statement.lean \
     --assumptions proposals/weak-assumptions.txt --evidence evidence/weak-review.lean \
     --property ledger-transitions --origin agent > "$project/evidence/weak-review.json" \
@@ -224,6 +197,16 @@ def descriptor(target, artifact, statement, source_line):
     descriptor("wasm", "rollback.wasm", "rollbackKeeps", 3)))
 PY
 
+cache_probe="$flow/lean-cache-probe"
+cp "$lean_bin" "$cache_probe"
+chmod 600 "$cache_probe"
+proof_check() {
+    local target=$1 statement=$2 symbol=$3 tool=$4
+    "$cli" proof check --project "$project" --report obligations-$target.json \
+        --goal "ledger-transitions/$target/debit/anchor/arithmetic" --statement "$statement" \
+        --specification Model.lean --mode manual --assistance human --proof Proof.lean \
+        --proof-symbol "$symbol" --lean "$tool"
+}
 for target in bir wasm; do
     case $target in
         bir)  statement=debitOrder;     symbol=debit_projection ;;
@@ -231,16 +214,15 @@ for target in bir wasm; do
     esac
     (cd "$project" && "$LEAN" --run "$ROOT/lean/Obligations/Generate.lean" \
         descriptor-$target.json > obligations-$target.json) || fail "flow: obligation generation ($target)"
-    "$cli" proof check --project "$project" --report obligations-$target.json \
-        --goal "ledger-transitions/$target/debit/anchor/arithmetic" --statement "$statement" \
-        --specification Model.lean --mode manual --assistance human --proof Proof.lean \
-        --proof-symbol "$symbol" > "$project/$target-proof.json" \
+    proof_check "$target" "$statement" "$symbol" "$LEAN" > "$project/$target-proof.json" \
         || { cat "$project/$target-proof.json" >&2; fail "flow: proof check ($target)"; }
+    proof_check "$target" "$statement" "$symbol" "$cache_probe" > "$flow/cache-probe-$target.json" \
+        || { cat "$flow/cache-probe-$target.json" >&2; fail "flow: unchanged proof cache ($target)"; }
 done
 
 # 4. The trust graph and the two distributed bundles.
-python3 - "$project" <<'PY'
-import hashlib, json, os, shutil, sys
+python3 - "$project" "$lean_bin" <<'PY'
+import hashlib, json, os, sys
 from pathlib import Path
 project = Path(sys.argv[1])
 sha = lambda name: hashlib.sha256((project / name).read_bytes()).hexdigest()
@@ -272,8 +254,8 @@ graph = {"version": 1, "roots": [
      "artifact_sha256": sha("rollback.wasm"), "node": "wasm.root"},
 ], "nodes": nodes}
 (project / "trust.json").write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
-tools = {"tools": [{"name": "lean", "path": shutil.which("lean"),
-                    "note": "recipient obtains the pinned Lean release independently"},
+tools = {"tools": [{"name": "lean", "path": sys.argv[2],
+                    "note": "Use an installed Lean checker matching the declared digest"},
                    {"name": "paired-compiler", "path": os.environ["CAPTURE_COMPILER"],
                     "note": "recipient obtains the pinned paired compiler independently"}]}
 (project / "bundle-tools.json").write_text(json.dumps(tools) + "\n")
@@ -330,10 +312,12 @@ set +e
 substituted_rc=$?
 set -e
 
-# 7. The missing-response control: the reference progress audit that a
-#    stalled trace (a pending effect that never receives its reply or
-#    timeout) keeps the outcome pending and exposes exactly the fairness
-#    premise, compiled and proved by this journey's own Lean run.
+# 7. The missing-response control, measured on the reference model by this
+#    journey's own Lean run: a five-stale-reply trace (the response never
+#    arrives) keeps the outcome pending with the still-active effect
+#    identified exactly, and one matching reply for that same effect
+#    resumes the branch and clears it — kernel-checked, with the observed
+#    trace printed by the probe itself.
 ref="$flow/reference-lean"
 mkdir -p "$ref"
 for module in Ledger Effects Resume Progress; do
@@ -349,6 +333,27 @@ done
     || { cat "$flow/reference-Progress.log" >&2; fail "flow: reference Progress compile"; }
 LEAN_PATH="$ref" "$LEAN" "$ref/Progress.lean" > "$project/evidence/progress-audit.txt" 2>&1 \
     || { cat "$project/evidence/progress-audit.txt" >&2; fail "flow: progress audit run"; }
+cat > "$ref/JourneyProbe.lean" <<'PROBE'
+import Progress
+
+example : iterateStale 5 s2 = s2 ∧
+    (iterateStale 5 s2).ledger.outcome = Outcome.pending ∧
+    enabled (iterateStale 5 s2) := stalled_trace_exposes_premise 5
+
+example : (deliver s2 activeReply).ledger.outcome = Outcome.positive := by decide
+example : ¬ (deliver s2 activeReply).pending.any
+    (fun p => decide (p.branch = activeReply.branch ∧ p.seq = activeReply.seq ∧ p.ident = activeReply.ident)) := by decide
+
+#eval do
+  let stalled := iterateStale 5 s2
+  let resumed := deliver s2 activeReply
+  let active (s : EffectState) := s.pending.any
+    (fun p => decide (p.branch = activeReply.branch ∧ p.seq = activeReply.seq ∧ p.ident = activeReply.ident))
+  IO.println s!"without-matching-response pending={decide (stalled.ledger.outcome = Outcome.pending)} active={active stalled} state-unchanged={decide (stalled = s2)} branch={activeReply.branch} sequence={activeReply.seq} identity={activeReply.ident}"
+  IO.println s!"with-matching-response resumed={decide (resumed.ledger.outcome = Outcome.positive)} active={active resumed} branch={activeReply.branch} sequence={activeReply.seq} identity={activeReply.ident}"
+PROBE
+LEAN_PATH="$ref" "$LEAN" "$ref/JourneyProbe.lean" > "$project/evidence/missing-response-probe.txt" 2>&1 \
+    || { cat "$project/evidence/missing-response-probe.txt" >&2; fail "flow: missing-response probe run"; }
 
 # 8. The recipient replay: a separate clean installation holding only the
 #    distributed bundles; every member is re-hashed, the trust bindings
@@ -357,23 +362,24 @@ recipient="$flow/recipient-installation"
 mkdir -p "$recipient"
 cp -R "$flow/bundle-bir" "$recipient/bundle-bir"
 cp -R "$flow/bundle-wasm" "$recipient/bundle-wasm"
-for target in bir wasm; do
-    case $target in
-        bir)  statement=debitOrder;     symbol=debit_projection ;;
-        wasm) statement=rollbackKeeps;  symbol=rollback_projection ;;
-    esac
-    python3 - "$recipient/bundle-$target" "$target" "$statement" "$symbol" \
-        "$recipient/replay-$target.json" "$LEAN" <<'PYREPLAY' || fail "flow: recipient replay ($target)"
+replay_bundle() {
+    python3 - "$@" "$recipient_lean" <<'PYREPLAY'
 import hashlib, json, subprocess, sys, tempfile
 from pathlib import Path
 bundle, target, statement, symbol, result, lean = sys.argv[1:7]
-bundle = Path(bundle)
+bundle = Path(bundle).resolve()
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 manifest = json.loads((bundle / "bundle.json").read_text())
 assert manifest["attestations"] == [] and manifest["policy_input"] == ""
 assert manifest["target"] == target
+checker, = [t for t in manifest["external_tools"] if t["name"] == "lean"]
+checker_digest = sha(lean)
+if checker_digest != checker["digest"]:
+    raise SystemExit("external Lean checker digest mismatch before replay")
 for member in manifest["members"]:
-    assert sha(bundle / member["stored"]) == member["sha256"], member
+    member_path = (bundle / member["stored"]).resolve()
+    if not member_path.is_relative_to(bundle) or sha(member_path) != member["sha256"]:
+        raise SystemExit("digest mismatch: " + member["stored"])
 graph = json.loads(next(bundle / m["stored"] for m in manifest["members"]
                         if m["role"] == "trust-graph").read_bytes())
 root, = [r for r in graph["roots"] if r["target"] == target]
@@ -384,74 +390,114 @@ assert receipt["status"] == "proved"
 assert receipt["goal"]["target_digest"] == manifest["root_artifact_sha256"]
 spec = next(m for m in manifest["members"] if m["role"] == "specification")
 proof = next(m for m in manifest["members"] if m["node"] == "replay.sources")
-work = Path(tempfile.mkdtemp())
-(work / "All.lean").write_bytes(
-    (bundle / spec["stored"]).read_bytes() + b"\n" + (bundle / proof["stored"]).read_bytes() + b"\n"
-    + ("example : %s := %s\n" % (statement, symbol)).encode()
-    + ("#print axioms %s\n" % symbol).encode())
-proc = subprocess.run([lean, str(work / "All.lean")], capture_output=True, text=True, timeout=300)
-accepted = proc.returncode == 0 and "sorry" not in proc.stdout
+with tempfile.TemporaryDirectory(dir=Path(result).parent) as tmp:
+    source = Path(tmp) / "All.lean"
+    source.write_bytes(
+        (bundle / spec["stored"]).read_bytes() + b"\n" + (bundle / proof["stored"]).read_bytes() + b"\n"
+        + ("example : %s := %s\n" % (statement, symbol)).encode()
+        + ("#print axioms %s\n" % symbol).encode())
+    proc = subprocess.run([lean, str(source)], capture_output=True, text=True, timeout=300)
+accepted = proc.returncode == 0 and "sorry" not in (proc.stdout + proc.stderr)
 Path(result).write_text(json.dumps({
     "target": target, "kernel_replay": "accepted" if accepted else "rejected",
     "specification_sha256": spec["sha256"],
     "root_artifact_sha256": manifest["root_artifact_sha256"],
+    "lean_sha256": checker_digest,
     "lean_stdout_tail": proc.stdout[-200:]}, indent=2) + "\n")
 print("recipient replay (%s): kernel %s" % (target, "accepted" if accepted else "rejected"))
+if not accepted:
+    raise SystemExit(proc.stderr or proc.stdout or "kernel replay failed")
 PYREPLAY
+}
+for target in bir wasm; do
+    case $target in
+        bir)  statement=debitOrder;     symbol=debit_projection ;;
+        wasm) statement=rollbackKeeps;  symbol=rollback_projection ;;
+    esac
+    replay_bundle "$recipient/bundle-$target" "$target" "$statement" "$symbol" \
+        "$recipient/replay-$target.json" || fail "flow: recipient replay ($target)"
 done
+if replay_bundle "$flow/bundle-substituted" wasm rollbackKeeps rollback_projection \
+    "$recipient/replay-substituted.json" > "$recipient/substituted-replay.log" 2>&1; then
+    fail "flow: recipient accepted a substituted module"
+fi
+grep -Fxq 'digest mismatch: members/root-artifact__rollback.wasm' \
+    "$recipient/substituted-replay.log" || fail "flow: unexpected recipient rejection"
 
-# 9. The release decision, derived only from this journey's measured
-#    evidence and made with the policy CLI outside the bundle.
+# The recipient's externally obtained Lean kernel, byte-identified against
+# the producer's declared toolchain (the binary the proof checks used).
+recipient_lean_sha=$(sha256sum "$recipient_lean" | cut -d' ' -f1)
+[ "$recipient_lean_sha" = "$lean_bin_sha" ] \
+    || fail "flow: the recipient Lean kernel is not byte-identical to the producer toolchain"
+
+# 9. Derive the policy observations from the checked bundles and approvals.
+# The silent-premise control changes only the approval fed to the decision.
 python3 - "$flow" "$cli" > "$flow/policy.log" <<'POLICY' || fail "flow: policy decision"
 import json, subprocess, sys
 from pathlib import Path
 flow, cli = Path(sys.argv[1]), sys.argv[2]
-def load(path):
-    return json.loads(Path(path).read_text())
-runtime = load(flow / "runtime.json")
-replay_bir = load(flow / "recipient-installation" / "replay-bir.json")
-replay_wasm = load(flow / "recipient-installation" / "replay-wasm.json")
-approval = load(flow / "user-project" / "evidence" / "approval.json")
-checks = {"bir": load(flow / "check-bir.json"), "wasm": load(flow / "check-wasm.json")}
-checked = {target: check["ok"] for target, check in checks.items()}
-measured = [probe["match"] for target in runtime.values() for probe in target.values()]
-def proof_state(replay, required):
-    if not required:
-        return "missing"
-    if replay is None:
+
+
+def load(relative):
+    return json.loads((flow / relative).read_text())
+
+
+def proof_state(replay, checked):
+    if not checked:
         return "missing"
     return "proved" if replay["kernel_replay"] == "accepted" else "rejected_proof"
+
+
+def decide(observations, name, record):
+    path = flow / (name + ".json")
+    path.write_text(json.dumps(observations))
+    decisions = {"observations": observations}
+    for policy in ("development", "release"):
+        proc = subprocess.run([cli, "policy", "decide", str(path), policy],
+                              capture_output=True, text=True, timeout=30)
+        assert proc.returncode in (0, 1), (policy, proc.returncode, proc.stderr)
+        decisions[policy] = json.loads(proc.stdout)
+        decisions[policy + "_exit"] = proc.returncode
+    (flow / record).write_text(json.dumps(decisions, indent=2) + "\n")
+    return decisions
+
+
+checks = {target: load(f"check-{target}.json")["ok"] for target in ("bir", "wasm")}
+assert all(checks.values()), checks
+runtime_probes = [probe["match"] for target in load("runtime.json").values() for probe in target.values()]
+graph = load("bundle-wasm/members/trust-graph__trust.json")
+assumed = any(node["status"] == "assumed" and node["kind"] in ("manual-mapping", "contract")
+              for node in graph["nodes"])
 observations = {
-    "runtime_ok": all(measured) and len(measured) > 0,
-    "bir_proof": proof_state(replay_bir, checked.get("bir", False)),
-    "wasm_goal": proof_state(replay_wasm, checked.get("wasm", False)),
-    "specification_approved": approval["decision"]["status"] == "approved",
-    "contract_assumed": True,  # the manual-mapping nodes stay assumed in the graph
-    "coverage_known": all(checked.values()),
+    "runtime_ok": bool(runtime_probes) and all(runtime_probes),
+    "bir_proof": proof_state(load("recipient-installation/replay-bir.json"), checks["bir"]),
+    "wasm_goal": proof_state(load("recipient-installation/replay-wasm.json"), checks["wasm"]),
+    "specification_approved": load("user-project/evidence/approval.json")["decision"]["status"] == "approved",
+    "contract_assumed": assumed,
+    "coverage_known": all(checks.values()),
 }
-obs_path = flow / "observations.json"
-obs_path.write_text(json.dumps(observations))
-row = {"observations": observations}
+valid = decide(observations, "observations", "policy-decisions.json")
+control = load("user-project/evidence/control-silent-premise.json")["decision"]
+assert control["status"] == "provisional", control
+changed = decide(dict(observations, specification_approved=control["status"] == "approved"),
+                 "observations-silent-premise", "policy-silent-premise.json")
 for policy in ("development", "release"):
-    proc = subprocess.run([cli, "policy", "decide", str(obs_path), policy],
-                          capture_output=True, text=True)
-    assert proc.returncode in (0, 1), (policy, proc.returncode, proc.stderr)
-    row[policy] = json.loads(proc.stdout)
-    row[policy + "_exit"] = proc.returncode
-(flow / "policy-decisions.json").write_text(json.dumps(row, indent=2) + "\n")
-print("policy: development=%s(%d) release=%s(%d)" % (
-    row["development"]["verdict"], row["development_exit"],
-    row["release"]["verdict"], row["release_exit"]))
+    assert changed[policy]["verdict"] == "fail", changed[policy]
+    assert changed[policy]["certification"] == "blocked", changed[policy]
+    assert "specification-provisional" in changed[policy]["causes"], changed[policy]
+print("normal and changed-assumption policy decisions verified")
 POLICY
 
 # 10. Assemble the flow record with the digest threads and the controls,
 #     asserted from the real outputs produced above.
 python3 - "$flow" "$project" "$git_sha" "$arch" "$system" \
-    "$gate_weak_rc" "$approval_rc" "$silent_premise_rc" "$substituted_rc" <<'FLOWRECORD' || fail "flow: record assembly"
+    "$gate_weak_rc" "$approval_rc" "$silent_premise_rc" "$substituted_rc" \
+    "$lean_bin_sha" "$recipient_lean_sha" <<'FLOWRECORD' || fail "flow: record assembly"
 import hashlib, json, sys
 from pathlib import Path
 flow, project, revision, arch, system = sys.argv[1:6]
 gate_weak_rc, approval_rc, silent_premise_rc, substituted_rc = (int(v) for v in sys.argv[6:10])
+lean_producer_sha, lean_recipient_sha = sys.argv[10:12]
 flow, project = Path(flow), Path(project)
 def load(path):
     return json.loads(Path(path).read_text())
@@ -492,12 +538,18 @@ assert approval["decision"]["release_eligible"] is True, approval
 assert approval["decision"]["specification_sha256"] == spec_sha, approval
 assert approval["decision"]["assumptions_sha256"] == assumptions_sha, approval
 
-# Control 1 — the unapproved premise: distinct exit and outcome from the
-# approval above, with the changed input named.
+# Control 1 — the unapproved premise, at BOTH layers: the approval gate
+# refuses with the changed input named, and the policy layer blocks with
+# its own specification-provisional cause.
 assert silent_premise_rc == 1, silent_premise_rc
 assert silent["decision"]["status"] == "provisional", silent
 assert silent["decision"]["release_eligible"] is False, silent
 assert "assumptions_sha256" in silent["decision"]["diagnostic"], silent
+policy_control = load(flow / "policy-silent-premise.json")
+for profile in ("development", "release"):
+    assert policy_control[profile]["verdict"] == "fail", policy_control[profile]
+    assert policy_control[profile]["certification"] == "blocked", policy_control[profile]
+    assert "specification-provisional" in policy_control[profile]["causes"], policy_control[profile]
 
 # Control 2 — the substituted module: the digest mismatch names the member.
 assert substituted_rc == 2, substituted_rc
@@ -508,9 +560,29 @@ except (ValueError, KeyError):
     substituted_line = next(line.strip() for line in substituted_text.splitlines()
                             if "digest mismatch" in line)
 
-# Control 3 — the missing response: the journey's own Lean run proved the
-# stalled counter-trace theorem that exposes the fairness premise.
+# Control 3 — the missing response, observed on the reference model: the
+# stalled trace keeps the outcome pending with the exact effect still
+# active, and one matching reply for that effect resumes the branch. The
+# kernel checks and the printed observations both come from this
+# journey's own Lean run.
 assert "stalled_trace_exposes_premise" in progress_audit, progress_audit
+probe_text = (project / "evidence" / "missing-response-probe.txt").read_text()
+probe_lines = [line.strip() for line in probe_text.splitlines()
+               if line.startswith(("without-matching-response", "with-matching-response"))]
+assert len(probe_lines) == 2, probe_text
+def observations(line):
+    return dict(token.split("=", 1) for token in line.split() if "=" in token)
+without, with_reply = observations(probe_lines[0]), observations(probe_lines[1])
+assert probe_lines[0].startswith("without-matching-response"), probe_lines
+assert probe_lines[1].startswith("with-matching-response"), probe_lines
+assert without["pending"] == "true" and without["active"] == "true", probe_lines
+assert without["state-unchanged"] == "true", probe_lines
+assert with_reply["resumed"] == "true" and with_reply["active"] == "false", probe_lines
+for field in ("branch", "sequence", "identity"):
+    assert without[field] == with_reply[field] and without[field], (field, probe_lines)
+
+# The recipient's Lean kernel is byte-identical to the producer's.
+assert lean_recipient_sha == lean_producer_sha, (lean_producer_sha, lean_recipient_sha)
 
 # The receipts: kernel-checked, proved, bound to the exact artifacts.
 for target, statement in (("bir", "debitOrder"), ("wasm", "rollbackKeeps")):
@@ -518,10 +590,13 @@ for target, statement in (("bir", "debitOrder"), ("wasm", "rollbackKeeps")):
     assert receipt["status"] == "proved", receipt
     assert receipt["goal"]["target"] == target, receipt
     assert receipt["goal"]["target_digest"] == creates[target]["root_artifact_sha256"], receipt
+    cached = load(flow / f"cache-probe-{target}.json")
+    assert cached["status"] == "proved" and cached["goal"] == receipt["goal"], cached
     assert checks[target]["ok"] is True, checks[target]
     assert replays[target]["kernel_replay"] == "accepted", replays[target]
     assert replays[target]["specification_sha256"] == spec_sha, replays[target]
     assert replays[target]["root_artifact_sha256"] == creates[target]["root_artifact_sha256"], replays[target]
+    assert replays[target]["lean_sha256"] == lean_recipient_sha, replays[target]
 
 # The runtime probes all matched the model.
 for target, probes in runtime.items():
@@ -578,6 +653,11 @@ record = {
     "host": {"architecture": arch, "system": system},
     "property": "ledger-transitions",
     "paired_compiler_sha256": capture["compiler_sha256"],
+    "toolchain": {
+        "lean_sha256_producer": lean_producer_sha,
+        "lean_sha256_recipient": lean_recipient_sha,
+        "recipient_lean_byte_identical": lean_recipient_sha == lean_producer_sha,
+    },
     "digests": {
         "specification_sha256": spec_sha,
         "assumptions_sha256": assumptions_sha,
@@ -613,6 +693,10 @@ record = {
         {"step": "runtime probes", "exit": 0, "matches": {
             "%s %s" % (t, n): p["match"] for t, probes in runtime.items()
             for n, p in probes.items()}},
+        {"step": "unchanged incremental verification", "exit": 0,
+         "checks": {target: {"receipt": f"cache-probe-{target}.json", "status": "proved"}
+                    for target in ("bir", "wasm")},
+         "checker": "same digest, non-executable copy"},
         {"step": "recipient replay", "exit": 0, "kernel_replay": {
             t: replays[t]["kernel_replay"] for t in ("bir", "wasm")}},
         {"step": "policy decision", "exit": 0,
@@ -624,17 +708,29 @@ record = {
     "controls": {
         "unapproved_assumption": {
             "status": "measured", "exit": silent_premise_rc,
-            "outcome": "the release gate rejects the silently added premise (%s); the approved pair exits %d"
-                       % (silent["decision"]["diagnostic"], approval_rc),
+            "outcome": ("both layers refuse: the release gate rejects the silently added "
+                        "premise (%s; the approved pair exits %d) and the policy decision "
+                        "blocks on specification-provisional under both profiles"
+                        % (silent["decision"]["diagnostic"], approval_rc)),
         },
         "substituted_module": {
             "status": "measured", "exit": substituted_rc,
             "outcome": substituted_line,
+            "recipient_diagnostic": (flow / "recipient-installation/substituted-replay.log").read_text().strip(),
         },
         "missing_response": {
             "status": "measured", "exit": 0,
-            "outcome": "the journey's Lean run proves stalled_trace_exposes_premise: the stalled trace keeps the outcome pending and exposes exactly the fairness premise",
-            "evidence": "flow/user-project/evidence/progress-audit.txt",
+            "outcome": ("without a matching response the outcome stays pending with the effect "
+                        "branch/sequence/identity %s/%s/%s still active and the state unchanged; "
+                        "one matching reply for that effect resumes the branch and clears it — "
+                        "kernel-checked (stalled_trace_exposes_premise 5 and the matching-reply "
+                        "resume), the fairness premise is the exposed liveness premise"
+                        % (without["branch"], without["sequence"], without["identity"])),
+            "observed": probe_lines,
+            "source_binding": {
+                name: hashlib.sha256((flow / "reference-lean" / (name + ".lean")).read_bytes()).hexdigest()
+                for name in ("Ledger", "Effects", "Resume", "Progress")},
+            "evidence": "flow/user-project/evidence/missing-response-probe.txt",
         },
     },
     "identity_threads": threads,
@@ -648,19 +744,139 @@ FLOWRECORD
 
 echo "journey flow record: $flow/flow-record.json"
 
+stage_exit() { # stage_name verifier_path
+    local name=$1 path=$2 log="$out/stage-$1.log" rc=0
+    set +e
+    bash "$path" "$out/stage-$1" >"$log" 2>&1
+    rc=$?
+    set -e
+    printf 'journey stage %s: exit %d\n' "$name" "$rc" >&2
+    if [ "$rc" -ne 0 ]; then
+        cat "$log" >&2
+        return "$rc"
+    fi
+    local digest
+    digest=$(sha256sum "$log" | cut -d' ' -f1)
+    printf '{"stage":"%s","verifier":"%s","exit":%d,"log":"stage-%s.log","log_sha256":"%s"}\n' \
+        "$name" "${path#"$ROOT"/}" "$rc" "$name" "$digest"
+}
+
+{
+echo "["
+first=1
+for stage in import skills bundle invalidate watch progress baseline performance e14 dogfood onboarding release; do
+    [ "$first" -eq 1 ] || echo ","
+    first=0
+    case $stage in
+        import)     stage_exit "$stage" "$ROOT/tests/acceptance/import/verify.sh" ;;
+        skills)     stage_exit "$stage" "$ROOT/tests/acceptance/skills/verify.sh" ;;
+        bundle)     stage_exit "$stage" "$ROOT/tests/acceptance/bundle/verify.sh" ;;
+        invalidate) stage_exit "$stage" "$ROOT/tests/acceptance/invalidate/verify.sh" ;;
+        watch)      stage_exit "$stage" "$ROOT/tests/acceptance/watch/verify.sh" ;;
+        progress)   stage_exit "$stage" "$ROOT/tests/acceptance/progress/verify.sh" ;;
+        baseline)   stage_exit "$stage" "$ROOT/tests/acceptance/baseline/verify.sh" ;;
+        performance) stage_exit "$stage" "$ROOT/tests/acceptance/performance/verify.sh" ;;
+        e14)        stage_exit "$stage" "$ROOT/tests/acceptance/e14/verify.sh" ;;
+        dogfood)    stage_exit "$stage" "$ROOT/tests/dogfood/verify.sh" ;;
+        onboarding) stage_exit "$stage" "$ROOT/tests/acceptance/onboarding/verify.sh" ;;
+        release)    stage_exit "$stage" "$ROOT/tests/acceptance/release/verify.sh" ;;
+    esac
+done
+echo "]"
+} > "$out/stages.jsonl"
+
 python3 - "$record" "$out/stages.jsonl" "$git_sha" "$arch" "$system" "$lean_version" "$blood_version" "$flow/flow-record.json" <<'PY'
-import json, sys
+import hashlib, json, sys
 from pathlib import Path
 
 record_path, stages_path, git_sha, arch, system, lean_version, blood_version, flow_path = sys.argv[1:9]
 stages = json.loads(Path(stages_path).read_text())
 by_name = {s["stage"]: s for s in stages}
 ready = ["import", "skills", "bundle", "invalidate", "watch", "progress",
-         "baseline", "performance", "e14"]
+         "baseline", "performance", "e14", "dogfood", "onboarding", "release"]
 for stage in ready:
     assert by_name[stage]["exit"] == 0, (stage, by_name[stage])
 
-# The one actual user journey with its measured digest threads.
+out = Path(record_path).parent
+rehearsal, = (out / "stage-release").glob("measured.*")
+rehearsal = rehearsal.resolve()
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+def sha256(path):
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def evidence_file(base, relative):
+    path = (base / relative).resolve()
+    assert path.is_relative_to(base) and path.is_file(), (base, relative)
+    return path
+
+
+inventory_path = rehearsal / "inventory.json"
+checks_path = rehearsal / "deep-checks/report.json"
+decision_path = rehearsal / "decision.json"
+inventory, checks, decision = (load(p) for p in (inventory_path, checks_path, decision_path))
+version = inventory["version"]
+for evidence in (inventory, checks, decision):
+    assert evidence["revision"] == git_sha and evidence["version"] == version, evidence
+
+runnable = {"policy", "native", "oci", "generate", "tools", "portable", "baseline",
+            "watch", "performance", "agent-protocol", "differential"}
+deferred = {"reference-performance", "blind-agent-trials", "native-arm64"}
+results = {c["gate"]: c for c in checks["checks"]}
+assert len(results) == len(checks["checks"]) and set(results) == runnable | deferred, results
+for gate in runnable:
+    check = results[gate]
+    assert check["status"] == "pass" and check["exit"] == 0, check
+    log = evidence_file(checks_path.parent, check["receipt"])
+    assert sha256(log) == check["receipt_sha256"], check
+for gate in deferred:
+    check = results[gate]
+    assert check["status"] == "unavailable" and check.get("exit") is None and check["reason"], check
+assert decision["status"] == "blocked" and decision["causes"] == ["approval:absent"], decision
+assert decision["publish"] is False and decision["qualification_complete"] is False, decision
+assert set(decision["outstanding"]) == deferred, decision
+
+artifacts = {}
+for entry in inventory["artifacts"]:
+    kind = entry["kind"]
+    assert kind not in artifacts and entry["status"] == "present", entry
+    artifact = evidence_file(rehearsal, entry["path"])
+    assert artifact.stat().st_size == entry["bytes"] and sha256(artifact) == entry["sha256"], entry
+    artifacts[kind] = {"bytes": entry["bytes"], "sha256": entry["sha256"]}
+    if kind == "native-inventory":
+        native = load(artifact)
+        assert native["version"] == version and native["platform"] == "linux-x86_64", native
+        assert native["components"] and native["externals"], native
+assert set(artifacts) == {"notes", "native-linux", "native-inventory", "oci", "portable"}, artifacts
+
+distribution = {
+    "revision": git_sha,
+    "version": version,
+    "inventory_sha256": sha256(inventory_path),
+    "native_inventory_sha256": artifacts["native-inventory"]["sha256"],
+    "deep_checks_sha256": sha256(checks_path),
+    "decision_sha256": sha256(decision_path),
+    "artifacts": artifacts,
+    "native_components": native["components"],
+    "native_externals": native["externals"],
+    "checked_gates": sorted(runnable),
+    "deferred_checks": {name: results[name]["reason"] for name in sorted(deferred)},
+    "oversight": decision,
+}
+dogfood = out / "stage-dogfood"
+certification = load(dogfood / "binding.json")
+assert certification["grid_decisions_compared"] == 768 and certification["mismatches"] == 0, certification
+certification["baseline_identity_sha256"] = sha256(dogfood / "baseline-identity.json")
+onboarding = out / "stage-onboarding/environment.txt"
+environment = onboarding.read_text().splitlines()
+assert f"revision {git_sha}" in environment and "platform Linux-x86_64" in environment, environment
+
 flow = json.loads(Path(flow_path).read_text())
 
 # The controls the journey asserts, with their distinct outcomes, are
@@ -678,38 +894,42 @@ record = {
     "tools": {"lean": lean_version, "blood": blood_version},
     "stages": stages,
     "journey_flow": flow,
+    "distribution": distribution,
+    "certification": certification,
+    "onboarding_environment_sha256": sha256(onboarding),
     "controls": {
         "unapproved_assumption": {
             "status": "measured",
             "carried_by": ["skills", "baseline", "journey_flow"],
-            "outcome": "the release-profile gate rejects; distinct exit from approval",
+            "outcome": "refused at both layers: the release gate names the changed input and the policy decision blocks on specification-provisional",
         },
         "substituted_module": {
             "status": "measured",
-            "carried_by": ["bundle", "journey_flow"],
-            "outcome": "digest mismatch names the substituted member",
+            "carried_by": ["bundle", "dogfood", "journey_flow"],
+            "outcome": "digest mismatch names the substituted member at the bundle floor and the kernel replay identity control",
         },
         "missing_response": {
             "status": "measured",
             "carried_by": ["progress", "journey_flow"],
-            "outcome": "the missing premise is exactly the fairness premise",
+            "outcome": "the missing premise is exactly the fairness premise, observed on the reference model with the effect identity recorded",
         },
     },
-    "missing_inputs": {
-        "issue-53": "the version-matched release inventory and the repeatable deep-check report (no tag rehearsal exists at this revision)",
-        "issue-55": "the certification kernel that decides full certification against invalid cache entries, provisional specifications, refutations and changed artifacts",
-        "issue-56": "the README-only onboarding receipts on Linux x86_64 and Apple Silicon",
-    },
+    "missing_inputs": {},
     "pending_evidence": {
         "issue-109": "quiet reference-host performance measurements (deferred by the owner)",
         "issue-110": "blind cloud and local Thinkingless agent executions (deferred by the owner)",
-        "issue-113": "onboarding evidence (deferred by the owner)",
+        "issue-113": "Apple Silicon source onboarding receipts (deferred by the owner)",
+        "issue-70": "the native arm64 release leg, carried as outstanding by the release decision (outside the Phase 2 milestone by owner scope)",
     },
     "qualification": {
         "verdict": "UNQUALIFIED",
-        "reason": ("the final integrated journey awaits the issue 53, 55 and 56 "
-                   "inputs; the deferred issue 109, 110 and 113 evidence is "
-                   "linked, not simulated; publication is a separate "
+        "reason": ("the complete Linux journey is measured end to end at this "
+                   "revision with every implementation dependency merged; the "
+                   "remaining gaps are the owner-deferred evidence — Apple "
+                   "Silicon receipts (#113 source onboarding, with the native "
+                   "arm64 release leg outstanding as #70), quiet "
+                   "reference-host performance measurements (#109) and blind "
+                   "agent trials (#110) — and publication is a separate "
                    "authorization"),
     },
 }
